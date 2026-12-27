@@ -1,5 +1,4 @@
 /* Many photos close together, with the day beside them like a street sign. */
-:root{--ground:#fff;--ink:#1a2233;--quiet:#5a6478;--mark:#2746d8;--sea:#cfdcf5;--land:#f3f5f9;--panel:#eef1f7;--gap:5px;--round:0;--body:Rubik,system-ui,sans-serif}
 .top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);min-height:min(78vh,46rem)}
 .cover{order:2}
 .cover img{position:absolute;inset:0}

@@ -1,5 +1,4 @@
 /* Day by day, and nothing in the way of the photos. */
-:root{--ground:#fff;--ink:#22302b;--quiet:#5c6d66;--mark:#1f7a4d;--sea:#cfe2e6;--land:#f1f4ee;--panel:#f1f5f2;--gap:8px;--round:4px;--body:Assistant,system-ui,sans-serif}
 .cover{height:min(70vh,54vw);min-height:20rem;margin:1.25rem 1.25rem 0;border-radius:var(--round)}
 .name{display:grid;gap:.75rem;max-width:76rem;margin:0 auto;padding:2rem 1.5rem 0}
 h1{font:700 clamp(2.75rem,6.5vw,5rem)/1 Rubik,system-ui,sans-serif;letter-spacing:-.02em}

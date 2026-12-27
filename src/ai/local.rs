@@ -363,6 +363,8 @@ impl Local {
             "max_tokens": most,
             "temperature": warmth,
             "stop": ["\n"],
+            // Without this, Gemma may think aloud where the caption belongs.
+            "chat_template_kwargs": { "enable_thinking": false },
         });
         let answer = self.post("/v1/chat/completions", &body).await?;
         let choice = &answer["choices"][0];

@@ -1,6 +1,7 @@
 //! The story engine: from a found trip to a told one.
 
 pub mod layout;
+pub mod shape;
 pub mod style;
 pub mod words;
 
@@ -71,6 +72,7 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
         end,
         journey,
         style: None,
+        shape: None,
         fits: Style::Classic,
         fits_because: String::new(),
         cover: None,

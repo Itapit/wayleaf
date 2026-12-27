@@ -6,7 +6,7 @@ use anyhow::{bail, Result};
 use chrono::NaiveDate;
 use serde::Deserialize;
 
-use super::{By, Crop, Day, MapDetail, Size, Style, Ticket, Trip, TripPhoto};
+use super::{By, Crop, Day, MapDetail, Shape, Size, Style, Ticket, Trip, TripPhoto};
 use crate::engine::Library;
 
 /// A trip as edited. Facts about photos aren't taken from the page; they
@@ -18,6 +18,8 @@ pub struct Edit {
     pub subtitle: String,
     pub intro: String,
     pub style: Option<Style>,
+    #[serde(default)]
+    pub shape: Option<Shape>,
     pub cover: Option<i64>,
     pub days: Vec<EditDay>,
     pub tickets: Vec<Ticket>,
@@ -138,6 +140,7 @@ impl Edit {
         trip.subtitle = cut(&self.subtitle, 200);
         trip.intro = cut(&self.intro, 4000);
         trip.style = self.style;
+        trip.shape = self.shape;
         trip.cover = self.cover.filter(|id| used.contains(id));
         trip.external.approved.retain(|id| used.contains(id));
         trip.days = days;

@@ -164,6 +164,7 @@ export interface Trip {
   start: string;
   end: string;
   style: Style | null;
+  shape: Shape | null;
   fits: Style;
   fits_because: string;
   cover: number | null;
@@ -191,6 +192,13 @@ export interface Card {
   changed_since_published: boolean;
   built: Built | null;
   published: Published | null;
+}
+
+/** How a page is built; any goes with any style. */
+export type Shape = "story" | "strip" | "wall" | "atlas";
+export interface Fit {
+  shape: Shape;
+  because: string;
 }
 
 export type ModelSize = "small" | "medium" | "large";

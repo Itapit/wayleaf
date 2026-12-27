@@ -1,0 +1,65 @@
+<header class="top{% if profile %} ridged{% endif %}">
+  {% if cover %}
+  <div class="cover" style="background:{{ cover.colour }}">
+    <img src="{{ at|safe }}img/{{ cover.name }}.webp" srcset="{{ at|safe }}img/{{ cover.name }}-s.webp {{ cover.small_w }}w, {{ at|safe }}img/{{ cover.name }}.webp {{ cover.w }}w" sizes="100vw" width="{{ cover.w }}" height="{{ cover.h }}" alt="{{ cover_alt }}" fetchpriority="high">
+    {% if profile %}
+    <svg class="edge" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="{{ profile.area }}"/></svg>
+    {% elif look == "beach" %}
+    <svg class="edge" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="M0 34C150 8 300 8 450 26S780 58 930 34S1130 12 1200 22V60H0Z"/><path d="M0 46C120 26 260 24 420 40S760 62 940 46S1130 30 1200 38V60H0Z"/></svg>
+    {% endif %}
+  </div>
+  {% endif %}
+  <div class="name">
+    <h1 dir="auto">{{ title }}</h1>
+    {% if subtitle %}<p class="sub" dir="auto">{{ subtitle }}</p>{% endif %}
+  </div>
+</header>
+{% if profile %}
+<nav class="spine" aria-label="Stages">
+  <div class="hill">
+    <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="{{ profile.area }}"/><path class="way" d="{{ profile.line }}"/></svg>
+    <svg class="done" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="{{ profile.area }}"/><path class="way" d="{{ profile.line }}"/></svg>
+    {% for s in profile.stages %}<a href="#day-{{ s.day }}" data-day="{{ s.day }}" data-from="{{ s.from }}" data-wide="{{ s.wide }}" style="left:{{ s.from }}%;width:{{ s.wide }}%"><span dir="auto">{{ "יום" if he else "Day" }} {{ s.day }}</span></a>{% endfor %}
+  </div>
+</nav>
+{% endif %}
+<main>
+  {% if intro or effort or tickets %}
+  <section class="intro">
+    {% for p in intro %}<p dir="auto">{{ p }}</p>{% endfor %}
+    {% if effort %}
+    {% if he %}<p class="sum" dir="rtl">{{ effort.km }}&nbsp;ק״מ ברגל{% if effort.walked > 1 %} ב־{{ effort.walked }} ימים{% endif %}{% if effort.up %}, עם {{ effort.up }}&nbsp;מ׳ של עלייה{% endif %}{% if profile %}. הנקודה הגבוהה ביותר ב־{{ profile.top_m }}&nbsp;מ׳, הנמוכה {% if profile.low_m < 0 %}{{ -profile.low_m }}&nbsp;מ׳ מתחת לפני הים{% else %}ב־{{ profile.low_m }}&nbsp;מ׳{% endif %}{% endif %}.</p>
+    {% else %}<p class="sum">{{ effort.km }}&nbsp;km on foot{% if effort.walked > 1 %} in {{ effort.walked }} days{% endif %}{% if effort.up %}, with {{ effort.up }}&nbsp;m of climbing{% endif %}{% if profile %}. The highest point is at {{ profile.top_m }}&nbsp;m, the lowest {% if profile.low_m < 0 %}{{ -profile.low_m }}&nbsp;m below the sea{% else %}at {{ profile.low_m }}&nbsp;m{% endif %}{% endif %}.</p>{% endif %}
+    {% endif %}
+    {% if tickets %}<ul class="tickets">{% for t in tickets %}{{ stub(t) }}{% endfor %}</ul>{% endif %}
+  </section>
+  {% endif %}
+  {% if map %}{% with target = "day", numbers = numbered and map.routes %}{% include "map" %}{% endwith %}{% endif %}
+  {% for day in days %}
+  <article class="day" id="day-{{ day.number }}" data-day="{{ day.number }}">
+    <header>
+      <p class="date" dir="auto">{% if look == "trek" or look == "road" %}{{ "יום" if he else "Day" }} {{ day.number }}, {% endif %}{{ day.date }}</p>
+      {% if day.title %}<h2 dir="auto">{{ day.title }}</h2>{% endif %}
+      {% if day.effort %}<p class="effort"{% if he %} dir="rtl"{% endif %}><span>{{ day.effort.km }}&nbsp;{{ "ק״מ" if he else "km" }}</span>{% if day.effort.up %}<span>{{ day.effort.up }}&nbsp;{{ "מ׳ עלייה" if he else "m up" }}</span>{% endif %}{% if day.effort.down %}<span>{{ day.effort.down }}&nbsp;{{ "מ׳ ירידה" if he else "m down" }}</span>{% endif %}</p>{% endif %}
+      {% for p in day.text %}<p class="text" dir="auto">{{ p }}</p>{% endfor %}
+      {% if day.tickets %}<ul class="tickets">{% for t in day.tickets %}{{ stub(t) }}{% endfor %}</ul>{% endif %}
+    </header>
+    <div class="photos">
+      {% for row in day.rows %}
+      <div class="row n{{ row.columns|length }}{% if row.stacked %} stacked{% endif %}">
+        {% for c in row.columns %}
+        <div class="col" style="--a:{{ c.aspect }}">
+          {% for p in c.photos %}
+          <figure>
+            <a class="ph" href="{{ at|safe }}img/{{ p.name }}.webp" data-w="{{ p.w }}" data-h="{{ p.h }}" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="{{ at|safe }}img/{{ p.name }}-s.webp" srcset="{{ at|safe }}img/{{ p.name }}-s.webp {{ p.small_w }}w, {{ at|safe }}img/{{ p.name }}.webp {{ p.w }}w" sizes="(max-width:45rem) {% if p.share < 45 %}50vw{% else %}{{ p.share }}vw{% endif %}, (max-width:80rem) {{ p.share }}vw, {{ (p.share * 12.8)|round|int }}px" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
+            {% if p.caption %}<figcaption dir="auto">{{ p.caption }}</figcaption>{% endif %}
+          </figure>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </article>
+  {% endfor %}
+</main>

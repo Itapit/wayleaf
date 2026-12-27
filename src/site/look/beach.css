@@ -1,5 +1,4 @@
 /* A week by the sea: one wide column, air, and few words. */
-:root{--ground:#f3f8f8;--ink:#0d4753;--quiet:#4b7079;--mark:#c26a00;--sea:#bfe0e3;--land:#efe4cc;--panel:#e3f0f0;--gap:14px;--round:14px;--body:Assistant,system-ui,sans-serif}
 .cover{height:min(66vh,60vw);min-height:20rem}
 .edge{height:clamp(2.5rem,7vw,6.5rem)}
 .far{fill:#f3f8f880}

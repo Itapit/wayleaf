@@ -92,6 +92,8 @@ fn is_caption(text: &str, language: &str) -> bool {
         && letters * 10 >= text.chars().filter(|c| !c.is_whitespace()).count() * 8
         // "Beach, umbrellas, sun, sea" is a list of tags.
         && (commas < 2 || words >= commas * 5)
+        // Talk about the task rather than the photo.
+        && !["the user", "caption", "travel photo"].iter().any(|t| text.to_lowercase().contains(t))
         && if language == "Hebrew" {
             hebrew * 10 >= letters * 8
         } else {
@@ -461,6 +463,7 @@ mod tests {
             "calm sea, beach umbrellas, sun, blue sky",
             "Chania, Greece, afternoon, buildings, sun, calm, sea",
             "sailboats",
+            "The user wants a single English caption for the provided travel photo",
         ] {
             assert!(!is_caption(bad, "English"), "{bad}");
         }

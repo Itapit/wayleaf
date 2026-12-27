@@ -46,17 +46,33 @@ test("preview the site, on a computer and a phone", async () => {
   const { page } = app;
   await page.getByLabel("Title", { exact: true }).fill("By the sea");
   await page.getByRole("button", { name: "Preview" }).click();
-  const site = page.frameLocator("iframe");
+  const site = page.frameLocator("main iframe");
   await site.getByRole("heading", { name: "By the sea" }).waitFor();
   assert.equal(await site.locator("article").count(), 3);
   await page.getByRole("button", { name: "Phone" }).click();
-  assert.equal(await page.locator("iframe").evaluate((f) => f.clientWidth), 390);
+  assert.equal(await page.locator("main iframe").evaluate((f) => f.clientWidth), 390);
   await page.getByRole("button", { name: "Computer" }).click();
+});
+
+test("try another page shape on the same photos", async () => {
+  const { page } = app;
+  const site = page.frameLocator("main iframe");
+  await page.getByRole("button", { name: "Page shape" }).click();
+  const shapes = page.getByRole("group", { name: "Page shape" }).getByRole("button");
+  assert.equal(await shapes.count(), 3);
+  const photos = await site.locator("a.ph").count();
+  await shapes.filter({ hasText: "Map" }).click();
+  await site.locator(".sheet .here").waitFor({ state: "attached" });
+  assert.equal(await site.locator("a.ph").count(), photos);
+  // The ring goes where the day was.
+  await site.locator("#day-3").scrollIntoViewIfNeeded();
+  await site.locator(".here:not([hidden])").waitFor();
+  await page.getByRole("button", { name: "Page shape" }).click();
 });
 
 test("look through the photos with the keyboard", async () => {
   const { page } = app;
-  const site = page.frameLocator("iframe");
+  const site = page.frameLocator("main iframe");
   await site.locator("a.ph").first().click();
   const box = site.getByRole("dialog");
   await box.waitFor();
@@ -76,7 +92,7 @@ test("publish asks for a token first, then puts it online and takes it down", as
   await page.getByText("Added").waitFor();
   assert.equal(files.size, 0);
   await page.goBack();
-  await page.locator("iframe").waitFor();
+  await page.locator("main iframe").waitFor();
   await page.getByRole("button", { name: "Publish" }).click();
   await page.getByText("Your originals stay here").waitFor();
   await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
@@ -85,7 +101,7 @@ test("publish asks for a token first, then puts it online and takes it down", as
   assert.ok(await page.getByRole("button", { name: "Published" }).isDisabled());
 
   await page.goto(`${app.address}/preview`);
-  await page.frameLocator("iframe").getByRole("link", { name: /By the sea/ }).waitFor();
+  await page.frameLocator("main iframe").getByRole("link", { name: /By the sea/ }).waitFor();
   await page.goto(`${app.address}/preview/${trip}`);
   await page.getByRole("button", { name: "Take it off the web" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Take it off the web" }).click();

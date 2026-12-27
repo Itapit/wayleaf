@@ -1,5 +1,4 @@
 /* One long line with many stops: the map leads. */
-:root{--ground:#e9ecea;--ink:#20272b;--quiet:#566166;--mark:#e08a00;--sea:#b9ccd4;--land:#f7f8f5;--panel:#f7f8f5;--gap:8px;--round:6px;--body:Rubik,system-ui,sans-serif}
 .cover{height:min(66vh,56vw);min-height:20rem}
 .name{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:.75rem 2rem;padding:1.75rem 1.5rem;background:var(--ink);color:#fff}
 h1{font:900 clamp(2.75rem,8vw,7rem)/.92 Rubik,system-ui,sans-serif;letter-spacing:-.03em}

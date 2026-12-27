@@ -42,7 +42,8 @@ Published sites ask search engines to stay away unless you choose otherwise, but
 
 - **Vercel token**: needed once to publish. Make one at [vercel.com/account/settings/tokens](https://vercel.com/account/settings/tokens).
 - **Visual model** (about 790 MB): sees what photos show, for better picks. Runs on your computer.
-- **Caption model** (about 1.5 GB): writes a line under each photo, on your computer. Small and slow: read what it writes.
+- **Caption model** (4.3, 6.1 or 7.2 GB): writes a line under each photo, on your computer. Wayleaf picks
+  the size that fits it. Hebrew needs a translator too (2.5 or 7.3 GB). Read what it writes before you publish.
 - **Claude key**: only if you want Claude's captions. Make one at [platform.claude.com](https://platform.claude.com/settings/keys).
 
 Keys are kept in Windows Credential Manager, not on the SSD.

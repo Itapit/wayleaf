@@ -50,8 +50,15 @@ search on 27 December 2026; not a trademark search).
 ## AI
 
 - **Two local models, both optional downloads.** One sees what photos show (Smriti's own visual model, about 790 MB); one
-  writes sentences (Qwen3-VL 2B, about 1.5 GB, through llama.cpp). Every download is pinned to an exact file and checked.
-  Without them, captions are places and times.
+  writes sentences (Gemma 4, through llama.cpp). Every download is pinned to an exact file and checked. Without them,
+  captions are places and times.
+- **The caption model fits the computer.** Gemma 4 comes in three sizes; Wayleaf looks at the memory and processor and
+  takes the largest that runs well. When memory is short at that moment, a smaller one already here steps in. Settings
+  shows which and why, and the person can choose. Models live on the drive, so another computer may use another size.
+- **Hebrew goes by way of English.** No model tried, up to 12 billion parameters, wrote dependable Hebrew itself. So the
+  photo is captioned in English and TranslateGemma translates, one model in memory at a time. In tests the 12B translator
+  got about 10 of 12 right, the 4B one fewer: captions need a look before publishing.
+- **The processor does the work, not the graphics card.** The llama.cpp that Smriti ships is built that way.
 - **The outside model is Claude, and it is off.** It is switched on per trip, and then sees only photos approved one by
   one; switching it off takes back every approval. The program enforces this, not only the page.
 - **What Claude gets:** a copy of at most 860 pixels with nothing hidden in it, the town, and the time of day. Never the
@@ -68,6 +75,12 @@ search on 27 December 2026; not a trademark search).
   and without scripts. It loads nothing from other servers: no tracking, no map or font service.
 - **Each kind of trip has its own look.** A trek is led by its own hills: the height profile cuts the cover and fills in
   as you scroll. A beach week is one wide, quiet column. City, road trip and classic have theirs.
+- **A style is colours and letters, a shape is how the page is built.** Any of the four shapes goes with any of the five
+  styles: Story (day after day), Filmstrip (each day runs sideways), Postcard wall, and Map (it stays, and follows the
+  days). A local model asked to design pages made generic ones, so shapes are made by hand and only chosen by rule.
+- **The best-fitting shape is used until the person picks one.** The rules look at the number of photos, how many are
+  upright, the places and the style, and say why. The preview page shows the best three with the trip's own photos.
+  Those previews are in the trip's `shapes` folder and are never published.
 - **Maps are drawn from bundled borders** with town names, not from a map service, which would learn where every trip went.
   They show coast, borders, towns and the way, not streets.
 - **A trip with a Hebrew title gets a Hebrew site**: dates, stages, distances and tickets. Titles and day texts that Wayleaf

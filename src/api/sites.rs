@@ -121,7 +121,7 @@ pub async fn file(State(app): State<App>, Path(path): Path<String>) -> Response 
         .all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains(['\\', ':', '\0']));
     let of_a_site = match parts.as_slice() {
         [".home", "preview", _, ..] => true,
-        [id, "site", _, ..] => app.trips.folder(id).is_ok(),
+        [id, "site" | "shapes", _, ..] => app.trips.folder(id).is_ok(),
         _ => false,
     };
     if !plain || !of_a_site {

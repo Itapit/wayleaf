@@ -21,8 +21,8 @@ use crate::app::App;
 use crate::engine::Library;
 use crate::jobs::Handle;
 use crate::paths::write_atomic;
-use crate::story;
-use crate::trips::{Built, MapDetail, Style, Ticket, TicketKind, Trip, TripPhoto};
+use crate::story::{self, shape};
+use crate::trips::{Built, MapDetail, Shape, Style, Ticket, TicketKind, Trip, TripPhoto};
 use pictures::Picture;
 
 #[derive(RustEmbed)]
@@ -33,14 +33,33 @@ struct Fonts;
 const BASE: &str = include_str!("look/base.css");
 const SCRIPT: &str = include_str!("look/site.js");
 
-/// What each kind of trip looks like: its own colours, letters and rhythm.
-fn look(style: Style) -> (&'static str, &'static str) {
+/// Each kind of trip's name, its colours and letters, and its own page.
+fn look(style: Style) -> (&'static str, &'static str, &'static str) {
+    macro_rules! look {
+        ($name:literal) => {
+            (
+                $name,
+                include_str!(concat!("look/inks/", $name, ".css")),
+                include_str!(concat!("look/", $name, ".css")),
+            )
+        };
+    }
     match style {
-        Style::Trek => ("trek", include_str!("look/trek.css")),
-        Style::Beach => ("beach", include_str!("look/beach.css")),
-        Style::City => ("city", include_str!("look/city.css")),
-        Style::Road => ("road", include_str!("look/road.css")),
-        Style::Classic => ("classic", include_str!("look/classic.css")),
+        Style::Trek => look!("trek"),
+        Style::Beach => look!("beach"),
+        Style::City => look!("city"),
+        Style::Road => look!("road"),
+        Style::Classic => look!("classic"),
+    }
+}
+
+/// A shape's name, and its style sheet unless each style has its own.
+fn build_of(shape: Shape) -> (&'static str, Option<&'static str>) {
+    match shape {
+        Shape::Story => ("story", None),
+        Shape::Strip => ("strip", Some(include_str!("look/strip.css"))),
+        Shape::Wall => ("wall", Some(include_str!("look/wall.css"))),
+        Shape::Atlas => ("atlas", Some(include_str!("look/atlas.css"))),
     }
 }
 
@@ -97,8 +116,14 @@ impl Folder {
         Ok(name)
     }
 
-    /// The style sheet with the fonts it names.
-    fn put_look(&mut self, look: &str) -> Result<String> {
+    /// The style sheet with the fonts it names. A preview uses the fonts of
+    /// the site at `site`.
+    fn put_look(&mut self, look: &str, site: &str) -> Result<String> {
+        let fonts = if site.is_empty() {
+            String::new()
+        } else {
+            format!("../{site}assets/")
+        };
         let mut css = String::new();
         for (family, file, weight) in [
             ("Karantina", "karantina-{}-700-normal", "700"),
@@ -113,10 +138,12 @@ impl Folder {
                 let name = file.replace("{}", letters);
                 let font = Fonts::get(&format!("{name}.woff2"))
                     .with_context(|| format!("{name} is missing"))?;
-                self.put(&format!("assets/{name}.woff2"), &font.data)?;
+                if site.is_empty() {
+                    self.put(&format!("assets/{name}.woff2"), &font.data)?;
+                }
                 css.push_str(&format!(
                     "@font-face{{font-family:{family};font-weight:{weight};font-display:swap;\
-                     src:url({name}.woff2) format(\"woff2\");unicode-range:{range}}}\n"
+                     src:url({fonts}{name}.woff2) format(\"woff2\");unicode-range:{range}}}\n"
                 ));
             }
         }
@@ -219,6 +246,7 @@ struct Shown<'a> {
     aspect: f64,
     caption: &'a str,
     alt: String,
+    size: crate::trips::Size,
     /// The share of the page's width it takes, for choosing a file.
     share: u32,
 }
@@ -233,6 +261,19 @@ struct RowOut<'a> {
 struct ColumnOut<'a> {
     aspect: f64,
     photos: Vec<Shown<'a>>,
+}
+
+/// One photo with what the page needs to show it.
+fn shown<'a>(p: &'a TripPhoto, picture: &'a Picture, he: bool, share: u32) -> Shown<'a> {
+    Shown {
+        id: p.photo.id,
+        picture,
+        aspect: picture.w as f64 / picture.h.max(1) as f64,
+        caption: &p.caption,
+        alt: alt(p, he),
+        size: p.size,
+        share,
+    }
 }
 
 fn alt(p: &TripPhoto, he: bool) -> String {
@@ -320,6 +361,10 @@ fn templates() -> Environment<'static> {
     env.set_auto_escape_callback(|_| AutoEscape::Html);
     for (name, text) in [
         ("trip", include_str!("look/trip.html")),
+        ("story", include_str!("look/story.html")),
+        ("strip", include_str!("look/strip.html")),
+        ("wall", include_str!("look/wall.html")),
+        ("atlas", include_str!("look/atlas.html")),
         ("home", include_str!("look/home.html")),
         ("map", include_str!("look/map.html")),
     ] {
@@ -367,7 +412,8 @@ pub fn build(
     let home = trips.join(&trip.id);
     let mut folder = Folder::new(folder(trips, &trip.id))?;
     let style = trip.told_as();
-    let (name, css) = look(style);
+    let (name, ink, own) = look(style);
+    let shape = shape::chosen(trip);
 
     // The photos get what the page, fonts and shared picture leave.
     let pictures = pictures::make_all(
@@ -389,12 +435,14 @@ pub fn build(
         numbered,
         if style == Style::Road { 2.0 } else { 1.6 },
     );
+    // Beside the page rather than across it, so taller than wide.
+    let tall = map::of(trip, &tracks, numbered, 0.66);
     // The shape of the hills would give a hidden place away.
     let profile = (style == Style::Trek && trip.map == MapDetail::Exact)
         .then(|| map::profile(trip, &tracks))
         .flatten();
 
-    let shown: Vec<&Ticket> = trip.tickets.iter().filter(|t| t.shown).collect();
+    let tickets: Vec<&Ticket> = trip.tickets.iter().filter(|t| t.shown).collect();
     let he = is_hebrew(&trip.title);
     let on = |t: &Ticket, d: NaiveDate| t.starts.is_some_and(|s| s.date() == d);
     let mut days = Vec::new();
@@ -418,15 +466,8 @@ pub fn build(
                             .iter()
                             .map(|&n| {
                                 let p = &there.photos[n];
-                                let picture = &pictures.by_id[&p.photo.id];
-                                Shown {
-                                    id: p.photo.id,
-                                    picture,
-                                    aspect: picture.w as f64 / picture.h.max(1) as f64,
-                                    caption: &p.caption,
-                                    alt: alt(p, he),
-                                    share: (c.aspect / row.aspect * 100.0).ceil() as u32,
-                                }
+                                let share = (c.aspect / row.aspect * 100.0).ceil() as u32;
+                                shown(p, &pictures.by_id[&p.photo.id], he, share)
                             })
                             .collect(),
                     })
@@ -449,11 +490,14 @@ pub fn build(
             title => day.title.as_str(),
             text => value(paragraphs(&day.text)),
             effort,
-            tickets => shown.iter().filter(|t| on(t, day.date)).map(|t| value(stub(t, he))).collect::<Vec<_>>(),
+            tickets => tickets.iter().filter(|t| on(t, day.date)).map(|t| value(stub(t, he))).collect::<Vec<_>>(),
             rows => value(&rows),
+            photos => value(there.photos.iter().map(|p| shown(p, &pictures.by_id[&p.photo.id], he, 100)).collect::<Vec<_>>()),
+            long => day.text.chars().count() > 180 || tickets.iter().any(|t| on(t, day.date)),
+            place => value(tall.as_ref().and_then(|m| m.places[i])),
         });
     }
-    let apart: Vec<Stub> = shown
+    let apart: Vec<Stub> = tickets
         .iter()
         .filter(|t| !trip.days.iter().any(|d| on(t, d.date)))
         .map(|t| stub(t, he))
@@ -478,36 +522,52 @@ pub fn build(
         }
         None => None,
     };
-    let css = folder.put_look(css)?;
-    let js = folder.put_named("site", "js", SCRIPT.as_bytes())?;
     folder.put("icon.svg", include_bytes!("look/icon.svg"))?;
     folder.put(
         "vercel.json",
         &serde_json::to_vec_pretty(&hosting(trip.searchable))?,
     )?;
-    let page = templates().get_template("trip")?.render(context! {
-        look => name,
-        title => trip.title.as_str(),
-        subtitle => trip.subtitle.as_str(),
-        he,
-        dates => dates(trip.start, trip.end, he),
-        intro => value(paragraphs(&trip.intro)),
-        cover => value(&pictures.cover),
-        cover_alt => trip.cover_photo().map(|p| alt(p, he)),
-        share,
-        // Filled in when it is published, as only then the address is known.
-        address => trip.published.as_ref().map(|p| p.url.trim_end_matches('/').to_string()),
-        searchable => trip.searchable,
-        css,
-        js,
-        days,
-        tickets => value(&apart),
-        effort => whole,
-        map => value(&map),
-        profile => value(&profile),
-    })?;
-    // Last, so the page never names a file that isn't there yet.
-    folder.put("index.html", page.as_bytes())?;
+    let env = templates();
+    let draw = |folder: &mut Folder, shape: Shape, at: &str| -> Result<()> {
+        let (build, sheet) = build_of(shape);
+        let css = folder.put_look(&format!("{ink}{}", sheet.unwrap_or(own)), at)?;
+        let js = folder.put_named("site", "js", SCRIPT.as_bytes())?;
+        let page = env.get_template("trip")?.render(context! {
+            // Where the photos are: here, or for a preview, in the site.
+            at,
+            look => name,
+            shape => build,
+            numbered,
+            title => trip.title.as_str(),
+            subtitle => trip.subtitle.as_str(),
+            he,
+            dates => dates(trip.start, trip.end, he),
+            intro => value(paragraphs(&trip.intro)),
+            cover => value(&pictures.cover),
+            cover_alt => trip.cover_photo().map(|p| alt(p, he)),
+            share => &share,
+            // Filled in when it is published, as only then the address is known.
+            address => trip.published.as_ref().map(|p| p.url.trim_end_matches('/').to_string()),
+            searchable => trip.searchable,
+            css,
+            js,
+            days => &days,
+            tickets => value(&apart),
+            effort => &whole,
+            map => value(if shape == Shape::Atlas { &tall } else { &map }),
+            profile => value(&profile),
+        })?;
+        // Last, so the page never names a file that isn't there yet.
+        folder.put("index.html", page.as_bytes())
+    };
+    draw(&mut folder, shape, "")?;
+    // The shapes to choose from, on the same photos. Never published.
+    for fit in shape::rank(trip) {
+        let mut folder = Folder::new(home.join("shapes").join(build_of(fit.shape).0))?;
+        std::fs::create_dir_all(folder.dir.join("assets"))?;
+        draw(&mut folder, fit.shape, "../../site/")?;
+        folder.sweep()?;
+    }
     folder.sweep()?;
     for path in &pictures.skipped {
         tracing::warn!("left out of {}: {path}", trip.id);
@@ -647,7 +707,7 @@ pub fn build_home(
     }
     let map = (!places.is_empty()).then(|| map::world(&places));
     let count: usize = years.iter().map(|(_, c)| c.len()).sum();
-    let css = folder.put_look(include_str!("look/home.css"))?;
+    let css = folder.put_look(include_str!("look/home.css"), "")?;
     folder.put("icon.svg", include_bytes!("look/icon.svg"))?;
     let searchable = trips.iter().all(|t| t.searchable) && count > 0;
     folder.put(
