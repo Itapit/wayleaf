@@ -1,0 +1,17 @@
+name: Look up model files
+on:
+  push:
+    branches: [check/models]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - run: |
+          for r in Qwen/Qwen3-VL-2B-Instruct-GGUF Qwen/Qwen3-VL-4B-Instruct-GGUF; do
+            echo "== $r"
+            curl -fsSL "https://huggingface.co/api/models/$r" | jq '{sha, license: .cardData.license, gated}'
+            curl -fsSL "https://huggingface.co/api/models/$r/tree/main" | jq -r '.[] | [.path, .size, .lfs.oid] | @tsv'
+          done
