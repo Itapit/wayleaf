@@ -1,0 +1,7 @@
+/target
+node_modules
+/ui/dist
+/dist
+/data/geonames.db
+/.dev
+*.log
