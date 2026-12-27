@@ -28,7 +28,7 @@ cd ui && npm run e2e
   removed `/api/trips/{id}/shapes` and the words "style", "template" and "page shape" from the app UI. Kept automatic
   choosing (`src/story/style.rs`, `src/story/shape.rs`) and preserved any style or shape already saved in older trips.
 
-### [ ] 2. "Your photos" page, way back, plain words, and Windows folder window
+### [x] 2. "Your photos" page, way back, plain words, and Windows folder window
 
 The photo count at the top opens the first-run folder page, which has no way back at the top, only a Cancel under the list.
 And on Windows, choosing a folder should open Windows' own File Explorer folder picker.

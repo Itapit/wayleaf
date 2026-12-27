@@ -25,9 +25,12 @@ pub fn routes() -> Router<App> {
         .route("/state", get(state))
         .route("/events", get(events))
         .route("/folders", get(folders))
+        .route("/folders/pick", post(pick_folder))
         .route("/library", post(open))
         .route("/library/samples", post(samples))
         .route("/library/scan", post(scan))
+        .route("/library/places", post(rename_places))
+        .route("/library/reread", post(reread))
         .route("/found", get(found))
         .route("/photos/{id}/{size}", get(photo))
         .route("/jobs/{id}/stop", post(stop))
@@ -36,18 +39,15 @@ pub fn routes() -> Router<App> {
 
 async fn state(State(app): State<App>) -> Answer<Json<Value>> {
     let settings = app.settings();
-    let library = app.library();
-    let photos = match library.clone() {
-        Some(l) => blocking(move || Ok(l.photo_count())).await?,
-        None => 0,
+    let library = match app.library() {
+        Some(l) => Some(blocking(move || Ok(l.stats())).await?),
+        None => None,
     };
     Ok(Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "portable": smriti::portable::is_portable(),
-        "library": library.map(|l| json!({
-            "root": l.root.display().to_string(),
-            "photos": photos,
-        })),
+        "native_picker": crate::picker::supported(),
+        "library": library,
         // The folder from last time, when its drive isn't there.
         "missing": settings.library_root().filter(|_| app.library().is_none()),
         "places": smriti::db::geonames::geonames_db_exists(),
@@ -86,6 +86,20 @@ async fn folders(Query(at): Query<At>) -> Answer<Json<Folders>> {
     ))
 }
 
+async fn pick_folder(State(app): State<App>) -> Answer<Json<Value>> {
+    let start = app
+        .library()
+        .map(|l| l.root.clone())
+        .or_else(|| app.settings().library_root());
+    let picked = blocking(move || crate::picker::choose_folder(start.as_deref())).await?;
+    Ok(Json(match picked {
+        crate::picker::Picked::Folder(path) => json!({ "path": path.display().to_string() }),
+        crate::picker::Picked::Cancelled => json!({ "cancelled": true }),
+        crate::picker::Picked::Busy => json!({ "busy": true }),
+        crate::picker::Picked::Unsupported => json!({ "unsupported": true }),
+    }))
+}
+
 #[derive(Deserialize)]
 struct Open {
     path: PathBuf,
@@ -115,6 +129,14 @@ async fn samples(State(app): State<App>) -> Answer<Json<Job>> {
 
 async fn scan(State(app): State<App>) -> Answer<Json<Job>> {
     Ok(Json(app.scan()?))
+}
+
+async fn rename_places(State(app): State<App>) -> Answer<Json<Job>> {
+    Ok(Json(app.rename_places()?))
+}
+
+async fn reread(State(app): State<App>) -> Answer<Json<Job>> {
+    Ok(Json(app.reread()?))
 }
 
 /// A trip found in the photos.

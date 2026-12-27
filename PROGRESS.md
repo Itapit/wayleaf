@@ -12,10 +12,11 @@
 | 8. Design and speed polish, full verify pass | done |
 | 9. Captions that fit the computer, Hebrew captions, page shapes | done |
 | Wave 1.1. Roadmap update, clearer icons, automatic site design | done |
+| Wave 1.2. Your photos page, consistent Back nav, plain copy, Windows folder picker | done |
 
 ## Picking this up
 
-- Milestones 1 to 9 and Wave 1 task 1 are done. What comes next, in order, is in [TODO.md](TODO.md). New work goes on a
+- Milestones 1 to 9 and Wave 1 tasks 1 and 2 are done. What comes next, in order, is in [TODO.md](TODO.md). New work goes on a
   branch from `main`, with one pull request at a time.
 - A new page layout is a template and a style sheet in `src/site/look/`, a `Shape`, and a rule in `src/story/shape.rs`.
 - First time: `./scripts/get_assets.sh`, then `npm ci && npm run build` in `ui/`. Linux needs `libheif-dev` and `libdbus-1-dev`.

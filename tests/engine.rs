@@ -74,3 +74,91 @@ fn folders_can_be_walked() {
     assert_eq!(year.folders[0].name, "2026");
     assert!(folders(None).unwrap().path.is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reread_and_rename_keep_favourites_and_named_people() {
+    let drive = tempfile::tempdir().unwrap();
+    let photos_dir = drive.path().join("Photos/2026");
+    std::fs::create_dir_all(&photos_dir).unwrap();
+    let mut picked = std::fs::read_dir(common::samples().photos.join("2026/07"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "jpg"))
+        .take(2);
+    let p1 = picked.next().unwrap();
+    let p2 = picked.next().unwrap();
+    std::fs::copy(&p1, photos_dir.join("a.jpg")).unwrap();
+    std::fs::copy(&p2, photos_dir.join("b.jpg")).unwrap();
+
+    let library = Arc::new(Library::open(drive.path(), &[]).unwrap());
+    library.clone().scan(Handle::quiet()).await.unwrap();
+    let stats = library.stats();
+    assert_eq!(stats.photos, 2);
+    assert!(stats.last_looked.is_some());
+
+    // Mark the first photo as a favourite, add a named person, and corrupt date/place.
+    let first_id: i64 = library
+        .conn()
+        .query_row("SELECT id FROM photos ORDER BY id LIMIT 1", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    {
+        let conn = library.conn();
+        conn.execute(
+            "UPDATE photos SET is_favorite = TRUE, date_taken = NULL, location_city = 'WrongTown' WHERE id = ?1",
+            [first_id],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO face_clusters (name, face_count, photo_count, is_user_named) VALUES ('Dana', 1, 1, 1)",
+            [],
+        )
+        .unwrap();
+        let cluster_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO faces (photo_id, bbox_x, bbox_y, bbox_width, bbox_height, embedding, cluster_id, user_confirmed)
+             VALUES (?1, 0.2, 0.2, 0.3, 0.3, zeroblob(16), ?2, 1)",
+            rusqlite::params![first_id, cluster_id],
+        )
+        .unwrap();
+    }
+    assert_eq!(library.stats().no_date, 1);
+
+    // Renaming places fixes WrongTown without touching dates, favourites or people.
+    let lib_for_places = library.clone();
+    tokio::task::spawn_blocking(move || lib_for_places.rename_places(&Handle::quiet()))
+        .await
+        .unwrap()
+        .unwrap();
+    let (city, date_missing): (Option<String>, bool) = library
+        .conn()
+        .query_row(
+            "SELECT location_city, date_taken IS NULL FROM photos WHERE id = ?1",
+            [first_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_ne!(city.as_deref(), Some("WrongTown"));
+    assert!(date_missing);
+
+    // Reading all photos again restores the date while keeping favourites and named people.
+    let reread = library.clone().reread_all(Handle::quiet()).await.unwrap();
+    assert_eq!(reread, 2);
+    assert_eq!(library.stats().no_date, 0);
+    let (fav, person): (bool, String) = library
+        .conn()
+        .query_row(
+            "SELECT p.is_favorite, c.name
+             FROM photos p
+             JOIN faces f ON f.photo_id = p.id
+             JOIN face_clusters c ON c.id = f.cluster_id
+             WHERE p.id = ?1",
+            [first_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert!(fav);
+    assert_eq!(person, "Dana");
+}

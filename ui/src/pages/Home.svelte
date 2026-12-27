@@ -7,7 +7,7 @@
   import Sketch from "../parts/Sketch.svelte";
   import Working from "../parts/Working.svelte";
 
-  const scan = $derived(app.running("scan"));
+  const scan = $derived(app.jobs.find((j) => ["scan", "places", "reread"].includes(j.kind)));
   const years = $derived.by(() => {
     const out = new Map<string, NonNullable<typeof app.found>>();
     for (const trip of (app.found ?? []).filter((t) => !t.trip)) {
@@ -36,7 +36,7 @@
 <header>
   <span class="brand"><img src="/leaf.svg" alt="" width="30" height="30" />Wayleaf</span>
   <span class="space"></span>
-  <a class="library quiet" href="/folder" {@attach link} title={app.state?.library?.root}>
+  <a class="library quiet" href="/photos" {@attach link} title={app.state?.library?.root}>
     <Icon name="folder" size={20} />
     <span>{count(app.state?.library?.photos ?? 0, "photo")}</span>
   </a>

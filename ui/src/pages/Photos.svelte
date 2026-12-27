@@ -1,0 +1,192 @@
+<script lang="ts">
+  import { ask, type PickResult } from "../lib/api";
+  import { app, link } from "../lib/app.svelte";
+  import { count, looked } from "../lib/words";
+  import Icon from "../parts/Icon.svelte";
+  import Working from "../parts/Working.svelte";
+
+  const lib = $derived(app.state?.library ?? null);
+  const work = $derived(app.jobs.find((j) => ["scan", "places", "reread"].includes(j.kind)));
+  let picking = $state(false);
+  let opening = $state(false);
+
+  async function run(path: string) {
+    await app.attempt(() => ask(path, {}));
+  }
+
+  async function chooseNative() {
+    if (picking || opening) return;
+    picking = true;
+    const res = await app.attempt(() => ask<PickResult>("folders/pick", {}));
+    picking = false;
+    if (!res?.path) return;
+    opening = true;
+    const ok = await app.attempt(() => ask("library", { path: res.path }));
+    opening = false;
+    if (ok) {
+      await app.refresh();
+      app.go("/");
+    }
+  }
+</script>
+
+<svelte:head><title>Your photos | Wayleaf</title></svelte:head>
+<header><a class="button bare" href="/" {@attach link}><Icon name="back" size={18} />Trips</a></header>
+
+{#if lib}
+  <main>
+    <h1>Your photos</h1>
+    <p class="folder quiet"><Icon name="folder" size={18} /><bdi>{lib.root}</bdi></p>
+
+    <dl class="stats">
+      <div>
+        <dt>Photos</dt>
+        <dd>{lib.photos.toLocaleString("en-GB")}</dd>
+      </div>
+      <div>
+        <dt>No date</dt>
+        <dd>{lib.no_date.toLocaleString("en-GB")}</dd>
+      </div>
+      <div>
+        <dt>No place</dt>
+        <dd>{lib.no_place.toLocaleString("en-GB")}</dd>
+      </div>
+      <div>
+        <dt>Last looked</dt>
+        <dd>{looked(lib.last_looked)}</dd>
+      </div>
+    </dl>
+
+    {#if work}
+      <div class="progress"><Working job={work} /></div>
+    {/if}
+
+    <section>
+      <div class="item">
+        <div>
+          <h2>Look for new photos</h2>
+          <p class="quiet">Checks this folder for newly added photos and reads their details. Usually takes a few seconds.</p>
+        </div>
+        <button class="button main" disabled={!!work || picking || opening} onclick={() => run("library/scan")}>
+          <Icon name="refresh" size={18} />Look for new photos
+        </button>
+      </div>
+
+      <div class="item">
+        <div>
+          <h2>Name the places again</h2>
+          <p class="quiet">
+            Matches photos with coordinates to their town and country. Leaves dates, favourites, people and trips alone.
+            Usually takes a few seconds.
+          </p>
+        </div>
+        <button class="button" disabled={!!work || picking || opening} onclick={() => run("library/places")}>
+          Name places again
+        </button>
+      </div>
+
+      <div class="item">
+        <div>
+          <h2>Read dates and places from all photos again</h2>
+          <p class="quiet">
+            Reads the date, camera and location from all {count(lib.photos, "photo")} again. Leaves named people, favourites
+            and trips alone. May take a few minutes for a large library.
+          </p>
+        </div>
+        <button class="button" disabled={!!work || picking || opening} onclick={() => run("library/reread")}>
+          Read all photos again
+        </button>
+      </div>
+
+      <div class="item">
+        <div>
+          <h2>Choose another folder</h2>
+          <p class="quiet">Open a different photo folder. Your trips stay where they are.</p>
+        </div>
+        {#if app.state?.native_picker}
+          <div class="folder-actions">
+            <button class="button" disabled={!!work || picking || opening} onclick={chooseNative}>
+              <Icon name="folder" size={18} />{picking ? "Waiting for folder window" : "Choose a folder"}
+            </button>
+            <a class="button bare" href="/folder" {@attach link}>Browse here instead</a>
+          </div>
+        {:else}
+          <a class="button" href="/folder" {@attach link}><Icon name="folder" size={18} />Choose another folder</a>
+        {/if}
+      </div>
+    </section>
+  </main>
+{/if}
+
+<style>
+  header {
+    padding: 0.6rem 0.5rem;
+  }
+  main {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 1rem 1.25rem 5rem;
+  }
+  h1 {
+    font-size: 2rem;
+  }
+  .folder {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.4rem;
+    overflow-wrap: anywhere;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+  }
+  .stats div {
+    padding: 0.9rem 1rem;
+    border-radius: 14px;
+    background: var(--panel);
+  }
+  dt {
+    color: var(--quiet);
+    font-size: 0.875rem;
+  }
+  dd {
+    margin: 0.25rem 0 0;
+    font-size: 1.2rem;
+    font-weight: 500;
+  }
+  .progress {
+    margin-top: 1.25rem;
+  }
+  section {
+    margin-top: 2rem;
+  }
+  .item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    padding: 1.25rem 0;
+    border-top: 1px solid var(--line);
+  }
+  .item > div:first-child {
+    flex: 1 1 18rem;
+  }
+  h2 {
+    font-size: 1.05rem;
+    margin-bottom: 0.2rem;
+  }
+  .folder-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  @media (max-width: 40rem) {
+    .stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>
