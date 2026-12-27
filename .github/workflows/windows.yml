@@ -28,21 +28,30 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - uses: actions/cache@v4
+          # libheif is linked into what is kept: change this with its features.
+          key: libheif-core-libde265
+      - uses: actions/cache/restore@v4
+        id: vcpkg
         with:
           path: ${{ github.workspace }}/vcpkg-binary-cache
-          key: vcpkg-libheif-core-x64-windows-static-md-v1
-      # `core` only: the default features add an encoder under the GPL.
+          key: vcpkg-libheif-core-libde265-x64-windows-static-md-v1
+      # `core` and the decoder: the default features add an encoder under the GPL.
       - name: libheif, for iPhone photos
         shell: pwsh
         env:
           VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-binary-cache
         run: |
           New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
-          & (Join-Path $env:VCPKG_INSTALLATION_ROOT "vcpkg.exe") install "libheif[core]:x64-windows-static-md" --disable-metrics
+          & (Join-Path $env:VCPKG_INSTALLATION_ROOT "vcpkg.exe") install "libheif[core,libde265]:x64-windows-static-md" --disable-metrics
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
           "VCPKGRS_TRIPLET=x64-windows-static-md" >> $env:GITHUB_ENV
+      # Now, not at the end, so a later step that fails doesn't lose it.
+      - uses: actions/cache/save@v4
+        if: steps.vcpkg.outputs.cache-hit != 'true'
+        with:
+          path: ${{ github.workspace }}/vcpkg-binary-cache
+          key: vcpkg-libheif-core-libde265-x64-windows-static-md-v1
       - name: Pages
         shell: bash
         working-directory: ui
