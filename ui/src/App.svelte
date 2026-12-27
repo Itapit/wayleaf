@@ -3,6 +3,7 @@
   import Icon from "./parts/Icon.svelte";
   import Editor from "./pages/Editor.svelte";
   import Home from "./pages/Home.svelte";
+  import Settings from "./pages/Settings.svelte";
   import Setup from "./pages/Setup.svelte";
 
   app.start();
@@ -18,6 +19,8 @@
 {#if app.state}
   {#if choosing}
     <Setup />
+  {:else if app.path === "/settings"}
+    <Settings />
   {:else if trip}
     {#key trip}<Editor id={trip} />{/key}
   {:else}

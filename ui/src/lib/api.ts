@@ -192,3 +192,19 @@ export interface Card {
   built: Built | null;
   published: Published | null;
 }
+
+export interface Settings {
+  home_title: string;
+  site_budget_mb: number;
+  language: string;
+  external_model: string;
+  vercel_team: string;
+  models: { eye: Model; pen: Model };
+  claude: boolean;
+  vercel: boolean;
+}
+
+export interface Model {
+  installed: boolean;
+  bytes: number;
+}

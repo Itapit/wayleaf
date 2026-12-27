@@ -10,6 +10,7 @@ use anyhow::{anyhow, Result};
 use crate::engine::Library;
 use crate::jobs::{Event, Job, Jobs};
 use crate::paths::Paths;
+use crate::secrets::Secrets;
 use crate::settings::Settings;
 use crate::trips::Store;
 
@@ -21,6 +22,7 @@ pub struct Inner {
     pub settings: Mutex<Settings>,
     pub library: RwLock<Option<Arc<Library>>>,
     pub trips: Store,
+    pub secrets: Secrets,
     pub jobs: Jobs,
     /// Pages open now, and when the last one closed.
     pub pages: AtomicUsize,
@@ -48,11 +50,12 @@ pub fn new_key() -> String {
 }
 
 impl App {
-    pub fn new(paths: Paths, key: String) -> Result<Self> {
+    pub fn new(paths: Paths, key: String, secrets: Secrets) -> Result<Self> {
         paths.create()?;
         let settings = Settings::load(&paths);
         Ok(Self(Arc::new(Inner {
             trips: Store::new(&paths.trips),
+            secrets,
             paths,
             key,
             settings: Mutex::new(settings),

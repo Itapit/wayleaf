@@ -24,6 +24,8 @@ pub struct Settings {
     pub home_url: Option<String>,
     /// Which external model captions use, when a trip allows one at all.
     pub external_model: String,
+    /// What captions are written in.
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -37,6 +39,7 @@ impl Default for Settings {
             home_project: None,
             home_url: None,
             external_model: "claude-opus-5-6".into(),
+            language: "English".into(),
         }
     }
 }

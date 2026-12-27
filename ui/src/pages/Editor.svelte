@@ -36,6 +36,8 @@
   });
   const trip = $derived(editing?.trip);
   const cover = $derived(trip && (trip.days.flatMap((d) => d.photos).find((p) => p.id === trip.cover) ?? trip.days.flatMap((d) => d.photos)[0]));
+  /** Captions are being written: the words belong to the model until then. */
+  const busy = $derived(!!app.running("captions", id));
   const said = { saved: "Saved", waiting: "Saving", saving: "Saving", failed: "Not saved", behind: "Changed elsewhere" };
 
   function key(e: KeyboardEvent) {
@@ -79,7 +81,7 @@
   <p class="lost">{missing}. <a href="/" {@attach link}>All trips</a></p>
 {:else if editing && trip}
   <div class="page">
-    <main>
+    <main inert={busy} class={{ busy }}>
       <div class="hero">
         {#if cover}<div class="picture"><Framed p={cover} size="m" /></div>{/if}
         <div class="titles">
@@ -171,6 +173,9 @@
   }
   main {
     padding: 0 var(--gap) 8rem;
+  }
+  main.busy {
+    cursor: progress;
   }
   .hero {
     position: relative;

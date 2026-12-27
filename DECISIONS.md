@@ -46,3 +46,15 @@ search on 27 December 2026; not a trademark search).
   lie on the track.
 - **Booking references, notes and ticket files never leave the trip's folder.** Each ticket is off the site until it is
   switched on.
+
+## AI
+
+- **Two local models, both optional downloads.** One sees what photos show (Smriti's own visual model, about 790 MB); one
+  writes sentences (Qwen3-VL 2B, about 1.5 GB, through llama.cpp). Every download is pinned to an exact file and checked.
+  Without them, captions are places and times.
+- **The outside model is Claude, and it is off.** It is switched on per trip, and then sees only photos approved one by
+  one; switching it off takes back every approval. The program enforces this, not only the page.
+- **What Claude gets:** a copy of at most 860 pixels with nothing hidden in it, the town, and the time of day. Never the
+  original, its name or its exact place. `sent-to-claude.txt` in the trip's folder lists everything that was sent.
+- **Claude Opus 5.6 keeps what it receives for 30 days**, so Settings says so. Another model can be set.
+- **Keys live in the computer's key store**, never on the drive, so a lost drive gives nobody access.

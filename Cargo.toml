@@ -17,6 +17,7 @@ heic = ["smriti/heic"]
 # Smriti 0.7.0's engine: scanning, photo details, trips, place names, thumbnails.
 smriti = { git = "https://github.com/Itapit/photovault", rev = "3b7ff970dc08bb7f96f62a1e03ab1282bbed68bb" }
 
+anthropic = { version = "0.5", features = ["schemars"] }
 anyhow = "1"
 axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.22"
@@ -27,10 +28,11 @@ keyring = { version = "3.6.3", default-features = false }
 open = "5"
 rand = "0.9"
 rayon = "1"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "stream", "json"] }
 roxmltree = "0.20"
 rusqlite = { version = "0.43", features = ["bundled"] }
 rust-embed = { version = "8", features = ["include-exclude"] }
+schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -53,6 +55,7 @@ keyring = { version = "3.6.3", default-features = false, features = ["sync-secre
 keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
 
 [dev-dependencies]
+anthropic = { version = "0.5", features = ["test-util"] }
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"

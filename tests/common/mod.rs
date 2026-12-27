@@ -78,7 +78,12 @@ pub async fn scanned() -> Arc<Library> {
 pub async fn app() -> (App, tempfile::TempDir) {
     let library = scanned().await;
     let home = tempfile::tempdir().unwrap();
-    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
+    let app = App::new(
+        Paths::under(home.path()),
+        "test-key".into(),
+        wayleaf::secrets::Secrets::in_memory(),
+    )
+    .unwrap();
     *app.library.write().unwrap() = Some(library);
     (app, home)
 }

@@ -5,8 +5,8 @@
 | 1. Engine, scan, found trips, app shell | done |
 | 2. Trip store and editor | done |
 | 3. Story engine, GPX, collages, tickets | done |
-| 4. Local AI, opt-in external AI | next |
-| 5. Site generator and index site | |
+| 4. Local AI, opt-in external AI | done |
+| 5. Site generator and index site | next |
 | 6. Preview and publish to Vercel | |
 | 7. Samples, tests, README, portable Windows build | |
 | 8. Design and speed polish, full verify pass | |
@@ -18,3 +18,5 @@
 - Try it: `cargo run -- samples /tmp/samples`, then `WAYLEAF_HOME=/tmp/wayleaf cargo run` and choose `/tmp/samples/Photos`.
 - Tests: `cargo test`; in `ui/`, `npm run check`, `npm test`, and `npm run e2e` (real browser; needs `cargo build` and
   `npm run build` first; `CHROME` says where Chrome is).
+- The real models: `cargo test --test real_models -- --ignored --nocapture`. The caption one needs huggingface.co, so
+  `.github/workflows/models.yml` runs it.

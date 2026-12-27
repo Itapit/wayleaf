@@ -43,6 +43,7 @@
   <button class="round" aria-label="Look for new photos" title="Look for new photos" disabled={!!scan} onclick={() => app.attempt(() => ask("library/scan", {}))}>
     <Icon name="refresh" />
   </button>
+  <a class="round" href="/settings" aria-label="Settings" title="Settings" {@attach link}><Icon name="gear" /></a>
 </header>
 
 <main>

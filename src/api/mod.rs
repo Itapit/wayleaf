@@ -1,5 +1,6 @@
 //! What the pages can ask the app.
 
+mod ai;
 mod library;
 mod trips;
 
@@ -13,6 +14,7 @@ pub fn router() -> Router<App> {
     Router::new()
         .merge(library::routes())
         .merge(trips::routes())
+        .merge(ai::routes())
 }
 
 /// An error as the pages show it: one plain sentence.
