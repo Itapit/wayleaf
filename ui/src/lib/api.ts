@@ -49,13 +49,29 @@ export interface Job {
   result: any;
 }
 
+export interface LibraryStats {
+  root: string;
+  photos: number;
+  no_date: number;
+  no_place: number;
+  last_looked: string | null;
+}
+
 export interface State {
   version: string;
   portable: boolean;
-  library: { root: string; photos: number } | null;
+  native_picker: boolean;
+  library: LibraryStats | null;
   missing: string | null;
   places: boolean;
   jobs: Job[];
+}
+
+export interface PickResult {
+  path?: string;
+  cancelled?: boolean;
+  busy?: boolean;
+  unsupported?: boolean;
 }
 
 export interface Found {

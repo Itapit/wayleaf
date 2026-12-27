@@ -31,6 +31,17 @@ pub struct Library {
     pub thumbs: Arc<ThumbnailService>,
 }
 
+const LAST_LOOKED_KEY: &str = "wayleaf.last_looked";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LibraryStats {
+    pub root: String,
+    pub photos: i64,
+    pub no_date: i64,
+    pub no_place: i64,
+    pub last_looked: Option<String>,
+}
+
 /// A photo as Wayleaf needs it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Photo {
@@ -90,25 +101,29 @@ impl Library {
         if !root.is_dir() {
             bail!("{} isn't there. Is the drive plugged in?", root.display());
         }
-        let database = Database::open_for_drive(root)
-            .with_context(|| format!("The photo index in {} couldn't be opened", root.display()))?;
+        let database = Database::open_for_drive(root).with_context(|| {
+            format!(
+                "Wayleaf couldn't open the photo details in {}",
+                root.display()
+            )
+        })?;
         if database.needs_schema()? {
             smriti::db::create_schema(&database.conn)?;
         } else {
             use smriti::db::migrations::{get_schema_version, MAX_KNOWN_SCHEMA_VERSION};
             let version = get_schema_version(&database.conn).unwrap_or(0);
             if version > MAX_KNOWN_SCHEMA_VERSION {
-                bail!("This folder was indexed by a newer Smriti. Update Wayleaf to open it.");
+                bail!("This folder was opened by a newer version. Update Wayleaf to open it.");
             }
             if version < MAX_KNOWN_SCHEMA_VERSION {
                 // As Smriti does: a migration must never cost someone their faces.
                 if let Err(e) = Database::backup(root, 1) {
-                    tracing::warn!("no backup before the index upgrade: {e}");
+                    tracing::warn!("no backup before the database upgrade: {e}");
                 }
             }
         }
         smriti::db::migrations::run_migrations(&database.conn)
-            .map_err(|e| anyhow!("The photo index couldn't be upgraded: {e}"))?;
+            .map_err(|e| anyhow!("Wayleaf couldn't update the photo details: {e}"))?;
         for folder in ours {
             leave_out(&database.conn, root, folder)?;
         }
@@ -136,6 +151,69 @@ impl Library {
                 |r| r.get(0),
             )
             .unwrap_or(0)
+    }
+
+    pub fn stats(&self) -> LibraryStats {
+        let conn = self.conn();
+        let (photos, no_date, no_place) = conn
+            .query_row(
+                "SELECT COUNT(*),
+                        SUM(CASE WHEN date_taken IS NULL THEN 1 ELSE 0 END),
+                        SUM(CASE WHEN location_city IS NULL OR location_city = '' THEN 1 ELSE 0 END)
+                 FROM photos
+                 WHERE is_trashed = FALSE AND media_type = 'photo'",
+                [],
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, Option<i64>>(1)?.unwrap_or(0),
+                        r.get::<_, Option<i64>>(2)?.unwrap_or(0),
+                    ))
+                },
+            )
+            .unwrap_or((0, 0, 0));
+        let last_looked = conn
+            .query_row(
+                "SELECT value FROM library_meta WHERE key = ?1",
+                [LAST_LOOKED_KEY],
+                |r| r.get::<_, String>(0),
+            )
+            .ok();
+        LibraryStats {
+            root: self.root.display().to_string(),
+            photos,
+            no_date,
+            no_place,
+            last_looked,
+        }
+    }
+
+    fn note_looked(&self) {
+        let now = chrono::Utc::now().to_rfc3339();
+        let db = self.db.blocking_lock();
+        let _ = db.conn.execute(
+            "INSERT OR REPLACE INTO library_meta (key, value) VALUES (?1, ?2)",
+            rusqlite::params![LAST_LOOKED_KEY, now],
+        );
+    }
+
+    async fn note_looked_async(&self) {
+        let now = chrono::Utc::now().to_rfc3339();
+        let db = self.db.lock().await;
+        let _ = db.conn.execute(
+            "INSERT OR REPLACE INTO library_meta (key, value) VALUES (?1, ?2)",
+            rusqlite::params![LAST_LOOKED_KEY, now],
+        );
+    }
+
+    fn clear_places_cache(&self) {
+        if let Some(places) = &self.places {
+            places
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .known
+                .clear();
+        }
     }
 
     /// The original's place on disk. Only ever opened for reading.
@@ -343,7 +421,141 @@ impl Library {
         let watch = job.clone();
         tokio::task::spawn_blocking(move || this.prepare_photos(&watch)).await??;
         job.check()?;
+        self.clear_places_cache();
+        self.note_looked_async().await;
         Ok(report.files_inserted)
+    }
+
+    /// Name the places again for every photo with coordinates, without touching
+    /// dates, coordinates, favourites or people.
+    pub fn rename_places(&self, job: &Handle) -> Result<u64> {
+        let path = smriti::db::geonames::geonames_db_path();
+        if !path.is_file() {
+            bail!("Offline place names aren't installed on this computer yet.");
+        }
+        let geocoder = GeocodingService::new(&path)
+            .map_err(|e| anyhow!("Offline place names couldn't be opened: {e}"))?
+            .with_places(smriti::services::places::PlacesIndex::open_default());
+
+        let rows: Vec<(i64, f64, f64)> = {
+            let conn = self.conn();
+            let mut stmt = conn.prepare(
+                "SELECT id, gps_latitude, gps_longitude FROM photos
+                 WHERE is_trashed = FALSE AND media_type = 'photo'
+                   AND gps_latitude IS NOT NULL AND gps_longitude IS NOT NULL
+                 ORDER BY id",
+            )?;
+            let mapped = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            mapped.collect::<rusqlite::Result<_>>()?
+        };
+
+        let total = rows.len() as u64;
+        let mut done = 0u64;
+        let mut updated = 0u64;
+        job.step("Naming places", 0, total);
+        for chunk in rows.chunks(200) {
+            job.check()?;
+            let mut db = self.db.blocking_lock();
+            let tx = db.conn.transaction()?;
+            {
+                let mut set_place = tx.prepare(
+                    "UPDATE photos SET location_city = ?1, location_country = ?2 WHERE id = ?3",
+                )?;
+                let mut clear_place = tx.prepare(
+                    "UPDATE photos SET location_city = NULL, location_country = NULL WHERE id = ?1",
+                )?;
+                for &(id, lat, lon) in chunk {
+                    match geocoder.reverse_geocode(lat, lon) {
+                        Some(found) => {
+                            set_place.execute(rusqlite::params![found.city, found.country, id])?;
+                            updated += 1;
+                        }
+                        None => {
+                            clear_place.execute([id])?;
+                        }
+                    }
+                }
+            }
+            tx.commit()?;
+            done += chunk.len() as u64;
+            job.step("Naming places", done, total);
+        }
+        self.clear_places_cache();
+        self.note_looked();
+        Ok(updated)
+    }
+
+    /// Read dates and places from every present photo file again. Leaves
+    /// favourites, named people and trips alone.
+    pub async fn reread_all(self: Arc<Self>, job: Handle) -> Result<u64> {
+        let this = self.clone();
+        let watch = job.clone();
+        let present = tokio::task::spawn_blocking(move || -> Result<u64> {
+            if let Err(e) = Database::backup(&this.root, 1) {
+                tracing::warn!("no backup before reading photos again: {e}");
+            }
+            let rows: Vec<(i64, String)> = {
+                let conn = this.conn();
+                let mut stmt = conn.prepare(
+                    "SELECT id, file_path FROM photos
+                     WHERE is_trashed = FALSE AND media_type = 'photo'
+                     ORDER BY id",
+                )?;
+                let mapped = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                mapped.collect::<rusqlite::Result<_>>()?
+            };
+            let total = rows.len() as u64;
+            watch.step("Checking photo files", 0, total);
+            let mut ids = Vec::with_capacity(rows.len());
+            for (i, (id, rel)) in rows.into_iter().enumerate() {
+                if i % 200 == 0 {
+                    watch.check()?;
+                    watch.step("Checking photo files", i as u64, total);
+                }
+                if safe_join_relative(&this.root, &rel).is_ok_and(|p| p.is_file()) {
+                    ids.push(id);
+                }
+            }
+            watch.check()?;
+            for chunk in ids.chunks(500) {
+                watch.check()?;
+                let mut db = this.db.blocking_lock();
+                let tx = db.conn.transaction()?;
+                {
+                    let mut stmt =
+                        tx.prepare("UPDATE photos SET metadata_extracted = FALSE WHERE id = ?1")?;
+                    for &id in chunk {
+                        stmt.execute([id])?;
+                    }
+                }
+                tx.commit()?;
+            }
+            Ok(ids.len() as u64)
+        })
+        .await??;
+        job.check()?;
+
+        if present > 0 {
+            let (progress, details) = smriti::services::metadata_processor::start_metadata_job(
+                self.root.clone(),
+                self.db.clone(),
+                job.cancel.clone(),
+            );
+            while let Ok(p) = progress.recv().await {
+                if p.stage.as_deref() == Some("error") {
+                    bail!(p
+                        .message
+                        .unwrap_or_else(|| "Photo details couldn't be read".into()));
+                }
+                job.step("Reading dates and places", p.done, p.total);
+            }
+            details.await?;
+            job.check()?;
+        }
+
+        self.clear_places_cache();
+        self.note_looked_async().await;
+        Ok(present)
     }
 
     /// Thumbnails, then sharpness and look-alikes measured from them.

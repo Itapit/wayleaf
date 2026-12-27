@@ -5,7 +5,7 @@ name: Windows
 on:
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs]
+    paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs, src/picker.rs]
   push:
     tags: ["v*"]
 concurrency:

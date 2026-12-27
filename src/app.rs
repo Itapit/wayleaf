@@ -145,8 +145,22 @@ impl App {
         }
     }
 
+    fn ensure_library_idle(&self) -> Result<()> {
+        let busy = self.jobs.list().into_iter().any(|j| {
+            j.state == crate::jobs::JobState::Running
+                && matches!(j.kind, "scan" | "places" | "reread")
+        });
+        if busy {
+            anyhow::bail!(
+                "Wayleaf is already checking your photos. Stop that first or wait for it to finish."
+            );
+        }
+        Ok(())
+    }
+
     pub fn scan(&self) -> Result<Job> {
         let library = self.need_library()?;
+        self.ensure_library_idle()?;
         let events = self.jobs.clone();
         Ok(self.jobs.start("scan", None, move |job| async move {
             let added = library.clone().scan(job.clone()).await?;
@@ -156,6 +170,29 @@ impl App {
             tokio::task::spawn_blocking(move || library.look(&job)).await??;
             events.send(Event::Library);
             Ok(Some(serde_json::json!({ "added": added })))
+        }))
+    }
+
+    pub fn rename_places(&self) -> Result<Job> {
+        let library = self.need_library()?;
+        self.ensure_library_idle()?;
+        let events = self.jobs.clone();
+        Ok(self.jobs.start("places", None, move |job| async move {
+            let updated =
+                tokio::task::spawn_blocking(move || library.rename_places(&job)).await??;
+            events.send(Event::Library);
+            Ok(Some(serde_json::json!({ "updated": updated })))
+        }))
+    }
+
+    pub fn reread(&self) -> Result<Job> {
+        let library = self.need_library()?;
+        self.ensure_library_idle()?;
+        let events = self.jobs.clone();
+        Ok(self.jobs.start("reread", None, move |job| async move {
+            let reread = library.reread_all(job).await?;
+            events.send(Event::Library);
+            Ok(Some(serde_json::json!({ "reread": reread })))
         }))
     }
 

@@ -3,6 +3,7 @@
   import Icon from "./parts/Icon.svelte";
   import Editor from "./pages/Editor.svelte";
   import Home from "./pages/Home.svelte";
+  import Photos from "./pages/Photos.svelte";
   import Preview from "./pages/Preview.svelte";
   import Settings from "./pages/Settings.svelte";
   import Setup from "./pages/Setup.svelte";
@@ -21,6 +22,8 @@
 {#if app.state}
   {#if choosing}
     <Setup />
+  {:else if app.path === "/photos"}
+    <Photos />
   {:else if app.path === "/settings"}
     <Settings />
   {:else if preview}

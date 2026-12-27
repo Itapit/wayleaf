@@ -26,3 +26,17 @@ export const megabytes = (bytes: number) => {
   const mb = bytes / 1e6;
   return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
 };
+
+export function looked(iso: string | null): string {
+  if (!iso) return "Not checked yet";
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "Not checked yet";
+  const mins = Math.round((Date.now() - at.getTime()) / 60_000);
+  if (mins <= 1) return "Just now";
+  if (mins < 60) return `${mins} minutes ago`;
+  const now = new Date();
+  if (at.toDateString() === now.toDateString()) {
+    return `Today at ${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(at)}`;
+  }
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(at);
+}

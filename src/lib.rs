@@ -8,6 +8,7 @@ pub mod geo;
 pub mod gpx;
 pub mod jobs;
 pub mod paths;
+pub mod picker;
 pub mod publish;
 pub mod run;
 pub mod samples;
