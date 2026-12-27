@@ -1,5 +1,6 @@
 //! The photo folder, its photos, and the trips found in it.
 
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::path::PathBuf;
 
@@ -16,7 +17,7 @@ use smriti::services::thumbnail::ThumbnailSize;
 
 use super::{blocking, Answer, ApiError};
 use crate::app::App;
-use crate::engine::{self, Folders};
+use crate::engine::{self, Folders, Library};
 use crate::jobs::Job;
 
 pub fn routes() -> Router<App> {
@@ -117,7 +118,7 @@ async fn scan(State(app): State<App>) -> Answer<Json<Job>> {
 }
 
 /// A trip found in the photos.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Found {
     id: String,
     /// The trip already made from it.
@@ -137,42 +138,89 @@ async fn found(State(app): State<App>) -> Answer<Json<Vec<Found>>> {
     let Some(library) = app.library() else {
         return Ok(Json(Vec::new()));
     };
+    // While photos are still being read, places and picks change.
+    let settled = !app.jobs.busy();
+    let jobs = app.jobs.list().last().map_or(0, |j| j.id);
     let found = blocking(move || {
         let made = app.trips.all();
-        let journeys = library.journeys();
-        // Not held any longer: choosing covers needs it too.
-        let all = smriti::services::journeys::route::summaries(
-            &library.conn(),
-            &journeys,
-            &Default::default(),
-        );
-        Ok(all
-            .into_iter()
-            .map(|s| Found {
-                trip: made
-                    .iter()
-                    .find(|t| t.journey.as_deref() == Some(s.id.as_str()))
-                    .map(|t| t.id.clone()),
-                cover: journeys.iter().find(|j| j.id == s.id).and_then(|j| {
-                    crate::story::found_cover(&library, &s.id, &j.photo_ids, s.cover_photo_id)
-                }),
-                id: s.id,
-                // "Home to there" is every trip: say where it went.
-                title: match s.title.split_once(" to ") {
-                    Some((_, there)) => there.to_string(),
-                    None => s.title,
-                },
-                start: s.start,
-                end: s.end,
-                days: s.days,
-                photos: s.photo_count,
-                km: s.km,
-                sketch: s.sketch,
-            })
-            .collect())
+        let mut found = found_in(&library, settled.then_some(jobs));
+        for f in &mut found {
+            f.trip = made
+                .iter()
+                .find(|t| {
+                    // Made from it, or from dates that hold all of it.
+                    t.journey.as_deref() == Some(f.id.as_str())
+                        || (t.start.to_string().as_str() <= day(&f.start)
+                            && day(&f.end) <= t.end.to_string().as_str())
+                })
+                .map(|t| t.id.clone());
+        }
+        Ok(found)
     })
     .await?;
     Ok(Json(found))
+}
+
+/// The day of a time like `2026-07-11T15:27:25`.
+fn day(time: &str) -> &str {
+    time.get(..10).unwrap_or(time)
+}
+
+/// Every trip in the photos, newest first. A second's work with hundreds of
+/// them, so the answer is kept until the photos change or another job has run.
+/// `after` is the last job, or nothing while one is still running.
+fn found_in(library: &Library, after: Option<u64>) -> Vec<Found> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    use std::sync::Mutex;
+    static KEPT: Mutex<Option<(u64, Vec<Found>)>> = Mutex::new(None);
+
+    let journeys = library.journeys();
+    let mut key = DefaultHasher::new();
+    (&library.root, after).hash(&mut key);
+    for j in &journeys {
+        (&j.id, &j.photo_ids).hash(&mut key);
+    }
+    let key = key.finish();
+    let kept = || KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((of, found)) = kept().as_ref().filter(|_| after.is_some()) {
+        if *of == key {
+            return found.clone();
+        }
+    }
+    let ids: HashMap<&str, &[i64]> = journeys
+        .iter()
+        .map(|j| (j.id.as_str(), j.photo_ids.as_slice()))
+        .collect();
+    // Not held any longer: choosing covers needs it too.
+    let all = smriti::services::journeys::route::summaries(
+        &library.conn(),
+        &journeys,
+        &Default::default(),
+    );
+    let mut found: Vec<Found> = all
+        .into_iter()
+        .map(|s| Found {
+            trip: None,
+            cover: ids
+                .get(s.id.as_str())
+                .and_then(|ids| crate::story::found_cover(library, &s.id, ids, s.cover_photo_id)),
+            id: s.id,
+            // "Home to there" is every trip: say where it went.
+            title: match s.title.split_once(" to ") {
+                Some((_, there)) => there.to_string(),
+                None => s.title,
+            },
+            start: s.start,
+            end: s.end,
+            days: s.days,
+            photos: s.photo_count,
+            km: s.km,
+            sketch: s.sketch,
+        })
+        .collect();
+    found.sort_by(|a, b| b.start.cmp(&a.start));
+    *kept() = after.map(|_| (key, found.clone()));
+    found
 }
 
 async fn photo(State(app): State<App>, Path((id, size)): Path<(i64, String)>) -> Answer<Response> {

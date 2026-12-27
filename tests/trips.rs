@@ -240,3 +240,28 @@ async fn a_trip_from_dates_and_bad_addresses() {
         assert_eq!(answer["error"], "There's no such trip");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn found_trips_come_newest_first_and_only_once() {
+    let (app, _home) = common::app().await;
+    let found = ask(&app, "GET", "/api/found", None).await;
+    let starts: Vec<&str> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["start"].as_str().unwrap())
+        .collect();
+    assert!(starts[0].starts_with("2026-07") && starts[1].starts_with("2026-04"));
+    assert!(found
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|f| f["trip"].is_null()));
+
+    // A trip made from dates that hold the whole beach week is that week.
+    let dates = json!({ "start": "2026-07-10", "end": "2026-07-19" });
+    let trip = ask(&app, "POST", "/api/trips", Some(dates)).await;
+    let found = ask(&app, "GET", "/api/found", None).await;
+    assert_eq!(found[0]["trip"], trip["id"]);
+    assert!(found[1]["trip"].is_null());
+}

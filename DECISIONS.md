@@ -94,3 +94,13 @@ search on 27 December 2026; not a trademark search).
 - **iPhone photos are read by libheif without its encoder**, which is under the GPL.
 - **Not built on every pull request.** Windows minutes count double against a private repo's free ones.
 - **Not signed.** A certificate costs money every year; Windows asks once instead.
+
+## Speed with a big library
+
+- Timed on 12,000 photos: dates and places in about 20 seconds, trips can be
+  made from then on, and small copies fill in behind (about 90 photos a
+  second here; an SSD over USB will differ).
+- The list of found trips is worked out once and kept until the photos
+  change or a job runs, because with 238 trips it takes a second.
+- Found trips are listed newest first. One whose days all sit inside a trip
+  you already made is not offered again.

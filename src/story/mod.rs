@@ -173,7 +173,6 @@ pub fn choose(
     Ok(())
 }
 
-/// A photo to open with: a good one, and wide, since it fills the screen.
 /// A cover for a trip that was only found so far: Smriti's pick, unless
 /// that is a plate of food. Looked at once, then remembered.
 pub fn found_cover(
@@ -219,6 +218,7 @@ pub fn found_cover(
     cover
 }
 
+/// A photo to open with: a good one, and wide, since it fills the screen.
 fn cover(library: &Library, trip: &Trip) -> Option<i64> {
     let ids: Vec<i64> = trip.photos().map(|p| p.photo.id).collect();
     let seen = library.seen(&ids);
