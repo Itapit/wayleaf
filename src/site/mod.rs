@@ -700,8 +700,10 @@ pub fn build_home(
         "vercel.json",
         &serde_json::to_vec_pretty(&hosting(searchable))?,
     )?;
+    let he = is_hebrew(title);
     let page = templates().get_template("home")?.render(context! {
         title,
+        he,
         css,
         years => value(&years),
         map => value(&map),

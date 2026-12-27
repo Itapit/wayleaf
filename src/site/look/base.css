@@ -51,6 +51,9 @@ dialog svg{width:1.5rem;height:1.5rem;fill:none;stroke:currentColor;stroke-width
 .shut{top:.75rem;right:.75rem}
 .prev{left:.75rem;top:calc(50% - 3.75rem)}
 .next{right:.75rem;top:calc(50% - 3.75rem)}
+html[lang="he"] .shut{right:auto;left:.75rem}
+html[lang="he"] .prev{left:auto;right:.75rem}
+html[lang="he"] .next{right:auto;left:.75rem}
 dialog button[hidden]{display:none}
 @media (max-width:45rem){
 .town.minor,.dot{display:none}

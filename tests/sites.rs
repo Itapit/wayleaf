@@ -342,6 +342,7 @@ async fn a_hebrew_trip_speaks_hebrew() {
     let html = page(&app, &trip.id);
     for part in [
         "<html lang=\"he\"",
+        "aria-label=\"שלבים\"",
         "יום 1, יום שישי, 3 באפריל",
         "3 עד 6 באפריל 2026",
         "ק״מ ברגל ב־4 ימים",
@@ -350,9 +351,30 @@ async fn a_hebrew_trip_speaks_hebrew() {
     ] {
         assert!(html.contains(part), "{part}");
     }
-    for english in ["Friday", "April", "Day 1", "on foot<", "Bus"] {
+    for english in ["Friday", "April", "Day 1", "on foot<", "Bus", "Stages"] {
         assert!(!html.contains(english), "{english}");
     }
+
+    // A Hebrew home title makes the all-trips site Hebrew and right-to-left too.
+    let all = app.trips.all();
+    site::build_home(&app.paths.trips, &all, "הטיולים שלנו", Home::Preview, None).unwrap();
+    let home =
+        std::fs::read_to_string(Home::Preview.folder(&app.paths.trips).join("index.html")).unwrap();
+    for part in [
+        "<html lang=\"he\" dir=\"rtl\"",
+        "טיול אחד",
+        "תמונות",
+        "<h2>איפה</h2>",
+    ] {
+        assert!(home.contains(part), "{part}");
+    }
+    for english in ["lang=\"en\"", "trip,", "photos", "<h2>Where</h2>"] {
+        assert!(!home.contains(english), "{english}");
+    }
+    site::build_home(&app.paths.trips, &[], "הטיולים שלנו", Home::Preview, None).unwrap();
+    let empty_home =
+        std::fs::read_to_string(Home::Preview.folder(&app.paths.trips).join("index.html")).unwrap();
+    assert!(empty_home.contains("הטיול הראשון יופיע כאן."));
 }
 
 #[tokio::test(flavor = "multi_thread")]
