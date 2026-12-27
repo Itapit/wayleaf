@@ -9,9 +9,36 @@
   const work = $derived(app.jobs.find((j) => ["scan", "places", "reread"].includes(j.kind)));
   let picking = $state(false);
   let opening = $state(false);
+  let loadingReport = $state(false);
+  let reportText = $state<string | null>(null);
+  let copyState = $state<"idle" | "copied" | "shown">("idle");
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
   async function run(path: string) {
     await app.attempt(() => ask(path, {}));
+  }
+
+  async function copyReport() {
+    if (loadingReport) return;
+    loadingReport = true;
+    const res = await app.attempt(() => ask<{ text: string }>("library/report"));
+    loadingReport = false;
+    if (!res) return;
+    reportText = res.text;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(res.text);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    copyState = copied ? "copied" : "shown";
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copyState = "idle";
+    }, 3000);
   }
 
   async function chooseNative() {
@@ -114,6 +141,34 @@
           <a class="button" href="/folder" {@attach link}><Icon name="folder" size={18} />Choose another folder</a>
         {/if}
       </div>
+
+      <div class="item">
+        <div>
+          <h2>Copy a report</h2>
+          <p class="quiet">
+            Copies counts of your photos, files that could not be opened, step times and found trips. No names, places,
+            dates, paths or pictures are included.
+          </p>
+        </div>
+        <button class="button" disabled={loadingReport} onclick={copyReport}>
+          {#if copyState === "copied"}
+            <Icon name="check" size={18} />Copied
+          {:else if loadingReport}
+            Preparing report
+          {:else}
+            Copy a report
+          {/if}
+        </button>
+        {#if reportText !== null}
+          <div class="report-box">
+            <div class="report-bar">
+              <span class="quiet">{copyState === "copied" ? "Copied to clipboard. Counts only." : "Counts only."}</span>
+              <button class="button bare" onclick={() => (reportText = null)}>Hide</button>
+            </div>
+            <pre class="report-text">{reportText}</pre>
+          </div>
+        {/if}
+      </div>
     </section>
   </main>
 {/if}
@@ -183,6 +238,28 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
+  }
+  .report-box {
+    flex: 1 0 100%;
+    padding: 0.85rem 1rem;
+    border-radius: 14px;
+    background: var(--panel);
+  }
+  .report-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+  }
+  .report-text {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   @media (max-width: 40rem) {
     .stats {

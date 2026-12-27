@@ -31,6 +31,7 @@ pub fn routes() -> Router<App> {
         .route("/library/scan", post(scan))
         .route("/library/places", post(rename_places))
         .route("/library/reread", post(reread))
+        .route("/library/report", get(report))
         .route("/found", get(found))
         .route("/photos/{id}/{size}", get(photo))
         .route("/jobs/{id}/stop", post(stop))
@@ -137,6 +138,14 @@ async fn rename_places(State(app): State<App>) -> Answer<Json<Job>> {
 
 async fn reread(State(app): State<App>) -> Answer<Json<Job>> {
     Ok(Json(app.reread()?))
+}
+
+async fn report(State(app): State<App>) -> Answer<Json<crate::report::LibraryReport>> {
+    let library = app.need_library()?;
+    let jobs = app.jobs.clone();
+    Ok(Json(
+        blocking(move || crate::report::build(&library, &jobs)).await?,
+    ))
 }
 
 /// A trip found in the photos.
