@@ -1,0 +1,646 @@
+//! Smriti's engine, as Wayleaf uses it: open a photo folder, find what's in
+//! it, look up photos and trips. Nothing here ever writes to a photo.
+//!
+//! The index is Smriti's own, in `<photos>/.photovault`. A folder already
+//! indexed by Smriti opens at once, with its favourites, faces and places.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use anyhow::{anyhow, bail, Context, Result};
+use chrono::NaiveDateTime;
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+
+use smriti::db::{Database, ExcludedFolderRepo};
+use smriti::services::geocoding::{GeocodingService, DETAILED_COUNTRY};
+use smriti::services::journeys::{self, Journey};
+use smriti::services::path_util::safe_join_relative;
+use smriti::services::thumbnail::{ThumbnailService, ThumbnailSize};
+
+use crate::jobs::Handle;
+
+pub struct Library {
+    pub root: PathBuf,
+    db: Arc<tokio::sync::Mutex<Database>>,
+    /// Reads don't wait for a scan's writes.
+    read: Mutex<Connection>,
+    places: Option<Mutex<Places>>,
+    pub thumbs: Arc<ThumbnailService>,
+}
+
+/// A photo as Wayleaf needs it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Photo {
+    pub id: i64,
+    /// Relative to the photo folder, with `/`.
+    pub path: String,
+    pub hash: String,
+    /// Local time where it was taken.
+    pub taken: Option<NaiveDateTime>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub alt: Option<f64>,
+    pub city: Option<String>,
+    pub country: Option<String>,
+    /// As shown, after turning.
+    pub w: u32,
+    pub h: u32,
+    pub orientation: i32,
+    pub favorite: bool,
+}
+
+const PHOTO_COLUMNS: &str = "id, file_path, file_hash,
+    strftime('%Y-%m-%dT%H:%M:%S', date_taken), gps_latitude, gps_longitude, gps_altitude,
+    location_city, location_country, COALESCE(width, 0), COALESCE(height, 0),
+    COALESCE(orientation, 1), COALESCE(is_favorite, 0)";
+
+fn photo_from(row: &rusqlite::Row) -> rusqlite::Result<Photo> {
+    let orientation: i32 = row.get(11)?;
+    let (mut w, mut h): (i64, i64) = (row.get(9)?, row.get(10)?);
+    if (5..=8).contains(&orientation) {
+        std::mem::swap(&mut w, &mut h);
+    }
+    Ok(Photo {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        hash: row.get(2)?,
+        taken: row
+            .get::<_, Option<String>>(3)?
+            .and_then(|t| NaiveDateTime::parse_from_str(&t, "%Y-%m-%dT%H:%M:%S").ok()),
+        lat: row.get(4)?,
+        lon: row.get(5)?,
+        alt: row.get(6)?,
+        city: row.get::<_, Option<String>>(7)?.filter(|s| !s.is_empty()),
+        country: row.get::<_, Option<String>>(8)?.filter(|s| !s.is_empty()),
+        w: w.max(0) as u32,
+        h: h.max(0) as u32,
+        orientation,
+        favorite: row.get(12)?,
+    })
+}
+
+impl Library {
+    /// Open a photo folder, making its index the first time. `ours` is
+    /// Wayleaf's own folder: when it is inside, it's kept out of the index,
+    /// or every published photo would come back as a new one.
+    pub fn open(root: &Path, ours: &[&Path]) -> Result<Self> {
+        if !root.is_dir() {
+            bail!("{} isn't there. Is the drive plugged in?", root.display());
+        }
+        let database = Database::open_for_drive(root)
+            .with_context(|| format!("The photo index in {} couldn't be opened", root.display()))?;
+        if database.needs_schema()? {
+            smriti::db::create_schema(&database.conn)?;
+        } else {
+            use smriti::db::migrations::{get_schema_version, MAX_KNOWN_SCHEMA_VERSION};
+            let version = get_schema_version(&database.conn).unwrap_or(0);
+            if version > MAX_KNOWN_SCHEMA_VERSION {
+                bail!("This folder was indexed by a newer Smriti. Update Wayleaf to open it.");
+            }
+            if version < MAX_KNOWN_SCHEMA_VERSION {
+                // As Smriti does: a migration must never cost someone their faces.
+                if let Err(e) = Database::backup(root, 1) {
+                    tracing::warn!("no backup before the index upgrade: {e}");
+                }
+            }
+        }
+        smriti::db::migrations::run_migrations(&database.conn)
+            .map_err(|e| anyhow!("The photo index couldn't be upgraded: {e}"))?;
+        for folder in ours {
+            leave_out(&database.conn, root, folder)?;
+        }
+
+        let read = smriti::db::open_secondary(&smriti::db::db_path_for(root))?;
+        let thumbs = Arc::new(ThumbnailService::new(root, 2.0)?);
+        Ok(Self {
+            root: root.to_path_buf(),
+            db: Arc::new(tokio::sync::Mutex::new(database)),
+            read: Mutex::new(read),
+            places: Places::open().map(Mutex::new),
+            thumbs,
+        })
+    }
+
+    pub fn conn(&self) -> MutexGuard<'_, Connection> {
+        self.read.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn photo_count(&self) -> i64 {
+        self.conn()
+            .query_row(
+                "SELECT COUNT(*) FROM photos WHERE is_trashed = FALSE AND media_type = 'photo'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0)
+    }
+
+    /// The original's place on disk. Only ever opened for reading.
+    pub fn original(&self, photo: &Photo) -> Result<PathBuf> {
+        safe_join_relative(&self.root, &photo.path).map_err(|e| anyhow!("{e}"))
+    }
+
+    pub fn photos(&self, ids: &[i64]) -> Result<Vec<Photo>> {
+        let conn = self.conn();
+        let mut found: HashMap<i64, Photo> = HashMap::with_capacity(ids.len());
+        for chunk in ids.chunks(900) {
+            let marks = vec!["?"; chunk.len()].join(",");
+            let mut stmt = conn.prepare(&format!(
+                "SELECT {PHOTO_COLUMNS} FROM photos
+                 WHERE id IN ({marks}) AND is_trashed = FALSE AND media_type = 'photo'"
+            ))?;
+            for photo in stmt.query_map(rusqlite::params_from_iter(chunk), photo_from)? {
+                let photo = photo?;
+                found.insert(photo.id, photo);
+            }
+        }
+        let mut photos: Vec<Photo> = ids.iter().filter_map(|id| found.remove(id)).collect();
+        self.name_places(&mut photos);
+        Ok(photos)
+    }
+
+    /// The index names a photo after the nearest big city, up to 100 km
+    /// away, and not at all where there is none (most of Crete). A story
+    /// wants the town it was in. Israel already has the finer names.
+    fn name_places(&self, photos: &mut [Photo]) {
+        let Some(places) = &self.places else { return };
+        let mut places = places.lock().unwrap_or_else(|e| e.into_inner());
+        for photo in photos {
+            if let (Some(lat), Some(lon)) = (photo.lat, photo.lon) {
+                if let Some((city, country)) = places.at(lat, lon) {
+                    photo.city = Some(city);
+                    photo.country = Some(country);
+                }
+            }
+        }
+    }
+
+    /// Every photo taken from the first day to the last, in time order.
+    pub fn photos_between(
+        &self,
+        first: chrono::NaiveDate,
+        last: chrono::NaiveDate,
+    ) -> Result<Vec<Photo>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {PHOTO_COLUMNS} FROM photos
+             WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NOT NULL
+               AND date(date_taken) BETWEEN ?1 AND ?2
+             ORDER BY date_taken, id"
+        ))?;
+        let rows = stmt.query_map([first.to_string(), last.to_string()], photo_from)?;
+        let mut photos: Vec<Photo> = rows.collect::<rusqlite::Result<_>>()?;
+        drop(stmt);
+        drop(conn);
+        self.name_places(&mut photos);
+        Ok(photos)
+    }
+
+    /// Find a photo again by where it was, or, when it moved, by what it is.
+    pub fn find(&self, path: &str, hash: &str) -> Option<Photo> {
+        let conn = self.conn();
+        for (column, value) in [("file_path", path), ("file_hash", hash)] {
+            let found = conn
+                .query_row(
+                    &format!(
+                        "SELECT {PHOTO_COLUMNS} FROM photos
+                         WHERE {column} = ?1 AND is_trashed = FALSE LIMIT 1"
+                    ),
+                    [value],
+                    photo_from,
+                )
+                .ok();
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+
+    /// The trips in the photos, newest first: the times away from home that
+    /// Smriti's engine finds.
+    pub fn journeys(&self) -> Vec<Journey> {
+        let conn = self.conn();
+        let mut all: Vec<Journey> = journeys::all(&conn).iter().cloned().collect();
+        all.sort_by_key(|j| std::cmp::Reverse(j.start));
+        all
+    }
+
+    pub fn journey(&self, id: &str) -> Option<Journey> {
+        self.journeys().into_iter().find(|j| j.id == id)
+    }
+
+    /// Photos that would only be in the way: screenshots, documents,
+    /// receipts. Needs the visual model; without it, screenshots by name.
+    pub fn clutter(&self, ids: &[i64]) -> HashSet<i64> {
+        let conn = self.conn();
+        let mut out = HashSet::new();
+        for chunk in ids.chunks(900) {
+            let marks = vec!["?"; chunk.len()].join(",");
+            let Ok(mut stmt) = conn.prepare(&format!(
+                "SELECT id FROM photos WHERE id IN ({marks})
+                   AND (file_name LIKE '%screenshot%' OR file_path LIKE '%/Screenshots/%'
+                        OR file_name LIKE '%screen shot%')"
+            )) else {
+                return out;
+            };
+            let rows = stmt.query_map(rusqlite::params_from_iter(chunk), |r| r.get::<_, i64>(0));
+            if let Ok(rows) = rows {
+                out.extend(rows.flatten());
+            }
+        }
+        out
+    }
+
+    /// What each photo shows, where the visual model has looked at it: its
+    /// scene ("beach", "trek") and up to three things in it.
+    pub fn seen(&self, ids: &[i64]) -> HashMap<i64, Seen> {
+        let conn = self.conn();
+        let mut out: HashMap<i64, Seen> = HashMap::new();
+        for chunk in ids.chunks(900) {
+            let marks = vec!["?"; chunk.len()].join(",");
+            let sql = format!(
+                "SELECT p.id, s.scene, c.concepts FROM photos p
+                 LEFT JOIN photo_scenes s ON s.photo_id = p.id
+                 LEFT JOIN photo_concepts c ON c.photo_id = p.id
+                 WHERE p.id IN ({marks}) AND (s.scene IS NOT NULL OR c.concepts IS NOT NULL)"
+            );
+            let Ok(mut stmt) = conn.prepare(&sql) else {
+                return out;
+            };
+            let rows = stmt.query_map(rusqlite::params_from_iter(chunk), |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    Seen {
+                        scene: r.get(1)?,
+                        things: r
+                            .get::<_, Option<String>>(2)?
+                            .unwrap_or_default()
+                            .split(',')
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect(),
+                    },
+                ))
+            });
+            if let Ok(rows) = rows {
+                out.extend(rows.flatten());
+            }
+        }
+        out
+    }
+
+    /// A small copy of a photo, made on first use and kept.
+    pub fn thumb(&self, photo: &Photo, size: ThumbnailSize) -> Result<PathBuf> {
+        let original = self.original(photo)?;
+        self.thumbs
+            .generate_thumbnail(&original, &photo.hash, photo.orientation, size)
+            .map_err(|e| anyhow!("{e}"))
+    }
+
+    /// Look through the folder for new photos, read when and where they were
+    /// taken, name the places, and measure them for picking.
+    pub async fn scan(self: Arc<Self>, job: Handle) -> Result<u64> {
+        job.step("Looking for photos", 0, 0);
+        let (progress, scan) = smriti::services::scanner::start_scan(
+            self.root.clone(),
+            self.db.clone(),
+            job.cancel.clone(),
+            false,
+        );
+        while let Ok(p) = progress.recv().await {
+            job.step(format!("Looking for photos: {} found", p.files_found), 0, 0);
+        }
+        let report = scan.await?;
+        job.check()?;
+        if report.files_inserted == 0 && report.error_count > 0 && self.photo_count() == 0 {
+            bail!(
+                "The folder couldn't be read: {}",
+                report.errors.first().map(String::as_str).unwrap_or("")
+            );
+        }
+
+        let (progress, details) = smriti::services::metadata_processor::start_metadata_job(
+            self.root.clone(),
+            self.db.clone(),
+            job.cancel.clone(),
+        );
+        while let Ok(p) = progress.recv().await {
+            if p.stage.as_deref() == Some("error") {
+                bail!(p
+                    .message
+                    .unwrap_or_else(|| "Photo details couldn't be read".into()));
+            }
+            job.step("Reading dates and places", p.done, p.total);
+        }
+        details.await?;
+        job.check()?;
+
+        let this = self.clone();
+        let watch = job.clone();
+        tokio::task::spawn_blocking(move || this.prepare_photos(&watch)).await??;
+        job.check()?;
+        Ok(report.files_inserted)
+    }
+
+    /// Thumbnails, then sharpness and look-alikes measured from them.
+    fn prepare_photos(&self, job: &Handle) -> Result<()> {
+        let mut failed: HashSet<i64> = HashSet::new();
+        let total: i64 = self.db.blocking_lock().conn.query_row(
+            "SELECT COUNT(*) FROM photos WHERE thumbnailed = FALSE AND is_trashed = FALSE
+             AND media_type = 'photo'",
+            [],
+            |r| r.get(0),
+        )?;
+        let mut done = 0u64;
+        let mut last_id = 0i64;
+        loop {
+            job.check()?;
+            job.step("Making small copies", done, total.max(0) as u64);
+            // By id, so one that can't be read is passed once and not again.
+            let chunk: Vec<(i64, String, String, i32)> = {
+                let db = self.db.blocking_lock();
+                let mut stmt = db.conn.prepare(
+                    "SELECT id, file_path, file_hash, COALESCE(orientation, 1) FROM photos
+                     WHERE thumbnailed = FALSE AND is_trashed = FALSE AND media_type = 'photo'
+                       AND id > ?1 ORDER BY id LIMIT 48",
+                )?;
+                let rows = stmt.query_map([last_id], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                })?;
+                rows.collect::<rusqlite::Result<_>>()?
+            };
+            let Some(last) = chunk.last() else { break };
+            last_id = last.0;
+            let work: Vec<(PathBuf, String, i32)> = chunk
+                .iter()
+                .map(|(_, path, hash, turn)| {
+                    let at = safe_join_relative(&self.root, path).unwrap_or_default();
+                    (at, hash.clone(), *turn)
+                })
+                .collect();
+            let results = self.thumbs.generate_background_batch(
+                &work,
+                ThumbnailSize::Medium,
+                false,
+                &job.cancel,
+            );
+            let mut db = self.db.blocking_lock();
+            let tx = db.conn.transaction()?;
+            for ((id, _, hash, _), result) in chunk.iter().zip(results) {
+                match result {
+                    Some(Ok(_)) => {
+                        tx.execute(
+                            "UPDATE photos SET thumbnail_path = ?1, thumbnailed = TRUE
+                             WHERE id = ?2 AND file_hash = ?3",
+                            rusqlite::params![saved_thumbnail(hash), id, hash],
+                        )?;
+                    }
+                    Some(Err(e)) => {
+                        tracing::debug!("no small copy of photo {id}: {e}");
+                        failed.insert(*id);
+                    }
+                    None => {}
+                }
+            }
+            tx.commit()?;
+            done += chunk.len() as u64;
+        }
+        if !failed.is_empty() {
+            tracing::info!("{} photos couldn't be opened", failed.len());
+        }
+
+        // On a connection of their own: these take a while on a new library
+        // and nothing else should wait for them.
+        let conn = smriti::db::open_secondary(&smriti::db::db_path_for(&self.root))?;
+        let mut measured = 0u64;
+        loop {
+            job.check()?;
+            job.step("Checking sharpness", measured, total.max(0) as u64);
+            match smriti::services::quality::measure_pending(&conn, &self.root, 200) {
+                Ok(0) => break,
+                Ok(n) => measured += n as u64,
+                Err(e) => bail!("{e}"),
+            }
+        }
+        job.step("Finding look-alikes", 0, 0);
+        smriti::services::duplicate_detector::DuplicateDetector::find_perceptual_duplicates_with_progress(
+            &conn,
+            &self.root,
+            &HashSet::new(),
+            Some(&job.cancel),
+            |_| {},
+        )?;
+        Ok(())
+    }
+
+    /// Look at every photo with the on-device visual model, when it is
+    /// installed: scenes and things, for picking photos and telling a beach
+    /// week from a city break.
+    pub fn look(&self, job: &Handle) -> Result<()> {
+        use smriti::services::{concepts, scenes, semantic::SemanticSearchService};
+        if !SemanticSearchService::model_assets_installed() {
+            return Ok(());
+        }
+        let search = SemanticSearchService::new(&self.root);
+        let mut conn = smriti::db::open_secondary(&smriti::db::db_path_for(&self.root))?;
+        let total = search.index_stats(&conn)?.pending;
+        if total > 0 {
+            job.step("Looking at photos on this computer", 0, total);
+            let mut runner = SemanticSearchService::image_runner().map_err(|e| anyhow!("{e}"))?;
+            let never = AtomicBool::new(false);
+            let mut done = 0;
+            loop {
+                job.check()?;
+                let out = search
+                    .index_next_batch(&mut conn, &mut runner, 16, &never)
+                    .map_err(|e| anyhow!("{e}"))?;
+                if out.done {
+                    break;
+                }
+                done += out.processed;
+                job.step("Looking at photos on this computer", done, total);
+            }
+        }
+        let unlabelled: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM semantic_index_state s WHERE s.status = 'indexed'
+               AND NOT EXISTS (SELECT 1 FROM photo_scenes x WHERE x.photo_id = s.photo_id)",
+            [],
+            |r| r.get(0),
+        )?;
+        if unlabelled > 0 {
+            job.step("Naming what's in them", 0, 0);
+            let mut text = SemanticSearchService::model_runner().map_err(|e| anyhow!("{e}"))?;
+            let scene = scenes::SceneModel::new(&mut text).map_err(|e| anyhow!("{e}"))?;
+            scenes::label_pending(&conn, &search, &scene).map_err(|e| anyhow!("{e}"))?;
+            let concept = concepts::ConceptModel::new(&mut text).map_err(|e| anyhow!("{e}"))?;
+            concepts::label_pending(&conn, &search, &concept).map_err(|e| anyhow!("{e}"))?;
+        }
+        Ok(())
+    }
+
+    pub fn close(&self) {
+        if let Ok(db) = self.db.try_lock() {
+            db.checkpoint_truncate();
+        }
+    }
+}
+
+/// The towns of the world, remembering spots already asked about.
+struct Places {
+    towns: GeocodingService,
+    known: HashMap<(i32, i32), Option<(String, String)>>,
+}
+
+impl Places {
+    fn open() -> Option<Self> {
+        let file = smriti::db::geonames::geonames_db_path();
+        file.is_file()
+            .then(|| GeocodingService::new(&file).ok())?
+            .map(|towns| Self {
+                towns,
+                known: HashMap::new(),
+            })
+    }
+
+    /// The town at a spot, or `None` in Israel, where the index's own name
+    /// is the finer one, and far from everywhere.
+    fn at(&mut self, lat: f64, lon: f64) -> Option<(String, String)> {
+        const FAR_KM: f64 = 60.0;
+        let spot = ((lat * 200.0).round() as i32, (lon * 200.0).round() as i32);
+        if let Some(known) = self.known.get(&spot) {
+            return known.clone();
+        }
+        let detailed = self.towns.country_code_at(lat, lon).as_deref() == Some(DETAILED_COUNTRY);
+        let found = (!detailed)
+            .then(|| self.towns.nearest_place(lat, lon, FAR_KM))
+            .flatten()
+            .map(|p| (p.name, p.country));
+        self.known.insert(spot, found.clone());
+        found
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Seen {
+    pub scene: Option<String>,
+    pub things: Vec<String>,
+}
+
+/// As Smriti records it, so both find the same file.
+fn saved_thumbnail(hash: &str) -> String {
+    format!(
+        ".photovault/thumbnails/medium/v2/{}/{hash}.jpg",
+        &hash[..2.min(hash.len())]
+    )
+}
+
+fn leave_out(conn: &Connection, root: &Path, folder: &Path) -> Result<()> {
+    let (Ok(root), Ok(folder)) = (root.canonicalize(), folder.canonicalize()) else {
+        return Ok(());
+    };
+    let Ok(inside) = folder.strip_prefix(&root) else {
+        return Ok(());
+    };
+    let relative = smriti::services::path_util::relative_path_for_storage(inside);
+    if relative.is_empty() {
+        return Ok(());
+    }
+    let repo = ExcludedFolderRepo::new(conn);
+    if !repo.relative_paths()?.contains(&relative) {
+        repo.insert_and_remove_indexed(&relative)?;
+    }
+    Ok(())
+}
+
+/// A folder for the folder picker.
+#[derive(Debug, Serialize)]
+pub struct Folder {
+    pub name: String,
+    pub path: String,
+    /// Smriti has an index there already.
+    pub indexed: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Folders {
+    /// Empty at the top, where the drives are.
+    pub path: String,
+    pub parent: Option<String>,
+    pub folders: Vec<Folder>,
+}
+
+/// What's inside a folder, or the drives when none is given.
+pub fn folders(path: Option<&Path>) -> Result<Folders> {
+    let Some(path) = path else {
+        return Ok(Folders {
+            path: String::new(),
+            parent: None,
+            folders: drives(),
+        });
+    };
+    let mut folders: Vec<Folder> = std::fs::read_dir(path)
+        .with_context(|| format!("{} can't be opened", path.display()))?
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let hidden = name.starts_with('.')
+                || name.starts_with('$')
+                || name == "System Volume Information";
+            (!hidden).then(|| folder(&e.path(), name))
+        })
+        .collect();
+    folders.sort_by_key(|f| f.name.to_lowercase());
+    Ok(Folders {
+        path: path.display().to_string(),
+        // Above a drive's top folder are the drives.
+        parent: Some(
+            path.parent()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
+        ),
+        folders,
+    })
+}
+
+fn folder(path: &Path, name: String) -> Folder {
+    Folder {
+        name,
+        indexed: smriti::db::db_path_for(path).is_file(),
+        path: path.display().to_string(),
+    }
+}
+
+#[cfg(windows)]
+fn drives() -> Vec<Folder> {
+    ('A'..='Z')
+        .map(|letter| PathBuf::from(format!("{letter}:\\")))
+        // A and B were floppies: asking for them can hang for seconds.
+        .filter(|p| p > Path::new("B:\\") && p.is_dir())
+        .map(|p| folder(&p, p.display().to_string()))
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn drives() -> Vec<Folder> {
+    let mut out: Vec<Folder> = Vec::new();
+    if let Some(home) = dirs::home_dir() {
+        out.push(folder(&home, "Home".into()));
+    }
+    for base in ["/media", "/run/media", "/mnt", "/Volumes"] {
+        if Path::new(base).is_dir() {
+            out.push(folder(Path::new(base), base.into()));
+        }
+    }
+    out.push(folder(Path::new("/"), "/".into()));
+    out
+}
+
+/// Stop a scan from outside, for shutting down.
+pub fn stop(cancel: &AtomicBool) {
+    cancel.store(true, Ordering::Relaxed);
+}

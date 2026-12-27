@@ -1,0 +1,50 @@
+//! What the pages can ask the app.
+
+mod library;
+
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::{Json, Router};
+
+use crate::app::App;
+
+pub fn router() -> Router<App> {
+    Router::new().merge(library::routes())
+}
+
+/// An error as the pages show it: one plain sentence.
+pub struct ApiError(StatusCode, String);
+
+impl ApiError {
+    pub fn missing(what: &str) -> Self {
+        Self(
+            StatusCode::NOT_FOUND,
+            format!("{what} isn't there any more"),
+        )
+    }
+
+    pub fn conflict(text: impl Into<String>) -> Self {
+        Self(StatusCode::CONFLICT, text.into())
+    }
+}
+
+impl<E: Into<anyhow::Error>> From<E> for ApiError {
+    fn from(e: E) -> Self {
+        Self(StatusCode::BAD_REQUEST, format!("{:#}", e.into()))
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()
+    }
+}
+
+pub type Answer<T> = Result<T, ApiError>;
+
+/// Run work that reads the disk off the async threads.
+pub async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> anyhow::Result<T> {
+    tokio::task::spawn_blocking(work).await?
+}

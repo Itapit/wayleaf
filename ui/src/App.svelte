@@ -1,0 +1,75 @@
+<script lang="ts">
+  import { app } from "./lib/app.svelte";
+  import Icon from "./parts/Icon.svelte";
+  import Home from "./pages/Home.svelte";
+  import Setup from "./pages/Setup.svelte";
+
+  app.start();
+  const notice = $derived(app.notice);
+  const choosing = $derived(app.path === "/folder" || (app.state !== null && !app.state.library));
+</script>
+
+{#if app.gone}
+  <p class="gone" role="alert">Wayleaf was closed. Start it again from its icon, then this page carries on.</p>
+{/if}
+
+{#if app.state}
+  {#if choosing}
+    <Setup />
+  {:else}
+    <Home />
+  {/if}
+{/if}
+
+{#if notice}
+  <div class={["notice", { bad: notice.bad }]} role={notice.bad ? "alert" : "status"}>
+    <span>{notice.text}</span>
+    {#if notice.action}
+      <button onclick={() => { notice?.action?.run(); app.notice = null; }}>{notice.action.label}</button>
+    {/if}
+    <button class="round" aria-label="Close" onclick={() => (app.notice = null)}><Icon name="close" size={18} /></button>
+  </div>
+{/if}
+
+<style>
+  .gone {
+    position: sticky;
+    z-index: 60;
+    top: 0;
+    padding: 0.7rem var(--gap);
+    background: var(--warn-soft);
+    color: var(--warn);
+  }
+  .notice {
+    position: fixed;
+    z-index: 70;
+    bottom: 1.25rem;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: max-content;
+    max-width: min(40rem, calc(100vw - 2rem));
+    padding: 0.4rem 0.4rem 0.4rem 1.1rem;
+    border-radius: 14px;
+    background: var(--ink);
+    color: var(--page);
+    box-shadow: var(--shade);
+    transform: translateX(-50%);
+  }
+  .notice.bad {
+    background: var(--bad);
+  }
+  .notice .round:hover {
+    background: rgb(128 128 128 / 0.35);
+  }
+  .notice button:not(.round) {
+    padding: 0.4rem 0.7rem;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+</style>

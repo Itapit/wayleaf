@@ -1,0 +1,94 @@
+// What every page shares: the app's state, running work, and where we are.
+import { ask, type Found, type Job, type State } from "./api";
+
+class Shared {
+  state = $state<State | null>(null);
+  found = $state<Found[] | null>(null);
+  jobs = $state<Job[]>([]);
+  /** The app was closed, or its drive unplugged. */
+  gone = $state(false);
+  path = $state(location.pathname);
+  notice = $state<{ text: string; bad: boolean; action?: { label: string; run: () => void } } | null>(null);
+
+  #watchers = new Set<(event: any) => void>();
+  #timer = 0;
+
+  start() {
+    addEventListener("popstate", () => (this.path = location.pathname));
+    void this.refresh();
+    const events = new EventSource("/api/events");
+    events.onopen = () => {
+      if (this.gone) void this.refresh();
+      this.gone = false;
+    };
+    events.onerror = () => (this.gone = true);
+    events.onmessage = (message) => {
+      const event = JSON.parse(message.data);
+      if (event.type === "job") this.#job(event.job);
+      if (event.type === "library") void this.refresh();
+      for (const watcher of this.#watchers) watcher(event);
+    };
+  }
+
+  /** Hear about events; returns how to stop. */
+  watch(watcher: (event: any) => void) {
+    this.#watchers.add(watcher);
+    return () => this.#watchers.delete(watcher);
+  }
+
+  #job(job: Job) {
+    const others = this.jobs.filter((j) => j.id !== job.id);
+    this.jobs = job.state === "running" ? [...others, job] : others;
+    if (job.state === "failed") this.say(job.error ?? "That didn't work.", true);
+  }
+
+  running(kind: string, trip: string | null = null) {
+    return this.jobs.find((j) => j.kind === kind && (trip === null || j.trip === trip));
+  }
+
+  async refresh() {
+    try {
+      const state = await ask<State>("state");
+      this.state = state;
+      this.jobs = state.jobs.filter((j) => j.state === "running");
+      this.found = await ask<Found[]>("found");
+    } catch (e) {
+      this.say((e as Error).message, true);
+    }
+  }
+
+  go(path: string) {
+    if (path === location.pathname) return;
+    history.pushState(null, "", path);
+    this.path = path;
+    scrollTo(0, 0);
+  }
+
+  say(text: string, bad = false, action?: { label: string; run: () => void }) {
+    this.notice = { text, bad, action };
+    clearTimeout(this.#timer);
+    this.#timer = window.setTimeout(() => (this.notice = null), bad || action ? 9000 : 4000);
+  }
+
+  /** Do something, and say so when it fails. */
+  async attempt<T>(work: () => Promise<T>): Promise<T | undefined> {
+    try {
+      return await work();
+    } catch (e) {
+      this.say((e as Error).message, true);
+    }
+  }
+}
+
+export const app = new Shared();
+
+/** For links inside the app: no reload, but still real links. */
+export function link(node: HTMLAnchorElement) {
+  const click = (e: MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    app.go(node.pathname);
+  };
+  node.addEventListener("click", click);
+  return () => node.removeEventListener("click", click);
+}

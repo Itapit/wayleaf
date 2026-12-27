@@ -1,0 +1,285 @@
+//! Long work (scanning, building a site, publishing) with progress the page
+//! can follow and a way to stop it.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use serde::Serialize;
+use tokio::sync::broadcast;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobState {
+    Running,
+    Done,
+    Failed,
+    Stopped,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Job {
+    pub id: u64,
+    /// "scan", "build", "publish", "caption", "models", "home".
+    pub kind: &'static str,
+    pub trip: Option<String>,
+    pub state: JobState,
+    /// What it is doing now, in words for the person.
+    pub step: String,
+    pub done: u64,
+    /// 0 when it isn't known.
+    pub total: u64,
+    pub error: Option<String>,
+    /// What came out of it (a site's address, say).
+    pub result: Option<serde_json::Value>,
+}
+
+/// Something the page should know about.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    Job {
+        job: Job,
+    },
+    /// The library changed: photos or found trips.
+    Library,
+    Trip {
+        id: String,
+    },
+}
+
+/// Jobs by id, each with the switch that stops it.
+type Running = HashMap<u64, (Job, Arc<AtomicBool>)>;
+
+#[derive(Clone)]
+pub struct Jobs {
+    next: Arc<AtomicU64>,
+    running: Arc<Mutex<Running>>,
+    events: broadcast::Sender<Event>,
+}
+
+impl Default for Jobs {
+    fn default() -> Self {
+        Self {
+            next: Arc::new(AtomicU64::new(1)),
+            running: Default::default(),
+            events: broadcast::channel(512).0,
+        }
+    }
+}
+
+/// The work's own side of a job.
+#[derive(Clone)]
+pub struct Handle {
+    id: u64,
+    jobs: Jobs,
+    pub cancel: Arc<AtomicBool>,
+}
+
+impl Handle {
+    pub fn step(&self, step: impl Into<String>, done: u64, total: u64) {
+        self.jobs.update(self.id, |j| {
+            j.step = step.into();
+            j.done = done;
+            j.total = total;
+        });
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    /// For `?` in loops: an error once the person stopped the job.
+    pub fn check(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.stopped(), "Stopped");
+        Ok(())
+    }
+
+    /// A handle that reports to nobody, for tests and the command line.
+    pub fn quiet() -> Self {
+        Self {
+            id: 0,
+            jobs: Jobs::default(),
+            cancel: Default::default(),
+        }
+    }
+}
+
+impl Jobs {
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+
+    pub fn send(&self, event: Event) {
+        let _ = self.events.send(event);
+    }
+
+    pub fn list(&self) -> Vec<Job> {
+        let mut jobs: Vec<Job> = self.lock().values().map(|(j, _)| j.clone()).collect();
+        jobs.sort_by_key(|j| j.id);
+        jobs
+    }
+
+    pub fn get(&self, id: u64) -> Option<Job> {
+        self.lock().get(&id).map(|(j, _)| j.clone())
+    }
+
+    pub fn busy(&self) -> bool {
+        self.lock()
+            .values()
+            .any(|(j, _)| j.state == JobState::Running)
+    }
+
+    pub fn stop(&self, id: u64) -> bool {
+        match self.lock().get(&id) {
+            Some((_, cancel)) => {
+                cancel.store(true, Ordering::Relaxed);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn stop_all(&self) {
+        for (_, cancel) in self.lock().values() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Start `work` unless the same kind is already running for the same
+    /// trip; then the running one is returned.
+    pub fn start<F, Fut>(&self, kind: &'static str, trip: Option<String>, work: F) -> Job
+    where
+        F: FnOnce(Handle) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = anyhow::Result<Option<serde_json::Value>>>
+            + Send
+            + 'static,
+    {
+        let (job, handle) = {
+            let mut running = self.lock();
+            if let Some((job, _)) = running
+                .values()
+                .find(|(j, _)| j.kind == kind && j.trip == trip && j.state == JobState::Running)
+            {
+                return job.clone();
+            }
+            // Finished ones are only kept until the next of their kind.
+            running.retain(|_, (j, _)| {
+                j.state == JobState::Running || j.kind != kind || j.trip != trip
+            });
+            let job = Job {
+                id: self.next.fetch_add(1, Ordering::Relaxed),
+                kind,
+                trip,
+                state: JobState::Running,
+                step: String::new(),
+                done: 0,
+                total: 0,
+                error: None,
+                result: None,
+            };
+            let cancel = Arc::new(AtomicBool::new(false));
+            running.insert(job.id, (job.clone(), cancel.clone()));
+            let handle = Handle {
+                id: job.id,
+                jobs: self.clone(),
+                cancel,
+            };
+            (job, handle)
+        };
+        self.send(Event::Job { job: job.clone() });
+        let jobs = self.clone();
+        let id = job.id;
+        tokio::spawn(async move {
+            // Its own task, so a panic in the work ends as a failed job.
+            let watch = handle.clone();
+            let outcome = tokio::spawn(work(handle)).await;
+            jobs.update(id, |j| match outcome {
+                Ok(Ok(result)) => {
+                    j.state = JobState::Done;
+                    j.result = result;
+                }
+                Ok(Err(_)) if watch.stopped() => j.state = JobState::Stopped,
+                Ok(Err(e)) => {
+                    tracing::warn!("{} failed: {e:#}", j.kind);
+                    j.state = JobState::Failed;
+                    j.error = Some(format!("{e:#}"));
+                }
+                Err(e) => {
+                    tracing::error!("{} crashed: {e}", j.kind);
+                    j.state = JobState::Failed;
+                    j.error =
+                        Some("Something went wrong inside Wayleaf. The log has details.".into());
+                }
+            });
+        });
+        job
+    }
+
+    fn update(&self, id: u64, change: impl FnOnce(&mut Job)) {
+        let job = {
+            let mut running = self.lock();
+            let Some((job, _)) = running.get_mut(&id) else {
+                return;
+            };
+            change(job);
+            job.clone()
+        };
+        self.send(Event::Job { job });
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u64, (Job, Arc<AtomicBool>)>> {
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn settled(jobs: &Jobs, id: u64) -> Job {
+        for _ in 0..200 {
+            let job = jobs.get(id).unwrap();
+            if job.state != JobState::Running {
+                return job;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        panic!("job never ended");
+    }
+
+    #[tokio::test]
+    async fn a_job_ends_done_failed_stopped_or_crashed() {
+        let jobs = Jobs::default();
+        let ok = jobs.start("a", None, |h| async move {
+            h.step("Working", 1, 2);
+            Ok(Some(serde_json::json!(5)))
+        });
+        let done = settled(&jobs, ok.id).await;
+        assert_eq!(done.state, JobState::Done);
+        assert_eq!(
+            (done.step.as_str(), done.result),
+            ("Working", Some(5.into()))
+        );
+
+        let bad = jobs.start("b", None, |_| async { anyhow::bail!("disk full") });
+        let bad = settled(&jobs, bad.id).await;
+        assert_eq!(bad.error.as_deref(), Some("disk full"));
+
+        let crash = jobs.start("c", None, |_| async { panic!("boom") });
+        assert_eq!(settled(&jobs, crash.id).await.state, JobState::Failed);
+
+        let slow = jobs.start("d", None, |h| async move {
+            loop {
+                h.check()?;
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+        });
+        // The same work isn't started twice.
+        let again = jobs.start("d", None, |_| async { Ok(None) });
+        assert_eq!(again.id, slow.id);
+        assert!(jobs.stop(slow.id));
+        assert_eq!(settled(&jobs, slow.id).await.state, JobState::Stopped);
+        assert!(!jobs.busy());
+    }
+}
