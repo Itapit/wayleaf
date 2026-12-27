@@ -49,6 +49,7 @@ test("Claude is off, and then sees nothing that wasn't approved", async () => {
   await page.getByText("1 photo approved").waitFor();
   await page.getByRole("button", { name: "Close" }).last().click();
   await box.click();
+  await page.getByRole("button", { name: "Choose what Claude may see" }).waitFor({ state: "hidden" });
   const now = await api(`trips/${trip}`, undefined, "GET");
   assert.deepEqual(now.external, { allowed: false, approved: [] });
   assert.deepEqual(app.errors, []);

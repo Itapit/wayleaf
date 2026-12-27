@@ -93,17 +93,19 @@ test("choose photos, a day fewer, a flight", async () => {
   await page.getByText("Tel Aviv to Chania").waitFor();
 });
 
+test("editor has no style or page shape choices", async () => {
+  const { page } = app;
+  assert.equal(await page.getByRole("radiogroup", { name: "Style" }).count(), 0);
+  assert.equal(await page.getByRole("radiogroup", { name: "Page shape" }).count(), 0);
+  assert.equal(await page.getByText(/page shape|template/i).count(), 0);
+});
+
 test("delete the trip and bring it back", async () => {
   const { page } = app;
-  // What the editor still asks about the trip must not arrive after it's gone.
-  await page.route("**/api/trips/*/shapes", async (route) => {
-    await new Promise((r) => setTimeout(r, 200));
-    await route.continue().catch(() => {});
-  });
   await page.getByLabel("Line under the title").fill("Changed just before");
   await page.getByRole("button", { name: "Delete this trip" }).click();
   await page.getByRole("button", { name: "Bring it back" }).waitFor();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(300);
   await page.getByRole("button", { name: "Bring it back" }).click();
   await page.locator('a[href^="/trip/"]').waitFor();
   assert.deepEqual(app.errors, []);

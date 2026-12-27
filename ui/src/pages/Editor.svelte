@@ -77,8 +77,8 @@
   {#if editing}
     <span class={["said", editing.saving]} role="status">{said[editing.saving]}</span>
     <span class="space"></span>
-    <button class="round flip" aria-label="Undo" title="Undo" disabled={!editing.undoable} onclick={() => editing?.undo()}><Icon name="refresh" /></button>
-    <button class="round" aria-label="Redo" title="Redo" disabled={!editing.redoable} onclick={() => editing?.redo()}><Icon name="refresh" /></button>
+    <button class="round" aria-label="Undo" title="Undo" disabled={!editing.undoable} onclick={() => editing?.undo()}><Icon name="undo" /></button>
+    <button class="round" aria-label="Redo" title="Redo" disabled={!editing.redoable} onclick={() => editing?.redo()}><Icon name="redo" /></button>
     <button class="button options" aria-label="Options" aria-expanded={panel} onclick={() => { panel = !panel; selected = null; }}><Icon name="gear" size={18} /><span class="wide">Options</span></button>
     <button class="button main" disabled={busy} onclick={preview}><Icon name="eye" size={18} />Preview</button>
   {/if}
@@ -161,9 +161,6 @@
   }
   .space {
     flex: 1;
-  }
-  .flip {
-    transform: scaleX(-1);
   }
   .round:disabled {
     opacity: 0.3;

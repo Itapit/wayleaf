@@ -394,13 +394,8 @@ async fn every_shape_shows_the_whole_trip() {
         assert_eq!(html.matches("<article").count(), 4);
         assert!(html.contains("&lt;look&gt;") && !html.contains("<look>"));
         assert_eq!(hebrew, html.contains("יולי"), "{shape:?}");
-        // The previews lean on the site, and stay out of it.
-        for one in std::fs::read_dir(app.paths.trips.join(&trip.id).join("shapes")).unwrap() {
-            let html = std::fs::read_to_string(one.unwrap().path().join("index.html")).unwrap();
-            let photo = html.split("href=\"../../site/img/").nth(1).unwrap();
-            let photo = photo.split('"').next().unwrap();
-            assert!(dir.join("img").join(photo).is_file());
-        }
+        // No extra shape previews are built.
+        assert!(!app.paths.trips.join(&trip.id).join("shapes").exists());
         assert!(!dir.join("shapes").exists());
     }
 }
@@ -409,18 +404,16 @@ async fn every_shape_shows_the_whole_trip() {
 async fn the_shape_fits_the_trip() {
     let (app, _home) = common::app().await;
     let made = trip(&app, "2026-07-11", "2026-07-14").await;
-    let uri = format!("/api/trips/{}/shapes", made.id);
-    let names = |fits: Value| -> Vec<String> {
-        let fits = fits.as_array().unwrap().clone();
-        fits.iter()
-            .map(|f| f["shape"].as_str().unwrap().to_string())
+    let ranked = |app: &App| -> Vec<Shape> {
+        story::shape::rank(&app.trips.load(&made.id).unwrap())
+            .into_iter()
+            .map(|f| f.shape)
             .collect()
     };
     // A quiet week by the sea.
-    assert_eq!(names(ask(&app, "GET", &uri, None).await)[0], "story");
+    assert_eq!(ranked(&app)[0], Shape::Story);
 
     // Upright photos go in a strip.
-    let first = |app: &App| story::shape::rank(&app.trips.load(&made.id).unwrap())[0].shape;
     app.trips
         .change(&made.id, None, |t| {
             t.style = Some(Style::Classic);
@@ -433,19 +426,18 @@ async fn the_shape_fits_the_trip() {
             Ok(())
         })
         .unwrap();
-    assert_eq!(first(&app), Shape::Strip);
+    assert_eq!(ranked(&app)[0], Shape::Strip);
 
-    // A map that was turned off can't lead, even when it was chosen.
-    let trip = ask(&app, "PUT", &uri, Some(json!({ "shape": "atlas" }))).await;
-    assert_eq!(trip["shape"], "atlas");
+    // An older trip that saved a shape keeps it while valid; a map turned off can't lead.
     app.trips
         .change(&made.id, None, |t| {
+            t.shape = Some(Shape::Atlas);
             assert_eq!(story::shape::chosen(t), Shape::Atlas);
             t.map = MapDetail::Off;
             Ok(())
         })
         .unwrap();
-    assert!(!names(ask(&app, "GET", &uri, None).await).contains(&"atlas".to_string()));
+    assert!(!ranked(&app).contains(&Shape::Atlas));
     build(&app, &made.id).await;
     assert!(!page(&app, &made.id).contains("class=\"sheet\""));
 }

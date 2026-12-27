@@ -54,20 +54,10 @@ test("preview the site, on a computer and a phone", async () => {
   await page.getByRole("button", { name: "Computer" }).click();
 });
 
-test("try another page shape on the same photos", async () => {
+test("preview chooses the design by itself", async () => {
   const { page } = app;
-  const site = page.frameLocator("main iframe");
-  await page.getByRole("button", { name: "Page shape" }).click();
-  const shapes = page.getByRole("group", { name: "Page shape" }).getByRole("button");
-  assert.equal(await shapes.count(), 3);
-  const photos = await site.locator("a.ph").count();
-  await shapes.filter({ hasText: "Map" }).click();
-  await site.locator(".sheet .here").waitFor({ state: "attached" });
-  assert.equal(await site.locator("a.ph").count(), photos);
-  // The ring goes where the day was.
-  await site.locator("#day-3").scrollIntoViewIfNeeded();
-  await site.locator(".here:not([hidden])").waitFor();
-  await page.getByRole("button", { name: "Page shape" }).click();
+  assert.equal(await page.getByRole("button", { name: "Page shape" }).count(), 0);
+  assert.equal(await page.getByText(/page shape|template/i).count(), 0);
 });
 
 test("look through the photos with the keyboard", async () => {

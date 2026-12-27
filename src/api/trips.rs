@@ -15,10 +15,9 @@ use crate::app::App;
 use crate::engine::Photo;
 use crate::gpx;
 use crate::jobs::Event;
-use crate::story::shape::{self, Fit};
 use crate::story::{self, layout, From};
 use crate::trips::edit::Edit;
-use crate::trips::{files, relink, Built, Published, Shape, Style, Track, Trip};
+use crate::trips::{files, relink, Built, Published, Style, Track, Trip};
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -29,7 +28,6 @@ pub fn routes() -> Router<App> {
         .route("/trips/{id}/photos", get(photos))
         .route("/trips/{id}/choose", post(choose))
         .route("/trips/{id}/layout", get(layouts))
-        .route("/trips/{id}/shapes", get(shapes).put(reshape))
         .route(
             "/trips/{id}/tracks",
             post(add_track).layer(DefaultBodyLimit::max(gpx::MAX_BYTES)),
@@ -165,14 +163,8 @@ async fn save(
     Json(edit): Json<Edit>,
 ) -> Answer<Json<Trip>> {
     let library = app.need_library()?;
-    change(app, id, Some(edit.rev), move |app, trip| {
-        let was = trip.told_as();
-        edit.apply(trip, &library)?;
-        if trip.told_as() != was {
-            let tracks = story::read_tracks(&app.trips.folder(&trip.id)?, trip);
-            story::tell(&library, trip, &tracks)?;
-        }
-        Ok(())
+    change(app, id, Some(edit.rev), move |_, trip| {
+        edit.apply(trip, &library)
     })
     .await
 }
@@ -271,29 +263,6 @@ async fn layouts(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<
             })
             .collect(),
     ))
-}
-
-/// The page shapes the trip can have, the best first.
-async fn shapes(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Vec<Fit>>> {
-    let trip = blocking(move || app.trips.load(&id)).await?;
-    Ok(Json(shape::rank(&trip)))
-}
-
-#[derive(Deserialize)]
-struct Reshape {
-    shape: Option<Shape>,
-}
-
-async fn reshape(
-    State(app): State<App>,
-    Path(id): Path<String>,
-    Json(to): Json<Reshape>,
-) -> Answer<Json<Trip>> {
-    change(app, id, None, move |_, trip| {
-        trip.shape = to.shape;
-        Ok(())
-    })
-    .await
 }
 
 #[derive(Deserialize)]
