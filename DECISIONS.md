@@ -37,8 +37,8 @@ search on 27 December 2026; not a trademark search).
 
 ## The story engine
 
-- **Style comes from tracks, places and dates first**, from what the photos show second, so it works before any model is
-  installed. It always says why it chose, and the person can choose another.
+- **The story chooses its own design.** Wayleaf picks both the look and the page layout from tracks, places, dates and what
+  the photos show, without asking the person to pick templates, styles or shapes. Older trips that already saved one keep it.
 - **Words are facts.** Titles, day titles and day texts written without a model only say where, when and how far.
   Anything the person writes is never replaced.
 - **About 1 to 12 photos a day, 72 in all**, picked by Smriti's own scoring (sharp, no look-alikes, no screenshots).
@@ -75,14 +75,13 @@ search on 27 December 2026; not a trademark search).
   and without scripts. It loads nothing from other servers: no tracking, no map or font service.
 - **Each kind of trip has its own look.** A trek is led by its own hills: the height profile cuts the cover and fills in
   as you scroll. A beach week is one wide, quiet column. City, road trip and classic have theirs.
-- **A style is colours and letters, a shape is how the page is built.** Any of the four shapes goes with any of the five
-  styles: Story (day after day), Filmstrip (each day runs sideways), Postcard wall, and Map (it stays, and follows the
-  days). A local model asked to design pages made generic ones, so shapes are made by hand and only chosen by rule.
-- **The best-fitting shape is used until the person picks one.** The rules look at the number of photos, how many are
-  upright, the places and the style, and say why. The preview page shows the best three with the trip's own photos.
-  Those previews are in the trip's `shapes` folder and are never published.
+- **Look and layout are chosen by rule, not picked from a list.** Four hand-made page layouts (Story, Filmstrip, Postcard
+  wall and Map) combine with the five looks. A local model asked to design pages made generic ones, so layouts are made by
+  hand and picked automatically from the photos, places and tracks.
 - **Maps are drawn from bundled borders** with town names, not from a map service, which would learn where every trip went.
   They show coast, borders, towns and the way, not streets.
+- **English app, English or Hebrew sites.** Wayleaf's own interface stays in English (with automatic text direction for
+  Hebrew titles, captions, folder names and people's names). Generated sites support both English and Hebrew, right to left.
 - **A trip with a Hebrew title gets a Hebrew site**: dates, stages, distances and tickets. Titles and day texts that Wayleaf
   wrote itself stay English until someone rewrites them.
 - **At most 20 MB a site** (Settings changes it). Photos start at 1800 pixels and step down only when a trip needs it.
@@ -103,6 +102,9 @@ search on 27 December 2026; not a trademark search).
 
 ## The Windows version
 
+- **Windows first.** While Wayleaf is being built up, product features, dialogs and packaging focus on Windows only. Linux
+  and macOS product support waits until the Windows app is ready, though the code keeps compiling and running automated
+  tests on Linux for fast CI.
 - **A zip, not an installer**, built by GitHub. Models stay optional downloads, so the zip stays small.
 - **iPhone photos are read by libheif without its encoder**, which is under the GPL.
 - **Not built on every pull request.** Windows minutes count double against a private repo's free ones.

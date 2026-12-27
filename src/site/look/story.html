@@ -1,7 +1,7 @@
 <header class="top{% if profile %} ridged{% endif %}">
   {% if cover %}
   <div class="cover" style="background:{{ cover.colour }}">
-    <img src="{{ at|safe }}img/{{ cover.name }}.webp" srcset="{{ at|safe }}img/{{ cover.name }}-s.webp {{ cover.small_w }}w, {{ at|safe }}img/{{ cover.name }}.webp {{ cover.w }}w" sizes="100vw" width="{{ cover.w }}" height="{{ cover.h }}" alt="{{ cover_alt }}" fetchpriority="high">
+    <img src="img/{{ cover.name }}.webp" srcset="img/{{ cover.name }}-s.webp {{ cover.small_w }}w, img/{{ cover.name }}.webp {{ cover.w }}w" sizes="100vw" width="{{ cover.w }}" height="{{ cover.h }}" alt="{{ cover_alt }}" fetchpriority="high">
     {% if profile %}
     <svg class="edge" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="{{ profile.area }}"/></svg>
     {% elif look == "beach" %}
@@ -51,7 +51,7 @@
         <div class="col" style="--a:{{ c.aspect }}">
           {% for p in c.photos %}
           <figure>
-            <a class="ph" href="{{ at|safe }}img/{{ p.name }}.webp" data-w="{{ p.w }}" data-h="{{ p.h }}" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="{{ at|safe }}img/{{ p.name }}-s.webp" srcset="{{ at|safe }}img/{{ p.name }}-s.webp {{ p.small_w }}w, {{ at|safe }}img/{{ p.name }}.webp {{ p.w }}w" sizes="(max-width:45rem) {% if p.share < 45 %}50vw{% else %}{{ p.share }}vw{% endif %}, (max-width:80rem) {{ p.share }}vw, {{ (p.share * 12.8)|round|int }}px" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
+            <a class="ph" href="img/{{ p.name }}.webp" data-w="{{ p.w }}" data-h="{{ p.h }}" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, img/{{ p.name }}.webp {{ p.w }}w" sizes="(max-width:45rem) {% if p.share < 45 %}50vw{% else %}{{ p.share }}vw{% endif %}, (max-width:80rem) {{ p.share }}vw, {{ (p.share * 12.8)|round|int }}px" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
             {% if p.caption %}<figcaption dir="auto">{{ p.caption }}</figcaption>{% endif %}
           </figure>
           {% endfor %}

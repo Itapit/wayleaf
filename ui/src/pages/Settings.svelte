@@ -30,7 +30,7 @@
   const forget = (which: "claude" | "vercel") => app.attempt(async () => { await ask(`keys/${which}`, undefined, "DELETE"); await load(); });
 
   const models = [
-    { id: "eye", name: "See what photos show", why: "Better photo choices, covers and styles. Looks for beaches, mountains, sunsets and more." },
+    { id: "eye", name: "See what photos show", why: "Better photo choices, covers and pages. Looks for beaches, mountains, sunsets and more." },
     { id: "pen", name: "Write captions", why: "Writes a line under each photo. It takes a few seconds a photo, more on an older computer, and you can stop it any time." },
   ] as const;
   const sizes: { id: ModelSize; name: string }[] = [

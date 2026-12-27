@@ -116,14 +116,8 @@ impl Folder {
         Ok(name)
     }
 
-    /// The style sheet with the fonts it names. A preview uses the fonts of
-    /// the site at `site`.
-    fn put_look(&mut self, look: &str, site: &str) -> Result<String> {
-        let fonts = if site.is_empty() {
-            String::new()
-        } else {
-            format!("../{site}assets/")
-        };
+    /// The style sheet with the fonts it names.
+    fn put_look(&mut self, look: &str) -> Result<String> {
         let mut css = String::new();
         for (family, file, weight) in [
             ("Karantina", "karantina-{}-700-normal", "700"),
@@ -138,12 +132,10 @@ impl Folder {
                 let name = file.replace("{}", letters);
                 let font = Fonts::get(&format!("{name}.woff2"))
                     .with_context(|| format!("{name} is missing"))?;
-                if site.is_empty() {
-                    self.put(&format!("assets/{name}.woff2"), &font.data)?;
-                }
+                self.put(&format!("assets/{name}.woff2"), &font.data)?;
                 css.push_str(&format!(
                     "@font-face{{font-family:{family};font-weight:{weight};font-display:swap;\
-                     src:url({fonts}{name}.woff2) format(\"woff2\");unicode-range:{range}}}\n"
+                     src:url({name}.woff2) format(\"woff2\");unicode-range:{range}}}\n"
                 ));
             }
         }
@@ -429,14 +421,20 @@ pub fn build(
     let all: Vec<_> = trip.photos().map(|p| p.photo.clone()).collect();
     let tracks = story::day_tracks(trip, &gpx, &all);
     let numbered = matches!(style, Style::Trek | Style::Road);
-    let map = map::of(
-        trip,
-        &tracks,
-        numbered,
-        if style == Style::Road { 2.0 } else { 1.6 },
-    );
+    let map = (shape != Shape::Atlas)
+        .then(|| {
+            map::of(
+                trip,
+                &tracks,
+                numbered,
+                if style == Style::Road { 2.0 } else { 1.6 },
+            )
+        })
+        .flatten();
     // Beside the page rather than across it, so taller than wide.
-    let tall = map::of(trip, &tracks, numbered, 0.66);
+    let tall = (shape == Shape::Atlas)
+        .then(|| map::of(trip, &tracks, numbered, 0.66))
+        .flatten();
     // The shape of the hills would give a hidden place away.
     let profile = (style == Style::Trek && trip.map == MapDetail::Exact)
         .then(|| map::profile(trip, &tracks))
@@ -528,46 +526,34 @@ pub fn build(
         &serde_json::to_vec_pretty(&hosting(trip.searchable))?,
     )?;
     let env = templates();
-    let draw = |folder: &mut Folder, shape: Shape, at: &str| -> Result<()> {
-        let (build, sheet) = build_of(shape);
-        let css = folder.put_look(&format!("{ink}{}", sheet.unwrap_or(own)), at)?;
-        let js = folder.put_named("site", "js", SCRIPT.as_bytes())?;
-        let page = env.get_template("trip")?.render(context! {
-            // Where the photos are: here, or for a preview, in the site.
-            at,
-            look => name,
-            shape => build,
-            numbered,
-            title => trip.title.as_str(),
-            subtitle => trip.subtitle.as_str(),
-            he,
-            dates => dates(trip.start, trip.end, he),
-            intro => value(paragraphs(&trip.intro)),
-            cover => value(&pictures.cover),
-            cover_alt => trip.cover_photo().map(|p| alt(p, he)),
-            share => &share,
-            // Filled in when it is published, as only then the address is known.
-            address => trip.published.as_ref().map(|p| p.url.trim_end_matches('/').to_string()),
-            searchable => trip.searchable,
-            css,
-            js,
-            days => &days,
-            tickets => value(&apart),
-            effort => &whole,
-            map => value(if shape == Shape::Atlas { &tall } else { &map }),
-            profile => value(&profile),
-        })?;
-        // Last, so the page never names a file that isn't there yet.
-        folder.put("index.html", page.as_bytes())
-    };
-    draw(&mut folder, shape, "")?;
-    // The shapes to choose from, on the same photos. Never published.
-    for fit in shape::rank(trip) {
-        let mut folder = Folder::new(home.join("shapes").join(build_of(fit.shape).0))?;
-        std::fs::create_dir_all(folder.dir.join("assets"))?;
-        draw(&mut folder, fit.shape, "../../site/")?;
-        folder.sweep()?;
-    }
+    let (build, sheet) = build_of(shape);
+    let css = folder.put_look(&format!("{ink}{}", sheet.unwrap_or(own)))?;
+    let js = folder.put_named("site", "js", SCRIPT.as_bytes())?;
+    let page = env.get_template("trip")?.render(context! {
+        look => name,
+        shape => build,
+        numbered,
+        title => trip.title.as_str(),
+        subtitle => trip.subtitle.as_str(),
+        he,
+        dates => dates(trip.start, trip.end, he),
+        intro => value(paragraphs(&trip.intro)),
+        cover => value(&pictures.cover),
+        cover_alt => trip.cover_photo().map(|p| alt(p, he)),
+        share => &share,
+        // Filled in when it is published, as only then the address is known.
+        address => trip.published.as_ref().map(|p| p.url.trim_end_matches('/').to_string()),
+        searchable => trip.searchable,
+        css,
+        js,
+        days => &days,
+        tickets => value(&apart),
+        effort => &whole,
+        map => value(if shape == Shape::Atlas { &tall } else { &map }),
+        profile => value(&profile),
+    })?;
+    // Last, so the page never names a file that isn't there yet.
+    folder.put("index.html", page.as_bytes())?;
     folder.sweep()?;
     for path in &pictures.skipped {
         tracing::warn!("left out of {}: {path}", trip.id);
@@ -707,7 +693,7 @@ pub fn build_home(
     }
     let map = (!places.is_empty()).then(|| map::world(&places));
     let count: usize = years.iter().map(|(_, c)| c.len()).sum();
-    let css = folder.put_look(include_str!("look/home.css"), "")?;
+    let css = folder.put_look(include_str!("look/home.css"))?;
     folder.put("icon.svg", include_bytes!("look/icon.svg"))?;
     let searchable = trips.iter().all(|t| t.searchable) && count > 0;
     folder.put(

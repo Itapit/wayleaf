@@ -2,7 +2,7 @@
 import { ask, Refused, type Photo, type Trip, type TripPhoto } from "./api";
 import { app } from "./app.svelte";
 
-const FIELDS = ["title", "subtitle", "intro", "style", "shape", "cover", "days", "tickets", "map", "searchable"] as const;
+const FIELDS = ["title", "subtitle", "intro", "cover", "days", "tickets", "map", "searchable"] as const;
 type Draft = Pick<Trip, (typeof FIELDS)[number]>;
 
 const draft = (trip: Trip) => JSON.stringify(Object.fromEntries(FIELDS.map((f) => [f, trip[f]])));

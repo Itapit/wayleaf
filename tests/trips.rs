@@ -16,7 +16,6 @@ fn edit(trip: &Value) -> Value {
             "title",
             "subtitle",
             "intro",
-            "style",
             "cover",
             "days",
             "tickets",
@@ -99,6 +98,14 @@ async fn a_beach_week_is_edited() {
     let uri = format!("/api/trips/{id}");
     assert_eq!(trip["subtitle"], "Seven days by the sea, July 2026");
 
+    // Older trips that saved a style or shape keep both across edits.
+    app.trips
+        .note(&id, |t| {
+            t.style = Some(wayleaf::trips::Style::City);
+            t.shape = Some(wayleaf::trips::Shape::Wall);
+        })
+        .unwrap();
+
     // Turn a day around, crop, caption, cover, title.
     let mut change = edit(&trip);
     change["title"] = json!("Crete, slowly");
@@ -110,6 +117,8 @@ async fn a_beach_week_is_edited() {
     change["cover"] = first.clone();
     let saved = ask(&app, "PUT", &uri, Some(change.clone())).await;
     assert_eq!(saved["title"], "Crete, slowly");
+    assert_eq!(saved["style"], "city");
+    assert_eq!(saved["shape"], "wall");
     assert_eq!(saved["days"][1]["photos"][0]["id"], first);
     assert_eq!(saved["days"][1]["photos"][0]["caption_by"], "you");
     assert_eq!(saved["cover"], first);
@@ -118,6 +127,14 @@ async fn a_beach_week_is_edited() {
         trip["rev"].as_u64().unwrap() + 1
     );
     assert_eq!(ask(&app, "GET", &uri, None).await, saved);
+    // Reset to automatic beach style so the rest of the test checks beach wording.
+    app.trips
+        .note(&id, |t| {
+            t.style = None;
+            t.shape = None;
+        })
+        .unwrap();
+    let saved = ask(&app, "GET", &uri, None).await;
 
     // The same edit again comes from a page that is behind.
     let (status, answer) = send(&app, "PUT", &uri, change.to_string().into_bytes()).await;

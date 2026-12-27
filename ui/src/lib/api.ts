@@ -195,12 +195,7 @@ export interface Card {
   published: Published | null;
 }
 
-/** How a page is built; any goes with any style. */
 export type Shape = "story" | "strip" | "wall" | "atlas";
-export interface Fit {
-  shape: Shape;
-  because: string;
-}
 
 export type ModelSize = "small" | "medium" | "large";
 

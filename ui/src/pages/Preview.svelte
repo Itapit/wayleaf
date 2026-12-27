@@ -1,9 +1,9 @@
 <script lang="ts">
   // The finished site as others will see it, and the way to put it online.
   // Without a trip: the site that holds all of them.
-  import { ask, type Built, type Fit, type Shape, type Published, type Settings, type Trip } from "../lib/api";
+  import { ask, type Built, type Published, type Settings, type Trip } from "../lib/api";
   import { app, link } from "../lib/app.svelte";
-  import { count, megabytes, shapes } from "../lib/words";
+  import { count, megabytes } from "../lib/words";
   import Dialog from "../parts/Dialog.svelte";
   import Icon from "../parts/Icon.svelte";
   import Working from "../parts/Working.svelte";
@@ -20,21 +20,16 @@
   let removing = $state(false);
   let done = $state<{ url: string; open: boolean | null } | null>(null);
   let missing = $state("");
-  let fits = $state<Fit[]>([]);
-  let choosing = $state(false);
 
   const making = $derived(app.running(id ? "build" : "home", id));
   const sending = $derived(id ? app.running("publish", id) : null);
-  const shape = $derived(fits.some((f) => f.shape === trip?.shape) ? trip!.shape! : fits[0]?.shape);
-  // The best three, and the one in use if it isn't among them.
-  const offered = $derived(fits.filter((f, i) => i < 3 || f.shape === shape));
   const title = $derived(id ? trip?.title : home?.title);
   const online = $derived<string | null>(id ? ((trip?.published as Published | null)?.url ?? null) : (home?.url ?? null));
   const behind = $derived(!!trip?.published && trip.published.rev !== trip.rev);
 
   async function load() {
     settings = await ask<Settings>("settings");
-    if (id) [trip, fits] = await Promise.all([ask<Trip>(`trips/${id}`), ask<Fit[]>(`trips/${id}/shapes`)]);
+    if (id) trip = await ask<Trip>(`trips/${id}`);
     else home = await ask<Home>("home");
   }
   function show(now: Built) {
@@ -62,13 +57,6 @@
     return () => void stop();
   });
 
-  async function reshape(to: Shape) {
-    if (to === shape) return;
-    const now = await app.attempt(() => ask<Trip>(`trips/${id}/shapes`, { shape: to }, "PUT"));
-    if (!now) return;
-    trip = now;
-    await app.attempt(() => ask(`trips/${id}/site`, {}));
-  }
   async function publish() {
     done = null;
     if (await app.attempt(() => ask(id ? `trips/${id}/publish` : "home/publish", {}))) publishing = false;
@@ -94,7 +82,6 @@
   <strong dir="auto">{title ?? ""}</strong>
   {#if built}<span class="quiet size">{id ? `${count(built.photos, "photo")}, ` : ""}{megabytes(built.bytes)}</span>{/if}
   <span class="space"></span>
-  {#if id}<button class="button bare" aria-expanded={choosing} disabled={!built} onclick={() => (choosing = !choosing)}>Page shape</button>{/if}
   <div class="as" role="group" aria-label="Show as">
     <button aria-pressed={!phone} onclick={() => (phone = false)}>Computer</button>
     <button aria-pressed={phone} onclick={() => (phone = true)}>Phone</button>
@@ -117,17 +104,6 @@
       Deployment Protection, and turn Vercel Authentication off.
     </p>
   {/if}
-{/if}
-
-{#if choosing && built}
-  <div class="shapes" role="group" aria-label="Page shape">
-    {#each offered as fit (fit.shape)}
-      <button aria-pressed={fit.shape === shape} disabled={!!making} onclick={() => reshape(fit.shape)}>
-        <span class="small"><iframe src="/site/{id}/shapes/{fit.shape}/index.html?{encodeURIComponent(built.at)}" title={shapes[fit.shape][0]} tabindex="-1" aria-hidden="true"></iframe></span>
-        <span><b>{shapes[fit.shape][0]}</b><small>{fit.because}</small></span>
-      </button>
-    {/each}
-  </div>
 {/if}
 
 <main class={{ phone }}>
@@ -237,52 +213,6 @@
   .warn {
     max-width: 60rem;
     color: var(--warn);
-  }
-  .shapes {
-    display: flex;
-    gap: 0.75rem;
-    overflow-x: auto;
-    padding: 0.25rem 1rem 1rem;
-  }
-  .shapes button {
-    flex: none;
-    width: 17rem;
-    padding: 0.5rem;
-    border: 0;
-    border-radius: 14px;
-    background: var(--panel);
-    color: inherit;
-    text-align: start;
-  }
-  .shapes button:hover {
-    background: var(--leaf-soft);
-  }
-  .shapes [aria-pressed="true"] {
-    box-shadow: inset 0 0 0 3px var(--leaf);
-  }
-  .small {
-    display: block;
-    overflow: hidden;
-    aspect-ratio: 16 / 10;
-    margin-bottom: 0.5rem;
-    border-radius: 8px;
-  }
-  .small iframe {
-    width: 1280px;
-    height: 800px;
-    transform: scale(0.2);
-    transform-origin: 0 0;
-    pointer-events: none;
-  }
-  .shapes b {
-    display: block;
-    font-weight: 500;
-  }
-  .shapes small {
-    display: block;
-    color: var(--quiet);
-    font-size: 0.875rem;
-    line-height: 1.35;
   }
   main {
     display: grid;

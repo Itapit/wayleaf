@@ -87,11 +87,6 @@
 {/if}
 
 <style>
-  section {
-    margin-top: 1.75rem;
-    padding: 1.5rem 0 1.75rem;
-    border-top: 1px solid var(--line);
-  }
   h2 {
     margin-bottom: 0.5rem;
     font-size: 1.1rem;
