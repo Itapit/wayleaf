@@ -158,7 +158,7 @@ After 8. Use recognized people to make better trip stories.
 
 ## Wave 4: Hebrew sites, steerable captions, and visual/hardware upgrades
 
-### [ ] 10. Hebrew sites, all the way
+### [x] 10. Hebrew sites, all the way
 
 A trip with a Hebrew title gets Hebrew dates and labels, but these are still English or backwards:
 

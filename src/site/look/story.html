@@ -15,7 +15,7 @@
   </div>
 </header>
 {% if profile %}
-<nav class="spine" aria-label="Stages">
+<nav class="spine" aria-label="{{ "שלבים" if he else "Stages" }}">
   <div class="hill">
     <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="{{ profile.area }}"/><path class="way" d="{{ profile.line }}"/></svg>
     <svg class="done" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="{{ profile.area }}"/><path class="way" d="{{ profile.line }}"/></svg>

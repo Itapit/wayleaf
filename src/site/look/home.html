@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="home">
+<html lang="{{ "he" if he else "en" }}"{% if he %} dir="rtl"{% endif %} class="home">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -13,7 +13,7 @@
 <body>
 <header class="top">
   <h1 dir="auto">{{ title }}</h1>
-  <p>{% if count %}{{ count }} trip{% if count != 1 %}s{% endif %}, {{ photos }} photos{% else %}The first trip will show up here.{% endif %}</p>
+  <p>{% if count %}{% if he %}{% if count == 1 %}טיול אחד{% else %}{{ count }} טיולים{% endif %}, {% if photos == 1 %}תמונה אחת{% else %}{{ photos }} תמונות{% endif %}{% else %}{{ count }} trip{% if count != 1 %}s{% endif %}, {{ photos }} photo{% if photos != 1 %}s{% endif %}{% endif %}{% else %}{{ "הטיול הראשון יופיע כאן." if he else "The first trip will show up here." }}{% endif %}</p>
 </header>
 <main>
   {% for year, trips in years %}
@@ -30,7 +30,7 @@
     </div>
   </section>
   {% endfor %}
-  {% if map %}<section class="where"><h2>Where</h2>{% with target = "", numbers = false %}{% include "map" %}{% endwith %}</section>{% endif %}
+  {% if map %}<section class="where"><h2>{{ "איפה" if he else "Where" }}</h2>{% with target = "", numbers = false %}{% include "map" %}{% endwith %}</section>{% endif %}
 </main>
 </body>
 </html>
