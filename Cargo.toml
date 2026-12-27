@@ -1,0 +1,70 @@
+[package]
+name = "wayleaf"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.94.1"
+license = "Apache-2.0"
+description = "Turns photo trips into small, beautiful websites. Runs from the drive the photos are on."
+repository = "https://github.com/Itapit/wayleaf"
+publish = false
+
+[features]
+# HEIC (iPhone) photos. Needs libheif when building; release builds have it.
+default = []
+heic = ["smriti/heic"]
+
+[dependencies]
+# Smriti 0.7.0's engine: scanning, photo details, trips, place names, thumbnails.
+smriti = { git = "https://github.com/Itapit/photovault", rev = "3b7ff970dc08bb7f96f62a1e03ab1282bbed68bb" }
+
+anyhow = "1"
+axum = { version = "0.8", features = ["multipart"] }
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+futures = "0.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff"] }
+keyring = { version = "3.6.3", default-features = false }
+open = "5"
+rand = "0.9"
+rayon = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+rust-embed = { version = "8", features = ["include-exclude"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "fs", "io-util", "time", "net", "process", "signal"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+walkdir = "2"
+dirs = "6"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_Security", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
+
+[dev-dependencies]
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+# Photo work is unusably slow unoptimised, tests included.
+[profile.dev]
+debug = 0
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

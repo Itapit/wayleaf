@@ -1,0 +1,104 @@
+//! What the person chose. Keys and tokens are never here: see `secrets`.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::paths::{same_drive_relative, write_atomic, Paths};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    /// The photo folder. Relative to the app's drive when it is on it, since
+    /// the drive gets another letter on another computer.
+    pub library: Option<PathBuf>,
+    pub library_on_app_drive: bool,
+    /// The name on the home site.
+    pub home_title: String,
+    /// How big a trip's site may get, in megabytes.
+    pub site_budget_mb: u32,
+    /// Vercel team to publish under; empty for the person's own account.
+    pub vercel_team: String,
+    /// The home site's Vercel project, once published.
+    pub home_project: Option<String>,
+    pub home_url: Option<String>,
+    /// Which external model captions use, when a trip allows one at all.
+    pub external_model: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            library: None,
+            library_on_app_drive: false,
+            home_title: "Our trips".into(),
+            site_budget_mb: 20,
+            vercel_team: String::new(),
+            home_project: None,
+            home_url: None,
+            external_model: "claude-opus-5-6".into(),
+        }
+    }
+}
+
+impl Settings {
+    pub fn load(paths: &Paths) -> Self {
+        match std::fs::read(paths.settings()) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+                // Kept, not overwritten: it may be worth repairing by hand.
+                tracing::warn!("settings could not be read, starting with the defaults: {e}");
+                let _ = std::fs::rename(paths.settings(), paths.data.join("settings.broken.json"));
+                Self::default()
+            }),
+            Err(_) => Self::default(),
+        }
+    }
+
+    pub fn save(&self, paths: &Paths) -> std::io::Result<()> {
+        write_atomic(&paths.settings(), &serde_json::to_vec_pretty(self)?)
+    }
+
+    pub fn set_library(&mut self, root: &Path) {
+        match same_drive_relative(root) {
+            Some(rest) => {
+                self.library = Some(rest);
+                self.library_on_app_drive = true;
+            }
+            None => {
+                self.library = Some(root.to_path_buf());
+                self.library_on_app_drive = false;
+            }
+        }
+    }
+
+    pub fn library_root(&self) -> Option<PathBuf> {
+        let saved = self.library.as_ref()?;
+        if self.library_on_app_drive {
+            Some(smriti::portable::drive()?.join(saved))
+        } else {
+            Some(saved.clone())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saves_and_loads_and_survives_a_broken_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path());
+        paths.create().unwrap();
+        let mut s = Settings::default();
+        s.set_library(Path::new("/photos"));
+        s.home_title = "הטיולים שלנו".into();
+        s.save(&paths).unwrap();
+        assert_eq!(Settings::load(&paths), s);
+        assert_eq!(s.library_root().unwrap(), Path::new("/photos"));
+
+        std::fs::write(paths.settings(), b"{ nope").unwrap();
+        assert_eq!(Settings::load(&paths), Settings::default());
+        assert!(paths.data.join("settings.broken.json").exists());
+    }
+}
