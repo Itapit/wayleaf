@@ -42,10 +42,15 @@ pub fn samples() -> &'static Made {
         ));
         let _ = std::fs::remove_dir_all(&own);
         copy_dir(&kept, &own);
+        let count = files(&own.join("Photos"));
+        assert!(
+            count > 0,
+            "no sample photos: every test would pass on nothing"
+        );
         Made {
             photos: own.join("Photos"),
             gpx: own.join("sea-to-sea.gpx"),
-            count: files(&own.join("Photos")),
+            count,
         }
     })
 }

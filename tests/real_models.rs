@@ -19,6 +19,7 @@ async fn the_visual_model_knows_a_beach() {
         .unwrap()
         .unwrap();
     let trips = library.journeys();
+    assert!(!trips.is_empty());
     for trip in &trips {
         let seen = library.seen(&trip.photo_ids);
         let mut scenes = std::collections::BTreeMap::<String, usize>::new();
@@ -70,6 +71,7 @@ async fn the_caption_model_writes_captions() {
                 println!("  {}", p.caption);
             }
         }
+        assert!(trip.photos().count() > 0, "a trip without photos");
         // Its own words for most, in the language asked for.
         assert!(n * 3 >= trip.photos().count() * 2, "{n}");
         assert!(trip.photos().all(|p| !p.caption.is_empty()));
