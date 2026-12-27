@@ -1,0 +1,20 @@
+/* Many photos close together, with the day beside them like a street sign. */
+:root{--ground:#fff;--ink:#1a2233;--quiet:#5a6478;--mark:#2746d8;--sea:#cfdcf5;--land:#f3f5f9;--panel:#eef1f7;--gap:5px;--round:0;--body:Rubik,system-ui,sans-serif}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);min-height:min(78vh,46rem)}
+.cover{order:2}
+.cover img{position:absolute;inset:0}
+.name{display:grid;align-content:end;gap:1rem;padding:2rem;background:var(--mark);color:#fff}
+h1{font:800 clamp(2.75rem,5.6vw,5.5rem)/.98 Rubik,system-ui,sans-serif;letter-spacing:-.02em}
+.sub{font-size:1.25rem;line-height:1.4}
+main{padding:0 2rem}
+.intro{max-width:44rem;padding-top:3rem;font-size:1.25rem}
+.intro p+p{margin-top:1rem}
+.map{margin-top:3rem}
+.day{display:grid;grid-template-columns:minmax(12rem,3fr) minmax(0,9fr);gap:2rem;padding-top:4.5rem}
+.day>header{position:sticky;top:1.5rem;align-self:start;display:grid;gap:.5rem}
+.date{color:var(--mark);font-weight:600}
+h2{font:700 clamp(1.75rem,2.6vw,2.5rem)/1.08 Rubik,system-ui,sans-serif;letter-spacing:-.01em}
+.text{font-size:1.0625rem}
+figcaption{font-size:.9375rem;margin-bottom:.5rem}
+@media (max-width:60rem){.day{grid-template-columns:1fr;gap:1.25rem}.day>header{position:static}}
+@media (max-width:45rem){.top{grid-template-columns:1fr}.cover{order:0;height:52vh}.name{padding:1.5rem 1rem}main{padding:0 1rem}}

@@ -20,10 +20,16 @@ pub fn samples() -> &'static Made {
         let mut drawn = std::hash::DefaultHasher::new();
         include_str!("../../src/samples.rs").hash(&mut drawn);
         let kept = tmp.join(format!("samples-{:016x}", drawn.finish()));
-        if !kept.is_dir() {
+        // A build cache can keep the folders and drop the files in them.
+        let whole = std::fs::read_to_string(kept.join("count"))
+            .is_ok_and(|n| n == files(&kept.join("Photos")).to_string());
+        if !whole {
+            let _ = std::fs::remove_dir_all(&kept);
             let making = tmp.join(format!("samples-making-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&making);
             samples::make(&making, true).expect("samples");
+            let count = files(&making.join("Photos")).to_string();
+            std::fs::write(making.join("count"), count).unwrap();
             // Another test program may have been first.
             if std::fs::rename(&making, &kept).is_err() {
                 let _ = std::fs::remove_dir_all(&making);
@@ -36,16 +42,25 @@ pub fn samples() -> &'static Made {
         ));
         let _ = std::fs::remove_dir_all(&own);
         copy_dir(&kept, &own);
+        let count = files(&own.join("Photos"));
+        assert!(
+            count > 0,
+            "no sample photos: every test would pass on nothing"
+        );
         Made {
             photos: own.join("Photos"),
             gpx: own.join("sea-to-sea.gpx"),
-            count: walkdir::WalkDir::new(own.join("Photos"))
-                .into_iter()
-                .flatten()
-                .filter(|e| e.file_type().is_file())
-                .count(),
+            count,
         }
     })
+}
+
+fn files(dir: &Path) -> usize {
+    walkdir::WalkDir::new(dir)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .count()
 }
 
 pub fn copy_dir(from: &Path, to: &Path) {
@@ -78,7 +93,12 @@ pub async fn scanned() -> Arc<Library> {
 pub async fn app() -> (App, tempfile::TempDir) {
     let library = scanned().await;
     let home = tempfile::tempdir().unwrap();
-    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
+    let app = App::new(
+        Paths::under(home.path()),
+        "test-key".into(),
+        wayleaf::secrets::Secrets::in_memory(),
+    )
+    .unwrap();
     *app.library.write().unwrap() = Some(library);
     (app, home)
 }
@@ -95,4 +115,45 @@ pub fn fingerprint(dir: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
         .collect();
     out.sort();
     out
+}
+
+/// Ask the app something as its own page would.
+pub async fn send(
+    app: &App,
+    method: &str,
+    uri: &str,
+    body: Vec<u8>,
+) -> (axum::http::StatusCode, serde_json::Value) {
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let request = axum::http::Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("host", "127.0.0.1:9295")
+        .header("cookie", "wayleaf=test-key")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(body))
+        .unwrap();
+    let response = wayleaf::server::router(app.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let value = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| String::from_utf8_lossy(&bytes).to_string().into());
+    (status, value)
+}
+
+/// [`send`], when it should work.
+pub async fn ask(
+    app: &App,
+    method: &str,
+    uri: &str,
+    body: Option<serde_json::Value>,
+) -> serde_json::Value {
+    let body = body.map(|b| b.to_string().into_bytes()).unwrap_or_default();
+    let (status, value) = send(app, method, uri, body).await;
+    assert!(status.is_success(), "{method} {uri}: {status} {value}");
+    value
 }

@@ -26,3 +26,81 @@ search on 27 December 2026; not a trademark search).
 - **Originals are only ever read.** Nothing writes to a photo; tests compare every file before and after.
 - **The app answers only its own page.** It listens on 127.0.0.1, and each start makes a new key that only the page it
   opened has, so another website can't ask it for photos.
+
+## The editor
+
+- **Every change saves itself**, with undo and redo. Two windows can't overwrite each other: the one that is behind is told.
+- **"Cut" is both things.** Taking a photo or whole days out of the trip, and cropping. A crop is only a note in the
+  trip; the photo is never touched.
+- **Deleting a trip puts its folder in `Trips/.deleted`**, so it can come back.
+- **Videos stay out of the sites for now.** One phone clip is bigger than a whole site should be.
+
+## The story engine
+
+- **Style comes from tracks, places and dates first**, from what the photos show second, so it works before any model is
+  installed. It always says why it chose, and the person can choose another.
+- **Words are facts.** Titles, day titles and day texts written without a model only say where, when and how far.
+  Anything the person writes is never replaced.
+- **About 1 to 12 photos a day, 72 in all**, picked by Smriti's own scoring (sharp, no look-alikes, no screenshots).
+- **GPX times are UTC, photo times are local.** Wayleaf finds the difference by trying each time zone until the photos
+  lie on the track.
+- **Booking references, notes and ticket files never leave the trip's folder.** Each ticket is off the site until it is
+  switched on.
+
+## AI
+
+- **Two local models, both optional downloads.** One sees what photos show (Smriti's own visual model, about 790 MB); one
+  writes sentences (Qwen3-VL 2B, about 1.5 GB, through llama.cpp). Every download is pinned to an exact file and checked.
+  Without them, captions are places and times.
+- **The outside model is Claude, and it is off.** It is switched on per trip, and then sees only photos approved one by
+  one; switching it off takes back every approval. The program enforces this, not only the page.
+- **What Claude gets:** a copy of at most 860 pixels with nothing hidden in it, the town, and the time of day. Never the
+  original, its name or its exact place. `sent-to-claude.txt` in the trip's folder lists everything that was sent.
+- **Claude Opus 5.6 keeps what it receives for 30 days**, so Settings says so. Another model can be set.
+- **Keys live in the computer's key store**, never on the drive, so a lost drive gives nobody access.
+
+- **The small caption model writes captions only, not the days.** Told more than it could see, it made things up: moonlight
+  at noon. It gets one short question a photo; an answer that isn't a caption is asked again, then replaced by place and time.
+
+## The sites
+
+- **Plain files.** HTML, one style sheet, a small script, WebP photos. A site works opened from the folder, from any host,
+  and without scripts. It loads nothing from other servers: no tracking, no map or font service.
+- **Each kind of trip has its own look.** A trek is led by its own hills: the height profile cuts the cover and fills in
+  as you scroll. A beach week is one wide, quiet column. City, road trip and classic have theirs.
+- **Maps are drawn from bundled borders** with town names, not from a map service, which would learn where every trip went.
+  They show coast, borders, towns and the way, not streets.
+- **A trip with a Hebrew title gets a Hebrew site**: dates, stages, distances and tickets. Titles and day texts that Wayleaf
+  wrote itself stay English until someone rewrites them.
+- **At most 20 MB a site** (Settings changes it). Photos start at 1800 pixels and step down only when a trip needs it.
+- **Copies are drawn anew**, in web colours, so no place, camera or time is left inside a photo.
+- **Hidden from search engines** unless the trip says otherwise. Anyone with the address can still open a published site.
+- **Without the visual model, the cover is picked among photos with a sky**, or it could well be a plate of food.
+
+## Publishing
+
+- **The person's own Vercel account and token.** Wayleaf has no server, so nothing of a trip passes through anyone else.
+- **A project of its own for each trip.** If the name is taken in the account, a free one is used: a project that was
+  there before is never written to.
+- **Only changed files are sent**, so a new caption is a moment's work.
+- **The first time a site goes up twice**: its page names its own address, for the picture shown in chats, and that is
+  only known once it is up.
+- **Previewed first.** Publish is on the preview page, and says what will be sent and who can see it.
+- **The home site lists published trips only**, and is brought up to date whenever a trip is published or taken down.
+
+## The Windows version
+
+- **A zip, not an installer**, built by GitHub. Models stay optional downloads, so the zip stays small.
+- **iPhone photos are read by libheif without its encoder**, which is under the GPL.
+- **Not built on every pull request.** Windows minutes count double against a private repo's free ones.
+- **Not signed.** A certificate costs money every year; Windows asks once instead.
+
+## Speed with a big library
+
+- Timed on 12,000 photos: dates and places in about 20 seconds, trips can be
+  made from then on, and small copies fill in behind (about 90 photos a
+  second here; an SSD over USB will differ).
+- The list of found trips is worked out once and kept until the photos
+  change or a job runs, because with 238 trips it takes a second.
+- Found trips are listed newest first. One whose days all sit inside a trip
+  you already made is not offered again.

@@ -5,6 +5,7 @@
 
   let here = $state<Folders | null>(null);
   let opening = $state(false);
+  let drawing = $state(false);
 
   async function look(path: string) {
     const found = await app.attempt(() => ask<Folders>(`folders?path=${encodeURIComponent(path)}`));
@@ -17,6 +18,16 @@
     opening = true;
     const ok = await app.attempt(() => ask("library", { path: here!.path }));
     opening = false;
+    if (ok) {
+      await app.refresh();
+      app.go("/");
+    }
+  }
+
+  async function samples() {
+    drawing = true;
+    const ok = await app.attempt(() => ask("library/samples", {}));
+    drawing = false;
     if (ok) {
       await app.refresh();
       app.go("/");
@@ -61,12 +72,18 @@
       </ul>
       <div class="choose">
         {#if app.state?.library}<button class="button bare" onclick={() => app.go("/")}>Cancel</button>{/if}
-        <button class="button main" disabled={!here.path || opening} onclick={choose}>
+        <button class="button main" disabled={!here.path || opening || drawing} onclick={choose}>
           {here.path ? `Use “${last}”` : "Open a folder first"}
         </button>
       </div>
     </div>
   {/if}
+  <p class="try quiet">
+    Just looking?
+    <button class="link" disabled={opening || drawing} onclick={samples}>
+      {drawing ? "Drawing the photos, this takes a minute" : "Try it with two sample trips"}
+    </button>
+  </p>
 </main>
 
 <style>
@@ -85,6 +102,18 @@
     border-radius: 10px;
     background: var(--warn-soft);
     color: var(--warn);
+  }
+  .try {
+    margin-top: 1.25rem;
+  }
+  .link {
+    padding: 0.3rem 0;
+    border: 0;
+    background: none;
+    color: var(--leaf);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   .picker {
     margin-top: 1.75rem;

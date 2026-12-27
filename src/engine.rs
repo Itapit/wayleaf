@@ -86,7 +86,7 @@ impl Library {
     /// Open a photo folder, making its index the first time. `ours` is
     /// Wayleaf's own folder: when it is inside, it's kept out of the index,
     /// or every published photo would come back as a new one.
-    pub fn open(root: &Path, ours: &[&Path]) -> Result<Self> {
+    pub fn open(root: &Path, ours: &[PathBuf]) -> Result<Self> {
         if !root.is_dir() {
             bail!("{} isn't there. Is the drive plugged in?", root.display());
         }

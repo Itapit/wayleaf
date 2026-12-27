@@ -42,6 +42,11 @@ impl Paths {
         std::fs::create_dir_all(&self.trips)
     }
 
+    /// The sample trips, when someone asked for them.
+    pub fn samples(&self) -> PathBuf {
+        self.data.with_file_name("Wayleaf samples")
+    }
+
     pub fn settings(&self) -> PathBuf {
         self.data.join("settings.json")
     }

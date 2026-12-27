@@ -868,7 +868,7 @@ fn blob(
 fn photo(shot: &Shot, quick: bool) -> Result<Vec<u8>> {
     let long: u32 = match (quick, shot.small) {
         (true, _) | (_, true) => 800,
-        _ => 1920,
+        _ => 1440,
     };
     let short = long * 3 / 4;
     let (w, h) = if shot.portrait {

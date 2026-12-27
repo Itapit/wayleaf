@@ -1,9 +1,10 @@
 // What every page shares: the app's state, running work, and where we are.
-import { ask, type Found, type Job, type State } from "./api";
+import { ask, type Card, type Found, type Job, type State } from "./api";
 
 class Shared {
   state = $state<State | null>(null);
   found = $state<Found[] | null>(null);
+  trips = $state<Card[] | null>(null);
   jobs = $state<Job[]>([]);
   /** The app was closed, or its drive unplugged. */
   gone = $state(false);
@@ -26,6 +27,7 @@ class Shared {
       const event = JSON.parse(message.data);
       if (event.type === "job") this.#job(event.job);
       if (event.type === "library") void this.refresh();
+      if (event.type === "trip" && this.path === "/") void this.attempt(() => this.lists());
       for (const watcher of this.#watchers) watcher(event);
     };
   }
@@ -51,10 +53,14 @@ class Shared {
       const state = await ask<State>("state");
       this.state = state;
       this.jobs = state.jobs.filter((j) => j.state === "running");
-      this.found = await ask<Found[]>("found");
+      await this.lists();
     } catch (e) {
       this.say((e as Error).message, true);
     }
+  }
+
+  async lists() {
+    [this.trips, this.found] = await Promise.all([ask<Card[]>("trips"), ask<Found[]>("found")]);
   }
 
   go(path: string) {

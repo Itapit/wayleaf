@@ -1,0 +1,97 @@
+# The portable Windows version: built, then used from two drive letters.
+# Runs for changes to how it is packed, by hand, and for a version tag, which
+# also drafts a release. Not on every pull request: Windows minutes count double.
+name: Windows
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs]
+  push:
+    tags: ["v*"]
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          # libheif is linked into what is kept: change this with its features.
+          key: libheif-core-libde265
+      - uses: actions/cache/restore@v4
+        id: vcpkg
+        with:
+          path: ${{ github.workspace }}/vcpkg-binary-cache
+          key: vcpkg-libheif-core-libde265-x64-windows-static-md-v1
+      # `core` and the decoder: the default features add an encoder under the GPL.
+      - name: libheif, for iPhone photos
+        shell: pwsh
+        env:
+          VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-binary-cache
+        run: |
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          & (Join-Path $env:VCPKG_INSTALLATION_ROOT "vcpkg.exe") install "libheif[core,libde265]:x64-windows-static-md" --disable-metrics
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+          "VCPKGRS_TRIPLET=x64-windows-static-md" >> $env:GITHUB_ENV
+      # Now, not at the end, so a later step that fails doesn't lose it.
+      - uses: actions/cache/save@v4
+        if: steps.vcpkg.outputs.cache-hit != 'true'
+        with:
+          path: ${{ github.workspace }}/vcpkg-binary-cache
+          key: vcpkg-libheif-core-libde265-x64-windows-static-md-v1
+      - name: Pages
+        shell: bash
+        working-directory: ui
+        run: npm ci && npm run build
+      - run: cargo build --release --locked --features heic
+      - name: Pack
+        shell: bash
+        run: |
+          ./scripts/get_assets.sh
+          ./scripts/package_portable.sh target/release/wayleaf.exe Wayleaf-Windows-x64-Portable.zip
+          sha256sum Wayleaf-Windows-x64-Portable.zip
+      # Before the test, so one that fails can be looked at.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wayleaf-Windows-x64-Portable
+          path: Wayleaf-Windows-x64-Portable.zip
+          compression-level: 0
+      - name: Use it from two drive letters
+        shell: bash
+        timeout-minutes: 45
+        run: |
+          7z x -bso0 -oportable-test Wayleaf-Windows-x64-Portable.zip
+          cd ui && node --experimental-strip-types e2e/portable.ts ../portable-test --models
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed
+          path: portable-test/failed.png
+          if-no-files-found: ignore
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: portable
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Wayleaf-Windows-x64-Portable
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --title "Wayleaf $GITHUB_REF_NAME" --generate-notes Wayleaf-Windows-x64-Portable.zip

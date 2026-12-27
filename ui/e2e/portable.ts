@@ -1,0 +1,170 @@
+// Use the portable version as a person would, from one computer and then
+// another, where the drive has another letter:
+//   node --experimental-strip-types e2e/portable.ts <drive folder> [--models]
+// The drive folder holds the unpacked Wayleaf folder. On Windows it becomes
+// drive S: and then T: (both must be free); elsewhere it is used as it is.
+// --models also downloads both local models and uses them, about 2.3 GB.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { chromium, type Page } from "playwright-core";
+
+const [folder, ...flags] = process.argv.slice(2);
+const disk = resolve(folder);
+const windows = process.platform === "win32";
+const say = (text: string) => console.log(`  ${text}`);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Where a program would leave things on the computer itself. */
+const own = [process.env.APPDATA, process.env.LOCALAPPDATA, process.env.XDG_DATA_HOME ?? (process.env.HOME && join(process.env.HOME, ".local/share"))]
+  .filter((d) => d !== undefined)
+  .flatMap((d) => ["Wayleaf", "wayleaf", "smriti", "Smriti"].map((n) => join(d, n)));
+const before = own.filter((d) => existsSync(d));
+
+async function wait<T>(what: string, seconds: number, look: () => T | Promise<T>): Promise<NonNullable<T>> {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(250)) {
+    const found = await look();
+    if (found) return found;
+  }
+  throw new Error(`Waited ${seconds} s for ${what}`);
+}
+
+/** The app from this drive, until `use` is done with it. */
+async function round(drive: string, use: (page: Page, ask: Ask) => Promise<void>) {
+  console.log(`From ${drive}`);
+  const home = join(drive, "Wayleaf");
+  const running = join(home, "WayleafData", "running.json");
+  const app = spawn(join(home, windows ? "Wayleaf.exe" : "wayleaf"), ["--no-browser", "--port", "0"], { cwd: home, stdio: "ignore" });
+  const ended = new Promise<number | null>((r) => app.once("exit", r));
+  const began = Date.now();
+  try {
+    await wait("Wayleaf to start", 60, () => app.exitCode === null && existsSync(running));
+    say(`started in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+    const { port, key } = JSON.parse(readFileSync(running, "utf8"));
+    const browser = await chromium.launch(windows ? { channel: "msedge" } : { executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+    const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
+    page.setDefaultTimeout(60_000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    try {
+      await page.goto(`http://127.0.0.1:${port}/open?key=${key}`);
+      await use(page, (path, body) =>
+        page.evaluate(
+          async ([path, body]) => {
+            const r = await fetch(`/api/${path}`, body === null ? {} : { method: "POST", headers: { "content-type": "application/json" }, body });
+            if (!r.ok) throw new Error(`${path}: ${await r.text()}`);
+            return r.json();
+          },
+          [path, body === undefined ? null : JSON.stringify(body)] as const,
+        ),
+      );
+      assert.deepEqual(errors, []);
+      await page.goto(`http://127.0.0.1:${port}/settings`);
+      await page.getByRole("button", { name: "Close Wayleaf" }).click();
+      const code = await Promise.race([ended, sleep(20_000).then(() => "still running")]);
+      assert.equal(code, 0, `Wayleaf didn't close: ${code}`);
+      assert.ok(!existsSync(running));
+      say("closed from Settings");
+    } catch (error) {
+      await page.screenshot({ path: join(disk, "failed.png") }).catch(() => {});
+      throw error;
+    } finally {
+      await browser.close();
+    }
+  } catch (error) {
+    const log = join(home, "WayleafData", "wayleaf.log");
+    if (existsSync(log)) console.log(`--- its log\n${readFileSync(log, "utf8").slice(-6000)}`);
+    throw error;
+  } finally {
+    if (app.exitCode === null) app.kill();
+  }
+}
+type Ask = (path: string, body?: unknown) => Promise<any>;
+
+/** Wait until a kind of work is over, and hand back how it went. */
+const done = (ask: Ask, kind: string, seconds: number) =>
+  wait(`${kind} to end`, seconds, async () => {
+    const job = (await ask("state")).jobs.find((j: any) => j.kind === kind);
+    if (job?.state === "running") return null;
+    assert.ok(!job?.error, `${kind}: ${job?.error}`);
+    return job ?? {};
+  });
+
+let trip = "";
+async function first(page: Page, ask: Ask) {
+  assert.equal((await ask("state")).portable, true);
+  assert.equal((await ask("state")).places, true, "the place names aren't there");
+  await page.getByRole("button", { name: "Try it with two sample trips" }).click();
+  await wait("two trips", 180, async () => (await page.getByRole("button", { name: /Make a trip of/ }).count()) === 2);
+  await done(ask, "scan", 180);
+  say("drew the samples and found both trips");
+
+  // An iPhone's photo.
+  const photos = (await ask("state")).library.photos;
+  copyFileSync("../tests/data/phone.heic", join(disk, "Wayleaf", "Wayleaf samples", "Photos", "2026", "07", "phone.heic"));
+  await ask("library/scan", {});
+  await done(ask, "scan", 60);
+  assert.equal((await ask("state")).library.photos, photos + 1);
+  const seen = await page.evaluate(async (id) => {
+    const r = await fetch(`/api/photos/${id}/full`);
+    return r.ok ? (await createImageBitmap(await r.blob())).width : await r.text();
+  }, photos + 1);
+  assert.equal(seen, 640, `the HEIC photo: ${seen}`);
+  say("an iPhone photo opens");
+
+  await page.goto(new URL("/", page.url()).href);
+  await page.locator("li").filter({ hasText: "July 2026" }).getByRole("button").click();
+  await page.getByLabel("Title", { exact: true }).fill("On the drive");
+  await page.getByText("Saved", { exact: true }).waitFor();
+  trip = new URL(page.url()).pathname.split("/").at(-1)!;
+  const began = Date.now();
+  await page.getByRole("button", { name: "Preview" }).click();
+  await page.frameLocator("iframe").getByRole("heading", { name: "On the drive" }).waitFor();
+  say(`made a trip and its site in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+}
+
+async function again(page: Page, ask: Ask) {
+  const state = await wait("the photos", 30, async () => ((s) => s.library && s)(await ask("state")));
+  assert.equal(state.missing, null);
+  await page.locator("a").filter({ hasText: "On the drive" }).first().click();
+  await page.getByLabel("Title", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Title", { exact: true }).inputValue(), "On the drive");
+  await wait("its photos", 30, () => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>("[data-index] img")].some((i) => i.naturalWidth > 0)));
+  await page.getByRole("button", { name: "Preview" }).click();
+  await page.frameLocator("iframe").getByRole("heading", { name: "On the drive" }).waitFor();
+  say("the trip, its photos and its site are still there");
+}
+
+async function models(_: Page, ask: Ask) {
+  await ask("ai/install", { what: "eye" });
+  await done(ask, "eye", 1200);
+  say("the visual model looked at every photo");
+  await ask("ai/install", { what: "pen" });
+  await done(ask, "pen", 1200);
+  const day = await ask("trips", { start: "2026-07-12", end: "2026-07-12" });
+  const began = Date.now();
+  await ask(`trips/${day.id}/captions`, { with: "local" });
+  const { result } = await done(ask, "captions", 1800);
+  const photos = (await ask(`trips/${day.id}`)).days.flatMap((d: any) => d.photos);
+  say(`the caption model wrote ${result.written} of ${photos.length} captions in ${Math.round((Date.now() - began) / 1000)} s`);
+  for (const p of photos) say(`  ${p.caption_by}: ${p.caption}`);
+  assert.ok(result.written * 2 >= photos.length);
+}
+
+const letters = windows ? ["S:", "T:"] : [disk, disk];
+const rounds = [first, again, ...(flags.includes("--models") ? [models] : [])];
+for (const [i, use] of rounds.entries()) {
+  const letter = letters[i % 2];
+  if (windows) execFileSync("subst", [letter, disk]);
+  try {
+    await round(windows ? `${letter}\\` : letter, use);
+  } finally {
+    if (windows) execFileSync("subst", [letter, "/d"]);
+  }
+}
+assert.ok(existsSync(join(disk, "Wayleaf", "Trips", trip, "site", "index.html")));
+assert.deepEqual(own.filter((d) => existsSync(d) && !before.includes(d)), [], "left on the computer");
+console.log(`On the drive: ${readdirSync(join(disk, "Wayleaf")).join(", ")}`);
+if (!windows) rmSync(join(disk, "failed.png"), { force: true });
+console.log("The portable version works.");

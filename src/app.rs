@@ -1,6 +1,6 @@
 //! What the running app holds.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
@@ -10,7 +10,9 @@ use anyhow::{anyhow, Result};
 use crate::engine::Library;
 use crate::jobs::{Event, Job, Jobs};
 use crate::paths::Paths;
+use crate::secrets::Secrets;
 use crate::settings::Settings;
+use crate::trips::Store;
 
 pub struct Inner {
     pub paths: Paths,
@@ -19,7 +21,10 @@ pub struct Inner {
     pub key: String,
     pub settings: Mutex<Settings>,
     pub library: RwLock<Option<Arc<Library>>>,
+    pub trips: Store,
+    pub secrets: Secrets,
     pub jobs: Jobs,
+    pub vercel_api: String,
     /// Pages open now, and when the last one closed.
     pub pages: AtomicUsize,
     pub last_page: Mutex<Instant>,
@@ -45,16 +50,28 @@ pub fn new_key() -> String {
         .collect()
 }
 
+/// Vercel, or a stand-in on this computer for tests. Never anywhere else:
+/// the person's token goes there.
+fn vercel_api() -> String {
+    std::env::var("WAYLEAF_VERCEL_API")
+        .ok()
+        .filter(|a| a.starts_with("http://127.0.0.1:"))
+        .unwrap_or_else(|| crate::vercel::API.into())
+}
+
 impl App {
-    pub fn new(paths: Paths, key: String) -> Result<Self> {
+    pub fn new(paths: Paths, key: String, secrets: Secrets) -> Result<Self> {
         paths.create()?;
         let settings = Settings::load(&paths);
         Ok(Self(Arc::new(Inner {
+            trips: Store::new(&paths.trips),
+            secrets,
             paths,
             key,
             settings: Mutex::new(settings),
             library: RwLock::new(None),
             jobs: Jobs::default(),
+            vercel_api: vercel_api(),
             pages: AtomicUsize::new(0),
             last_page: Mutex::new(Instant::now()),
             seen_a_page: AtomicU64::new(0),
@@ -89,8 +106,18 @@ impl App {
     }
 
     /// Open a photo folder and remember it.
+    /// Wayleaf's own folders, for when the photo folder is the whole drive.
+    fn not_photos(&self, root: &Path) -> Vec<PathBuf> {
+        let samples = self.paths.samples();
+        let mut out = vec![self.paths.trips.clone(), self.paths.data.clone()];
+        if !root.starts_with(&samples) {
+            out.push(samples);
+        }
+        out
+    }
+
     pub fn open_library(&self, root: &Path) -> Result<Arc<Library>> {
-        let library = Arc::new(Library::open(root, &[&self.paths.trips, &self.paths.data])?);
+        let library = Arc::new(Library::open(root, &self.not_photos(root))?);
         self.jobs.stop_all();
         if let Some(old) = self
             .library
@@ -110,7 +137,7 @@ impl App {
         let Some(root) = self.settings().library_root() else {
             return;
         };
-        match Library::open(&root, &[&self.paths.trips, &self.paths.data]) {
+        match Library::open(&root, &self.not_photos(&root)) {
             Ok(library) => {
                 *self.library.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(library))
             }

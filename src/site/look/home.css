@@ -1,0 +1,26 @@
+/* All trips: each cover ends the way its own site does. */
+:root{--ground:#fff;--ink:#1b2420;--quiet:#586862;--mark:#1f7a4d;--sea:#dbe9ea;--land:#fff;--panel:#f3f6f4;--gap:1.5rem;--round:0;--body:Rubik,system-ui,sans-serif}
+.top,main{max-width:90rem;margin:0 auto;padding-inline:2rem}
+.top{padding-top:clamp(3rem,9vw,8rem);display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.5rem 2rem}
+h1{font:800 clamp(3rem,9vw,8rem)/.95 Rubik,system-ui,sans-serif;letter-spacing:-.035em}
+.top p{color:var(--quiet);font-size:1.25rem}
+section{padding-top:4rem}
+h2{margin-bottom:1.25rem;font:700 1.75rem/1.1 Rubik,system-ui,sans-serif}
+.trips{display:grid;grid-template-columns:repeat(12,1fr);gap:3rem var(--gap)}
+.trip{grid-column:span 6;text-decoration:none}
+.trip:nth-child(5n+1){grid-column:span 7}.trip:nth-child(5n+2){grid-column:span 5}
+.trip:nth-child(5n+3),.trip:nth-child(5n+4),.trip:nth-child(5n){grid-column:span 4}
+.trip:last-child:nth-child(5n+1){grid-column:1/-1}
+.trip:last-child:nth-child(5n+3){grid-column:span 12}
+.trip:last-child:nth-child(5n+4),.trip:nth-last-child(2):nth-child(5n+3){grid-column:span 6}
+.trip .cover{display:block;height:clamp(17rem,34vw,32rem)}
+.trip:nth-child(5n+3) .cover,.trip:nth-child(5n+4) .cover,.trip:nth-child(5n) .cover{height:clamp(17rem,24vw,24rem)}
+.trip img{transition:transform .5s cubic-bezier(.2,.7,.2,1)}
+.trip:hover img{transform:scale(1.025)}
+.trip .edge{height:14%}
+.trip.trek .edge{height:34%}
+.trip strong{display:block;margin-top:.9rem;font-weight:700;font-size:clamp(1.4rem,2.2vw,2rem);line-height:1.12}
+.trip:hover strong{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+.dates{display:block;margin-top:.3rem;color:var(--quiet)}
+.where{padding-bottom:5rem}
+@media (max-width:45rem){.top,main{padding-inline:1rem}.trip.trip.trip.trip{grid-column:1/-1}.trips{gap:2.25rem}}

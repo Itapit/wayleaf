@@ -27,7 +27,10 @@ jobs:
       - run: ./scripts/get_assets.sh
       - name: Pages
         working-directory: ui
-        run: npm ci && npm run check && npm run build
+        run: npm ci && npm run check && npm test && npm run build
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - name: In a browser
+        working-directory: ui
+        run: npm run e2e

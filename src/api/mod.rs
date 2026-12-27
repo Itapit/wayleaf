@@ -1,6 +1,9 @@
 //! What the pages can ask the app.
 
+mod ai;
 mod library;
+pub mod sites;
+mod trips;
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -9,7 +12,11 @@ use axum::{Json, Router};
 use crate::app::App;
 
 pub fn router() -> Router<App> {
-    Router::new().merge(library::routes())
+    Router::new()
+        .merge(library::routes())
+        .merge(trips::routes())
+        .merge(ai::routes())
+        .merge(sites::routes())
 }
 
 /// An error as the pages show it: one plain sentence.
@@ -30,7 +37,13 @@ impl ApiError {
 
 impl<E: Into<anyhow::Error>> From<E> for ApiError {
     fn from(e: E) -> Self {
-        Self(StatusCode::BAD_REQUEST, format!("{:#}", e.into()))
+        let e = e.into();
+        if e.is::<crate::trips::Changed>() {
+            return Self::conflict(e.to_string());
+        }
+        // "There's no such trip", not the file error under it.
+        tracing::debug!("{e:?}");
+        Self(StatusCode::BAD_REQUEST, e.to_string())
     }
 }
 
