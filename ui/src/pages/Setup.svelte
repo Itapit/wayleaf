@@ -81,7 +81,7 @@
   <p class="try quiet">
     Just looking?
     <button class="link" disabled={opening || drawing} onclick={samples}>
-      {drawing ? "Drawing the photos, half a minute or so" : "Try it with two sample trips"}
+      {drawing ? "Drawing the photos, this takes a minute" : "Try it with two sample trips"}
     </button>
   </p>
 </main>
