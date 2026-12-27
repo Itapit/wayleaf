@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::ai::local::Size;
 use crate::paths::{same_drive_relative, write_atomic, Paths};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -26,6 +27,8 @@ pub struct Settings {
     pub external_model: String,
     /// What captions are written in.
     pub language: String,
+    /// Which size of caption model. None: whatever fits the computer.
+    pub caption_model: Option<Size>,
 }
 
 impl Default for Settings {
@@ -40,6 +43,7 @@ impl Default for Settings {
             home_url: None,
             external_model: "claude-opus-5-6".into(),
             language: "English".into(),
+            caption_model: None,
         }
     }
 }

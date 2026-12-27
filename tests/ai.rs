@@ -78,7 +78,28 @@ async fn model() -> (Local, Arc<Mutex<Vec<Value>>>) {
             )
         }
     };
-    let router = axum::Router::new().route("/v1/chat/completions", axum::routing::post(answer));
+    let translated = Arc::new(Mutex::new(0));
+    let translate = move |axum::Json(body): axum::Json<Value>| {
+        let translated = translated.clone();
+        async move {
+            assert!(body["prompt"]
+                .as_str()
+                .unwrap()
+                .contains("The old harbour<end_of_turn>"));
+            let mut n = translated.lock().unwrap();
+            *n += 1;
+            // The first one comes back as it was.
+            let text = if *n == 1 {
+                "The old harbour"
+            } else {
+                "הנמל הישן בבוקר."
+            };
+            axum::Json(json!({ "content": text, "stop_type": "word" }))
+        }
+    };
+    let router = axum::Router::new()
+        .route("/v1/chat/completions", axum::routing::post(answer))
+        .route("/completion", axum::routing::post(translate));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await });
@@ -104,7 +125,12 @@ async fn the_local_model_leaves_your_words_alone() {
     let (model, asked) = model().await;
     let total = photos(&trip).len();
     let n = writer(&app, &trip)
-        .with_local(&app.library().unwrap(), &model, &Handle::quiet())
+        .with_local(
+            &app.library().unwrap(),
+            model,
+            async || panic!("English needs no translator"),
+            &Handle::quiet(),
+        )
         .await
         .unwrap();
     assert_eq!(n, total - 2);
@@ -122,6 +148,55 @@ async fn the_local_model_leaves_your_words_alone() {
     assert_eq!(after.days[2].text, "Also mine");
     // One question per photo, and one more for the photo it got wrong.
     assert_eq!(asked.lock().unwrap().len(), total);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hebrew_goes_by_way_of_english() {
+    let (app, _home) = common::app().await;
+    let trip = beach(&app).await;
+    let (pen, asked) = model().await;
+    let (tongue, _) = model().await;
+    let mut write = writer(&app, &trip);
+    write.language = "Hebrew".into();
+    let n = write
+        .with_local(
+            &app.library().unwrap(),
+            pen,
+            async || Ok(tongue),
+            &Handle::quiet(),
+        )
+        .await
+        .unwrap();
+    // One photo the model couldn't caption, and one that wasn't translated.
+    let total = photos(&trip).len();
+    assert_eq!(n, total - 2);
+    let after = app.trips.load(trip["id"].as_str().unwrap()).unwrap();
+    let hebrew = after
+        .photos()
+        .filter(|p| p.caption == "הנמל הישן בבוקר")
+        .count();
+    assert_eq!(hebrew, n);
+    // No English is left behind as if it were Hebrew.
+    assert!(after.photos().all(|p| p.caption != "The old harbour"));
+    let first = asked.lock().unwrap()[0].to_string();
+    assert!(first.contains("caption in English"), "{first}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_caption_model_is_chosen_or_automatic() {
+    let (app, _home) = common::app().await;
+    let set = async |body: Value| ask(&app, "PUT", "/api/settings", Some(body)).await;
+    let s = set(json!({ "caption_model": "large" })).await;
+    assert_eq!(s["caption_model"], "large");
+    assert_eq!(s["models"]["size"], "large");
+    let bytes = s["models"]["pen"]["bytes"].as_u64().unwrap();
+    assert!(bytes > 7_000_000_000);
+    let s = set(json!({ "language": "Hebrew" })).await;
+    assert!(s["models"]["pen"]["bytes"].as_u64().unwrap() > bytes + 7_000_000_000);
+    let s = set(json!({ "caption_model": "automatic" })).await;
+    assert_eq!(s["caption_model"], Value::Null);
+    assert_eq!(s["models"]["size"], s["models"]["fits"]);
+    assert!(s["models"]["computer"]["memory"].as_u64().unwrap() > 1_000_000_000);
 }
 
 fn reply(captions: usize) -> Value {

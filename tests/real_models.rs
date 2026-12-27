@@ -3,8 +3,9 @@
 
 mod common;
 
+use wayleaf::ai;
 use wayleaf::ai::captions::Writer;
-use wayleaf::ai::{self, local, local::Local};
+use wayleaf::ai::local::{self, Local, Size};
 use wayleaf::jobs::Handle;
 
 /// 790 MB, into Smriti's own folder for them.
@@ -35,15 +36,17 @@ async fn the_visual_model_knows_a_beach() {
     }
 }
 
-/// 1.6 GB, into a folder that is gone afterwards.
+/// 7 GB, into a folder that is gone afterwards.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "downloads 1.6 GB"]
+#[ignore = "downloads 7 GB"]
 async fn the_caption_model_writes_captions() {
     let (app, _home) = common::app().await;
     let job = Handle::quiet();
-    local::install(&app.paths, &job).await.unwrap();
-    assert!(local::ready(&app.paths));
-    let model = Local::start(&app.paths, &job).await.unwrap();
+    let size = Size::Small;
+    local::install(&app.paths, size, "Hebrew", &job)
+        .await
+        .unwrap();
+    assert!(local::ready(&app.paths, size, "Hebrew"));
     let trip = common::ask(
         &app,
         "POST",
@@ -58,9 +61,16 @@ async fn the_caption_model_writes_captions() {
             trip: id.clone(),
             language: language.into(),
         };
+        let (pen, used) = local::wake(&app.paths, None, language, &job).await.unwrap();
+        assert_eq!(used, size);
         let began = std::time::Instant::now();
         let n = writer
-            .with_local(&app.library().unwrap(), &model, &job)
+            .with_local(
+                &app.library().unwrap(),
+                pen,
+                async || Local::tongue(&app.paths, used, &job).await,
+                &job,
+            )
             .await
             .unwrap();
         let trip = app.trips.load(&id).unwrap();

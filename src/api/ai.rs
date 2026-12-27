@@ -1,7 +1,7 @@
 //! Models, captions, and settings.
 
 use axum::extract::{Path, State};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use super::{blocking, Answer};
 use crate::ai::captions::{With, Writer};
 use crate::ai::claude::Claude;
-use crate::ai::local::{self, Local};
+use crate::ai::local::{self, Computer, Local, Size};
 use crate::ai::{self};
 use crate::app::App;
 use crate::jobs::{Event, Job};
@@ -20,6 +20,7 @@ pub fn routes() -> Router<App> {
     Router::new()
         .route("/settings", get(settings).put(change))
         .route("/ai/install", post(install))
+        .route("/ai/unused", delete(tidy))
         .route("/keys/{which}", put(key).delete(forget))
         .route("/trips/{id}/captions", post(captions))
         .route("/trips/{id}/external", put(external))
@@ -34,7 +35,8 @@ async fn settings(State(app): State<App>) -> Answer<Json<Value>> {
             "language": s.language,
             "external_model": s.external_model,
             "vercel_team": s.vercel_team,
-            "models": ai::models(&app.paths),
+            "models": ai::models(&app.paths, &s),
+            "caption_model": s.caption_model,
             // Whether there is one; never the key itself.
             "claude": app.secrets.get(Secret::Claude).is_some(),
             "vercel": app.secrets.get(Secret::Vercel).is_some(),
@@ -53,6 +55,16 @@ struct Change {
     language: Option<String>,
     external_model: Option<String>,
     vercel_team: Option<String>,
+    caption_model: Option<Choice>,
+}
+
+/// Which caption model: one size on every computer, or what fits.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Choice {
+    Automatic,
+    #[serde(untagged)]
+    Size(Size),
 }
 
 async fn change(State(app): State<App>, Json(to): Json<Change>) -> Answer<Json<Value>> {
@@ -77,6 +89,11 @@ async fn change(State(app): State<App>, Json(to): Json<Change>) -> Answer<Json<V
             .filter(|m| !m.is_empty())
         {
             s.external_model = model;
+        }
+        match to.caption_model {
+            Some(Choice::Automatic) => s.caption_model = None,
+            Some(Choice::Size(size)) => s.caption_model = Some(size),
+            None => {}
         }
         if let Some(team) = to.vercel_team {
             s.vercel_team = plain(team, 80);
@@ -124,6 +141,23 @@ enum What {
 #[derive(Deserialize)]
 struct Install {
     what: What,
+    /// Of the caption model; without it, the one in use here.
+    size: Option<Size>,
+}
+
+fn size_here(app: &App) -> Size {
+    let s = app.settings();
+    local::size(&app.paths, &Computer::here(), s.caption_model, &s.language)
+}
+
+/// Remove the caption models this computer doesn't use.
+async fn tidy(State(app): State<App>) -> Answer<Json<Value>> {
+    if app.jobs.running("pen") || app.jobs.running("captions") {
+        return Err(anyhow::anyhow!("Wait until the models are done, then try again").into());
+    }
+    let own = app.clone();
+    blocking(move || local::remove_unused(&own.paths, size_here(&own))).await?;
+    settings(State(app)).await
 }
 
 async fn install(State(app): State<App>, Json(install): Json<Install>) -> Answer<Json<Job>> {
@@ -134,7 +168,14 @@ async fn install(State(app): State<App>, Json(install): Json<Install>) -> Answer
     let own = app.clone();
     Ok(Json(app.jobs.start(kind, None, move |job| async move {
         match install.what {
-            What::Pen => local::install(&own.paths, &job).await?,
+            What::Pen => {
+                let settings = own.settings();
+                let size = match install.size {
+                    Some(size) => size,
+                    None => size_here(&own),
+                };
+                local::install(&own.paths, size, &settings.language, &job).await?;
+            }
             What::Eye => {
                 ai::install_eye(&job).await?;
                 if let Some(library) = own.library() {
@@ -159,6 +200,7 @@ async fn captions(
 ) -> Answer<Json<Job>> {
     let library = app.need_library()?;
     let trip = app.trips.load(&id)?;
+    let settings = app.settings();
     // Said now rather than as a failed job.
     let claude = match write.with {
         With::Claude => {
@@ -168,9 +210,9 @@ async fn captions(
             let Some(key) = app.secrets.get(Secret::Claude) else {
                 return Err(anyhow::anyhow!("Add your Claude key in Settings first").into());
             };
-            Some(Claude::new(&key, &app.settings().external_model)?)
+            Some(Claude::new(&key, &settings.external_model)?)
         }
-        With::Local if !local::ready(&app.paths) => {
+        With::Local if !local::ready(&app.paths, size_here(&app), &settings.language) => {
             return Err(anyhow::anyhow!("Install the caption model in Settings first").into());
         }
         _ => None,
@@ -181,15 +223,18 @@ async fn captions(
         Some(id.clone()),
         move |job| async move {
             let writer = Writer {
-                language: own.settings().language,
+                language: settings.language.clone(),
                 app: own.clone(),
                 trip: id,
             };
             let written = match (write.with, claude) {
                 (With::Claude, Some(claude)) => writer.with_claude(&library, &claude, &job).await?,
                 (With::Local, _) => {
-                    let model = Local::start(&own.paths, &job).await?;
-                    writer.with_local(&library, &model, &job).await?
+                    let (pen, size) =
+                        local::wake(&own.paths, settings.caption_model, &settings.language, &job)
+                            .await?;
+                    let tongue = async || Local::tongue(&own.paths, size, &job).await;
+                    writer.with_local(&library, pen, tongue, &job).await?
                 }
                 _ => blocking(move || writer.with_facts(&library)).await?,
             };

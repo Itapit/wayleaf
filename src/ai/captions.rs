@@ -8,7 +8,7 @@ use chrono::{NaiveDate, NaiveDateTime, Timelike};
 use serde::Deserialize;
 
 use super::claude::{Claude, Sent};
-use super::local::Local;
+use super::local::{translated, Local};
 use crate::app::App;
 use crate::engine::{Library, Seen};
 use crate::jobs::{Event, Handle};
@@ -259,14 +259,24 @@ impl Writer {
         Ok(n)
     }
 
+    /// `tongue` starts the translator, once the model that looks has ended:
+    /// few computers have the memory for both.
     pub async fn with_local(
         &self,
         library: &Library,
-        model: &Local,
+        pen: Local,
+        tongue: impl AsyncFnOnce() -> Result<Local>,
         job: &Handle,
     ) -> Result<usize> {
         let trip = self.app.trips.load(&self.trip)?;
-        let words = question(&self.language);
+        let by_way_of_english = translated(&self.language);
+        let language = if by_way_of_english {
+            "English"
+        } else {
+            self.language.as_str()
+        };
+        let words = question(language);
+        let mut english = Vec::new();
         let photos: Vec<&TripPhoto> = trip.photos().filter(|p| open(p)).collect();
         let total = photos.len() as u64;
         let mut n = 0;
@@ -284,24 +294,50 @@ impl Writer {
             // another language. Asked again it mostly doesn't; else, facts.
             let mut text = String::new();
             for warmth in [0.2, 0.7] {
-                let said = tidy(&model.ask(&words, &picture, 60, warmth).await?);
-                if is_caption(&said, &self.language) {
+                let said = tidy(&pen.ask(&words, &picture, 60, warmth).await?);
+                if is_caption(&said, language) {
                     text = said;
                     break;
                 }
                 tracing::info!("not a caption: {said}");
             }
             if text.is_empty() {
-                let seen = library.seen(&[p.photo.id]);
-                if let Some(facts) = from_facts(p, seen.get(&p.photo.id)) {
-                    self.caption(p.photo.id, facts, By::Facts)?;
-                }
-                continue;
+                self.caption_from_facts(library, p)?;
+            } else if by_way_of_english {
+                english.push((p, text));
+            } else {
+                n += 1;
+                self.caption(p.photo.id, text, By::Local)?;
             }
-            n += 1;
-            self.caption(p.photo.id, text, By::Local)?;
+        }
+        drop(pen);
+        if english.is_empty() {
+            return Ok(n);
+        }
+        let tongue = tongue().await?;
+        let total = english.len() as u64;
+        for (i, (p, text)) in english.into_iter().enumerate() {
+            job.check()?;
+            let step = format!("Translating captions into {}", self.language);
+            job.step(&step, i as u64, total);
+            let said = tidy(&tongue.translate(&text, &self.language).await?);
+            if is_caption(&said, &self.language) {
+                n += 1;
+                self.caption(p.photo.id, said, By::Local)?;
+            } else {
+                tracing::info!("not a translation of \"{text}\": {said}");
+                self.caption_from_facts(library, p)?;
+            }
         }
         Ok(n)
+    }
+
+    fn caption_from_facts(&self, library: &Library, p: &TripPhoto) -> Result<()> {
+        let seen = library.seen(&[p.photo.id]);
+        match from_facts(p, seen.get(&p.photo.id)) {
+            Some(facts) => self.caption(p.photo.id, facts, By::Facts),
+            None => Ok(()),
+        }
     }
 
     pub async fn with_claude(

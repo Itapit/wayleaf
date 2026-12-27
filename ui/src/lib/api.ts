@@ -193,13 +193,25 @@ export interface Card {
   published: Published | null;
 }
 
+export type ModelSize = "small" | "medium" | "large";
+
 export interface Settings {
   home_title: string;
   site_budget_mb: number;
   language: string;
   external_model: string;
   vercel_team: string;
-  models: { eye: Model; pen: Model };
+  /** null: whatever fits the computer. */
+  caption_model: ModelSize | null;
+  models: {
+    eye: Model;
+    pen: Model;
+    size: ModelSize;
+    fits: ModelSize;
+    fits_bytes: number;
+    computer: { memory: number; free: number; cores: number };
+    unused: number;
+  };
   claude: boolean;
   vercel: boolean;
 }

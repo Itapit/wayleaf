@@ -124,6 +124,12 @@ impl Jobs {
         self.lock().get(&id).map(|(j, _)| j.clone())
     }
 
+    pub fn running(&self, kind: &str) -> bool {
+        self.lock()
+            .values()
+            .any(|(j, _)| j.kind == kind && j.state == JobState::Running)
+    }
+
     pub fn busy(&self) -> bool {
         self.lock()
             .values()
