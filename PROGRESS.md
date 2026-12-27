@@ -9,7 +9,7 @@
 | 5. Site generator and index site | done |
 | 6. Preview and publish to Vercel | done |
 | 7. Samples, tests, README, portable Windows build | done |
-| 8. Design and speed polish, full verify pass | next |
+| 8. Design and speed polish, full verify pass | done |
 
 ## Picking this up
 
@@ -26,4 +26,5 @@
   by hand, and for a `v*` tag (which drafts a release). The same test on Linux: put a release build with `--features heic`
   in `<folder>/Wayleaf/` with `data/geonames.db` and `portable.txt`, then `node --experimental-strip-types
   e2e/portable.ts <folder>` in `ui/`. HEIC needs libheif's HEVC decoder plugin there.
-- Before asking Itamar to merge: a demo that opens on a phone, with nothing to install.
+- Before asking Itamar to merge: a demo that opens on a phone, with nothing to install. The page and its files are in the
+  project files under `demo/`.
