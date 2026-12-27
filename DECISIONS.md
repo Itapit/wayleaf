@@ -59,6 +59,9 @@ search on 27 December 2026; not a trademark search).
 - **Claude Opus 5.6 keeps what it receives for 30 days**, so Settings says so. Another model can be set.
 - **Keys live in the computer's key store**, never on the drive, so a lost drive gives nobody access.
 
+- **The small caption model writes captions only, not the days.** Told more than it could see, it made things up: moonlight
+  at noon. It gets one short question a photo; an answer that isn't a caption is asked again, then replaced by place and time.
+
 ## The sites
 
 - **Plain files.** HTML, one style sheet, a small script, WebP photos. A site works opened from the folder, from any host,
@@ -82,3 +85,10 @@ search on 27 December 2026; not a trademark search).
   only known once it is up.
 - **Previewed first.** Publish is on the preview page, and says what will be sent and who can see it.
 - **The home site lists published trips only**, and is brought up to date whenever a trip is published or taken down.
+
+## The Windows version
+
+- **A zip, not an installer**, built by GitHub. Models stay optional downloads, so the zip stays small.
+- **iPhone photos are read by libheif without its encoder**, which is under the GPL.
+- **Not built on every pull request.** Windows minutes count double against a private repo's free ones.
+- **Not signed.** A certificate costs money every year; Windows asks once instead.
