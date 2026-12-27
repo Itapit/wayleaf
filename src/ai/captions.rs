@@ -63,6 +63,42 @@ fn rules(style: Style, language: &str) -> String {
     )
 }
 
+/// What the small model is asked. It does best with one plain question, and
+/// makes things up when told more than it can see.
+fn question(language: &str) -> String {
+    let example = match language {
+        "Hebrew" => "סירות קטנות עוגנות מול הבתים הצבעוניים",
+        "French" => "Petits bateaux amarrés devant les maisons colorées",
+        "German" => "Kleine Boote liegen vor den bunten Häusern",
+        "Spanish" => "Barcas pequeñas frente a las casas de colores",
+        _ => "Small boats moored in front of the colourful houses",
+    };
+    format!(
+        "Write one caption in {language} for this travel photo: a single phrase of 5 to 12 words saying what is in it, \
+         like \"{example}\". Only what you see. Answer with the caption alone, in {language}."
+    )
+}
+
+/// Whether that is a phrase someone could put under a photo.
+fn is_caption(text: &str, language: &str) -> bool {
+    let words = text.split_whitespace().count();
+    let letters = text.chars().filter(|c| c.is_alphabetic()).count();
+    let hebrew = text.chars().filter(|c| ('א'..='ת').contains(c)).count();
+    let digits = text.chars().filter(|c| c.is_ascii_digit()).count();
+    let commas = text.matches([',', '،']).count();
+    (3..=22).contains(&words)
+        && !text.contains(['[', ']', '{', '}', '<', '>', '|', '\\', '/', ':', '_', '='])
+        && digits <= 2
+        && letters * 10 >= text.chars().filter(|c| !c.is_whitespace()).count() * 8
+        // "Beach, umbrellas, sun, sea" is a list of tags.
+        && (commas < 2 || words >= commas * 5)
+        && if language == "Hebrew" {
+            hebrew * 10 >= letters * 8
+        } else {
+            hebrew == 0
+        }
+}
+
 /// A caption as it should be, or nothing if it isn't one.
 pub fn tidy(text: &str) -> String {
     let mut text = text
@@ -230,7 +266,7 @@ impl Writer {
         job: &Handle,
     ) -> Result<usize> {
         let trip = self.app.trips.load(&self.trip)?;
-        let rules = rules(trip.told_as(), &self.language);
+        let words = question(&self.language);
         let photos: Vec<&TripPhoto> = trip.photos().filter(|p| open(p)).collect();
         let total = photos.len() as u64;
         let mut n = 0;
@@ -244,48 +280,26 @@ impl Writer {
                     continue;
                 }
             };
-            let words = format!("Taken in: {}.\nWrite its caption.", about(p));
-            let text = tidy(&model.ask(&rules, &words, Some(&picture), 80).await?);
-            n += usize::from(!text.is_empty());
-            self.caption(p.photo.id, text, By::Local)?;
-        }
-        let trip = self.app.trips.load(&self.trip)?;
-        for day in trip
-            .days
-            .iter()
-            .filter(|d| !d.yours && !d.photos.is_empty())
-        {
-            job.check()?;
-            job.step("Writing the days", total, total);
-            let captions: Vec<&str> = day
-                .photos
-                .iter()
-                .map(|p| p.caption.as_str())
-                .filter(|c| !c.is_empty())
-                .collect();
-            if captions.len() < 2 {
+            // A small model now and then answers with a list, a code or in
+            // another language. Asked again it mostly doesn't; else, facts.
+            let mut text = String::new();
+            for warmth in [0.2, 0.7] {
+                let said = tidy(&model.ask(&words, &picture, 60, warmth).await?);
+                if is_caption(&said, &self.language) {
+                    text = said;
+                    break;
+                }
+                tracing::info!("not a caption: {said}");
+            }
+            if text.is_empty() {
+                let seen = library.seen(&[p.photo.id]);
+                if let Some(facts) = from_facts(p, seen.get(&p.photo.id)) {
+                    self.caption(p.photo.id, facts, By::Facts)?;
+                }
                 continue;
             }
-            let rules = format!(
-                "You write a trip journal in {}. Using only the facts given, write one or two short sentences about the day, \
-                 in the past tense, starting with what happened first. Invent nothing: no feelings, no weather, no people that aren't mentioned. No dashes.",
-                self.language
-            );
-            let words = format!(
-                "Day: {}. {}\nPhotos in order:\n- {}",
-                if day.title.is_empty() {
-                    "no place known"
-                } else {
-                    &day.title
-                },
-                day.text,
-                captions.join("\n- ")
-            );
-            let text = model.ask(&rules, &words, None, 160).await?;
-            let text = text.trim().replace('—', ",");
-            if text.chars().count() <= 500 {
-                self.day(day.date, text)?;
-            }
+            n += 1;
+            self.caption(p.photo.id, text, By::Local)?;
         }
         Ok(n)
     }
@@ -391,5 +405,28 @@ mod tests {
         assert_eq!(tidy("White walls — blue doors"), "White walls, blue doors");
         assert_eq!(tidy(&"very ".repeat(60)), "");
         assert_eq!(tidy("שביל בין העצים."), "שביל בין העצים");
+    }
+
+    #[test]
+    fn what_a_small_model_says_that_is_no_caption() {
+        for good in [
+            "Morning at the beach with umbrellas on the sand",
+            "Four bowls of green and purple on a wooden table",
+            "White boats on a calm sea, with an island far behind",
+        ] {
+            assert!(is_caption(good, "English"), "{good}");
+            assert!(!is_caption(good, "Hebrew"), "{good}");
+        }
+        assert!(is_caption("שמשיות צבעוניות על החול", "Hebrew"));
+        for bad in [
+            "",
+            ":[{",
+            "Chania, 13.07.2023, 13:00",
+            "calm sea, beach umbrellas, sun, blue sky",
+            "Chania, Greece, afternoon, buildings, sun, calm, sea",
+            "sailboats",
+        ] {
+            assert!(!is_caption(bad, "English"), "{bad}");
+        }
     }
 }

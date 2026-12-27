@@ -1,6 +1,6 @@
 //! What the running app holds.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
@@ -106,8 +106,18 @@ impl App {
     }
 
     /// Open a photo folder and remember it.
+    /// Wayleaf's own folders, for when the photo folder is the whole drive.
+    fn not_photos(&self, root: &Path) -> Vec<PathBuf> {
+        let samples = self.paths.samples();
+        let mut out = vec![self.paths.trips.clone(), self.paths.data.clone()];
+        if !root.starts_with(&samples) {
+            out.push(samples);
+        }
+        out
+    }
+
     pub fn open_library(&self, root: &Path) -> Result<Arc<Library>> {
-        let library = Arc::new(Library::open(root, &[&self.paths.trips, &self.paths.data])?);
+        let library = Arc::new(Library::open(root, &self.not_photos(root))?);
         self.jobs.stop_all();
         if let Some(old) = self
             .library
@@ -127,7 +137,7 @@ impl App {
         let Some(root) = self.settings().library_root() else {
             return;
         };
-        match Library::open(&root, &[&self.paths.trips, &self.paths.data]) {
+        match Library::open(&root, &self.not_photos(&root)) {
             Ok(library) => {
                 *self.library.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(library))
             }

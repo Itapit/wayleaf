@@ -1,0 +1,18 @@
+Wayleaf is under the Apache License 2.0 (LICENSE). It is built from the work
+below, with thanks.
+
+Data
+  Place names: GeoNames (geonames.org), Creative Commons Attribution 4.0.
+  Coasts and borders: Natural Earth (naturalearthdata.com), public domain.
+
+Pages
+  Svelte: MIT licence. Fonts: SIL Open Font License 1.1.
+
+iPhone photos
+  libheif and libde265 (github.com/strukturag), GNU Lesser General Public
+  License 3.0, built unchanged by vcpkg and linked in. Wayleaf's source and
+  build steps are in its repository, so it can be built with another version.
+
+Downloaded only when asked for in Settings, not in this folder
+  ONNX Runtime (MIT), llama.cpp (MIT), SigLIP 2 (Apache 2.0),
+  Qwen3-VL 2B (Apache 2.0).

@@ -25,6 +25,7 @@ pub fn routes() -> Router<App> {
         .route("/events", get(events))
         .route("/folders", get(folders))
         .route("/library", post(open))
+        .route("/library/samples", post(samples))
         .route("/library/scan", post(scan))
         .route("/found", get(found))
         .route("/photos/{id}/{size}", get(photo))
@@ -92,6 +93,22 @@ struct Open {
 async fn open(State(app): State<App>, Json(open): Json<Open>) -> Answer<Json<Job>> {
     let opened = app.clone();
     blocking(move || opened.open_library(&open.path)).await?;
+    Ok(Json(app.scan()?))
+}
+
+/// Draw the two sample trips beside the app, and open them.
+async fn samples(State(app): State<App>) -> Answer<Json<Job>> {
+    let own = app.clone();
+    blocking(move || {
+        let into = own.paths.samples();
+        let made = into.join("Photos");
+        if !into.join("ready").is_file() {
+            crate::samples::make(&into, false)?;
+            std::fs::write(into.join("ready"), "")?;
+        }
+        own.open_library(&made)
+    })
+    .await?;
     Ok(Json(app.scan()?))
 }
 

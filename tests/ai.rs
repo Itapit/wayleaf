@@ -65,15 +65,16 @@ async fn model() -> (Local, Arc<Mutex<Vec<Value>>>) {
     let answer = move |axum::Json(body): axum::Json<Value>| {
         let kept = kept.clone();
         async move {
-            let picture = body["messages"][1]["content"][0]["type"] == "image_url";
-            kept.lock().unwrap().push(body);
-            let text = if picture {
-                "A photo of the old harbour."
-            } else {
-                "We began at the harbour and ended by the sea."
+            let mut kept = kept.lock().unwrap();
+            kept.push(body);
+            // The first photo it is asked about gets tags, then a code.
+            let text = match kept.len() {
+                1 => "sea, sun, sand, boats",
+                2 => ":[{",
+                _ => "A photo of the old harbour.",
             };
             axum::Json(
-                json!({ "choices": [{ "message": { "content": json!({ "text": text }).to_string() } }] }),
+                json!({ "choices": [{ "finish_reason": "stop", "message": { "content": text } }] }),
             )
         }
     };
@@ -99,24 +100,28 @@ async fn the_local_model_leaves_your_words_alone() {
             Ok(())
         })
         .unwrap();
+    let before = app.trips.load(id).unwrap();
     let (model, asked) = model().await;
     let total = photos(&trip).len();
     let n = writer(&app, &trip)
         .with_local(&app.library().unwrap(), &model, &Handle::quiet())
         .await
         .unwrap();
-    assert_eq!(n, total - 1);
+    assert_eq!(n, total - 2);
     let after = app.trips.load(id).unwrap();
     let said: Vec<&str> = after.photos().map(|p| p.caption.as_str()).collect();
     assert_eq!(said[0], "Mine");
-    assert!(said[1..].iter().all(|c| *c == "The old harbour"));
-    assert_eq!(
-        after.days[0].text,
-        "We began at the harbour and ended by the sea."
-    );
+    assert!(said[2..].iter().all(|c| *c == "The old harbour"));
+    // No caption came out of the model for that one: only what is known.
+    assert_ne!(said[1], "The old harbour");
+    assert!(!said[1].contains(['[', ',']), "{}", said[1]);
+    let by = after.photos().nth(1).unwrap().caption_by;
+    assert!(by != Some(wayleaf::trips::By::Local));
+    // The days are left as the facts tell them.
+    assert_eq!(after.days[0].text, before.days[0].text);
     assert_eq!(after.days[2].text, "Also mine");
-    // One question per photo, one per day still open.
-    assert_eq!(asked.lock().unwrap().len(), total - 1 + 2);
+    // One question per photo, and one more for the photo it got wrong.
+    assert_eq!(asked.lock().unwrap().len(), total);
 }
 
 fn reply(captions: usize) -> Value {

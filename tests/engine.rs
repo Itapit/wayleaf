@@ -54,7 +54,7 @@ async fn wayleafs_own_folder_is_never_scanned() {
     std::fs::create_dir_all(drive.path().join("Photos/2026")).unwrap();
     std::fs::copy(&photo, drive.path().join("Photos/2026/a.jpg")).unwrap();
     std::fs::copy(&photo, trips.join("crete/site/b.jpg")).unwrap();
-    let library = Arc::new(Library::open(drive.path(), &[&trips]).unwrap());
+    let library = Arc::new(Library::open(drive.path(), std::slice::from_ref(&trips)).unwrap());
     library.clone().scan(Handle::quiet()).await.unwrap();
     assert_eq!(library.photo_count(), 1);
 }

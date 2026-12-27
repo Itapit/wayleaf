@@ -91,7 +91,7 @@ impl Local {
                 &threads.to_string(),
             ])
             // Enough to see what's going on; more only takes longer.
-            .args(["--image-max-tokens", "640"])
+            .args(["--image-max-tokens", "384"])
             .args([
                 "--jinja",
                 "--reasoning-budget",
@@ -159,32 +159,16 @@ impl Local {
     }
 
     /// Ask for one text, in answer to words and maybe a picture (JPEG).
-    pub async fn ask(
-        &self,
-        rules: &str,
-        words: &str,
-        picture: Option<&[u8]>,
-        most: u32,
-    ) -> Result<String> {
-        let mut content = Vec::new();
-        if let Some(jpeg) = picture {
-            let data = base64::engine::general_purpose::STANDARD.encode(jpeg);
-            content.push(json!({ "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{data}") } }));
-        }
-        content.push(json!({ "type": "text", "text": words }));
+    pub async fn ask(&self, words: &str, jpeg: &[u8], most: u32, warmth: f32) -> Result<String> {
+        let data = base64::engine::general_purpose::STANDARD.encode(jpeg);
         let body = json!({
-            "messages": [
-                { "role": "system", "content": rules },
-                { "role": "user", "content": content },
-            ],
+            "messages": [{ "role": "user", "content": [
+                { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{data}") } },
+                { "type": "text", "text": words },
+            ]}],
             "max_tokens": most,
-            "temperature": 0.3,
-            "response_format": { "type": "json_schema", "json_schema": { "name": "text", "schema": {
-                "type": "object",
-                "properties": { "text": { "type": "string" } },
-                "required": ["text"],
-                "additionalProperties": false,
-            }}},
+            "temperature": warmth,
+            "stop": ["\n"],
         });
         let response = self
             .client
@@ -207,14 +191,15 @@ impl Local {
                     .unwrap_or("no reason given")
             );
         }
-        let text = answer["choices"][0]["message"]["content"]
+        let choice = &answer["choices"][0];
+        // Cut off at the limit: better no text than half.
+        if choice["finish_reason"] == "length" {
+            return Ok(String::new());
+        }
+        Ok(choice["message"]["content"]
             .as_str()
-            .unwrap_or("");
-        // Cut off at the limit, the JSON isn't whole: better no text than half.
-        Ok(serde_json::from_str::<Value>(text)
-            .ok()
-            .and_then(|v| v["text"].as_str().map(str::to_string))
-            .unwrap_or_default())
+            .unwrap_or("")
+            .to_string())
     }
 }
 

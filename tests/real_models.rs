@@ -70,6 +70,8 @@ async fn the_caption_model_writes_captions() {
                 println!("  {}", p.caption);
             }
         }
-        assert!(n >= trip.photos().count() / 2);
+        // Its own words for most, in the language asked for.
+        assert!(n * 3 >= trip.photos().count() * 2, "{n}");
+        assert!(trip.photos().all(|p| !p.caption.is_empty()));
     }
 }

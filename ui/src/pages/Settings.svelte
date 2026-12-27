@@ -31,7 +31,7 @@
 
   const models = [
     { id: "eye", name: "See what photos show", why: "Better photo choices, covers and styles. Looks for beaches, mountains, sunsets and more." },
-    { id: "pen", name: "Write captions", why: "Writes a sentence for each photo and each day. Takes a few seconds a photo." },
+    { id: "pen", name: "Write captions", why: "Writes a line under each photo. Slow on most computers, up to half a minute a photo, and you can stop it any time." },
   ] as const;
   const keys = [
     { id: "vercel", name: "Vercel token", where: "https://vercel.com/account/settings/tokens", why: "Needed to publish. Make one on Vercel's site and paste it here." },
