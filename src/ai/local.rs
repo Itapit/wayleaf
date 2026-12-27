@@ -1,4 +1,4 @@
-//! The caption model on this computer: llama.cpp's server, started for a
+//! The caption models on this computer: llama.cpp's server, started for a
 //! job and ended with it, listening to this program only.
 
 use std::path::{Path, PathBuf};
@@ -7,9 +7,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use base64::Engine;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::files::{self, EYES, SERVER, WEIGHTS};
+use super::files::{self, File, Kit, LARGE, MEDIUM, SERVER, SMALL};
 use crate::jobs::Handle;
 use crate::paths::Paths;
 
@@ -27,17 +28,159 @@ fn program(paths: &Paths) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-pub fn ready(paths: &Paths) -> bool {
-    missing(paths) == 0
+/// How big a caption model to use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Size {
+    Small,
+    Medium,
+    Large,
 }
 
-pub fn missing(paths: &Paths) -> u64 {
+/// Memory a model needs beside its file, to think in.
+const ROOM: u64 = 1_000_000_000;
+/// Memory for Windows, a browser and Wayleaf itself.
+const OTHERS: u64 = 4_000_000_000;
+
+impl Size {
+    pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
+
+    fn kit(self) -> &'static Kit {
+        match self {
+            Self::Small => &SMALL,
+            Self::Medium => &MEDIUM,
+            Self::Large => &LARGE,
+        }
+    }
+
+    /// The files captions in this language need.
+    fn files(self, language: &str) -> Vec<&'static File> {
+        let kit = self.kit();
+        let mut files = vec![&kit.eyes, &kit.pen];
+        if translated(language) {
+            files.push(&kit.tongue);
+        }
+        files
+    }
+
+    /// Memory it takes. The translator runs after the pen, not beside it.
+    fn memory(self, language: &str) -> u64 {
+        let kit = self.kit();
+        let pen = kit.pen.bytes + kit.eyes.bytes;
+        let most = if translated(language) {
+            pen.max(kit.tongue.bytes)
+        } else {
+            pen
+        };
+        most + ROOM
+    }
+}
+
+/// What the computer at hand has to run models with. Asked anew each time,
+/// because the drive goes from one computer to another.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Computer {
+    pub memory: u64,
+    /// Not used by anything right now.
+    pub free: u64,
+    pub cores: usize,
+}
+
+impl Computer {
+    pub fn here() -> Self {
+        let mut system = sysinfo::System::new();
+        system.refresh_memory();
+        Self {
+            memory: system.total_memory(),
+            free: system.available_memory(),
+            cores: sysinfo::System::physical_core_count().unwrap_or(4),
+        }
+    }
+
+    /// The best size this computer runs well.
+    pub fn fits(&self, language: &str) -> Size {
+        let holds = |size: Size| size.memory(language) + OTHERS <= self.memory;
+        // The large one is slow without many cores.
+        if self.cores >= 8 && self.memory >= 24_000_000_000 && holds(Size::Large) {
+            Size::Large
+        } else if holds(Size::Medium) {
+            Size::Medium
+        } else {
+            Size::Small
+        }
+    }
+}
+
+/// The size to use or to download: the one chosen, or the best this computer
+/// runs. One that is already here goes before a better one that isn't.
+pub fn size(paths: &Paths, computer: &Computer, chosen: Option<Size>, language: &str) -> Size {
+    if let Some(size) = chosen {
+        return size;
+    }
+    let fits = computer.fits(language);
+    Size::ALL
+        .into_iter()
+        .rev()
+        .find(|s| *s <= fits && ready(paths, *s, language))
+        .unwrap_or(fits)
+}
+
+/// The sizes to try for a job, best first. When other programs have taken
+/// the memory, smaller ones that are here go before it.
+fn to_try(paths: &Paths, computer: &Computer, chosen: Option<Size>, language: &str) -> Vec<Size> {
+    let best = size(paths, computer, chosen, language);
+    let mut sizes: Vec<Size> = Size::ALL
+        .into_iter()
+        .rev()
+        .filter(|s| *s <= best && ready(paths, *s, language))
+        .collect();
+    // When none fits, the smallest first: slow is better than not at all.
+    if !sizes.iter().any(|s| s.memory(language) <= computer.free) {
+        sizes.reverse();
+    }
+    sizes.sort_by_key(|s| s.memory(language) > computer.free);
+    sizes
+}
+
+/// Start the best caption model that will run here now.
+pub async fn wake(
+    paths: &Paths,
+    chosen: Option<Size>,
+    language: &str,
+    job: &Handle,
+) -> Result<(Local, Size)> {
+    let computer = Computer::here();
+    let mut trouble = None;
+    for size in to_try(paths, &computer, chosen, language) {
+        match Local::pen(paths, size, job).await {
+            Ok(pen) => return Ok((pen, size)),
+            Err(e) => {
+                job.check()?;
+                tracing::warn!("the {size:?} caption model didn't start: {e:#}");
+                trouble.get_or_insert(e);
+            }
+        }
+    }
+    Err(trouble.unwrap_or_else(|| anyhow::anyhow!("The caption model isn't installed")))
+}
+
+/// Languages captions are written in by way of English.
+pub fn translated(language: &str) -> bool {
+    language == "Hebrew"
+}
+
+pub fn ready(paths: &Paths, size: Size, language: &str) -> bool {
+    missing(paths, size, language) == 0
+}
+
+pub fn missing(paths: &Paths, size: Size, language: &str) -> u64 {
     let server = if program(paths).is_some() {
         0
     } else {
         SERVER.bytes
     };
-    let models = [&WEIGHTS, &EYES]
+    let models = size
+        .files(language)
         .into_iter()
         .filter(|f| !paths.ai().join(f.name).is_file())
         .map(|f| f.bytes)
@@ -45,12 +188,44 @@ pub fn missing(paths: &Paths) -> u64 {
     server + models
 }
 
-pub async fn install(paths: &Paths, job: &Handle) -> Result<()> {
+pub async fn install(paths: &Paths, size: Size, language: &str, job: &Handle) -> Result<()> {
     if program(paths).is_none() {
         files::unpack(&SERVER, &paths.ai(), job).await?;
     }
-    files::get(&EYES, &paths.ai(), job).await?;
-    files::get(&WEIGHTS, &paths.ai(), job).await?;
+    for file in size.files(language) {
+        files::get(file, &paths.ai(), job).await?;
+    }
+    Ok(())
+}
+
+/// Model files on the drive that this size doesn't use.
+fn others(paths: &Paths, size: Size) -> Vec<(PathBuf, u64)> {
+    let kit = size.kit();
+    let ours = [kit.pen.name, kit.eyes.name, kit.tongue.name];
+    let mut others = Vec::new();
+    for file in std::fs::read_dir(paths.ai())
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let name = file.file_name().to_string_lossy().into_owned();
+        let model = name.strip_suffix(".part").unwrap_or(&name);
+        if model.ends_with(".gguf") && !ours.contains(&model) {
+            others.push((file.path(), file.metadata().map_or(0, |m| m.len())));
+        }
+    }
+    others
+}
+
+pub fn unused(paths: &Paths, size: Size) -> u64 {
+    others(paths, size).iter().map(|o| o.1).sum()
+}
+
+pub fn remove_unused(paths: &Paths, size: Size) -> Result<()> {
+    for (file, _) in others(paths, size) {
+        std::fs::remove_file(&file)
+            .with_context(|| format!("{} couldn't be removed", file.display()))?;
+    }
     Ok(())
 }
 
@@ -63,8 +238,24 @@ pub struct Local {
 }
 
 impl Local {
+    /// The model that looks at photos.
+    async fn pen(paths: &Paths, size: Size, job: &Handle) -> Result<Self> {
+        let kit = size.kit();
+        Self::start(paths, &kit.pen, Some(&kit.eyes), job).await
+    }
+
+    /// The model that translates.
+    pub async fn tongue(paths: &Paths, size: Size, job: &Handle) -> Result<Self> {
+        Self::start(paths, &size.kit().tongue, None, job).await
+    }
+
     /// Start the server and wait until the model is loaded.
-    pub async fn start(paths: &Paths, job: &Handle) -> Result<Self> {
+    async fn start(
+        paths: &Paths,
+        weights: &File,
+        eyes: Option<&File>,
+        job: &Handle,
+    ) -> Result<Self> {
         let program = program(paths).context("The caption model isn't installed")?;
         job.step("Waking the model on this computer", 0, 0);
         // The port is free now and taken a moment later; if something gets in
@@ -78,9 +269,7 @@ impl Local {
         let mut command = tokio::process::Command::new(&program);
         command
             .arg("--model")
-            .arg(paths.ai().join(WEIGHTS.name))
-            .arg("--mmproj")
-            .arg(paths.ai().join(EYES.name))
+            .arg(paths.ai().join(weights.name))
             .args(["--host", "127.0.0.1", "--port", &port.to_string()])
             .args([
                 "--ctx-size",
@@ -90,8 +279,6 @@ impl Local {
                 "--threads",
                 &threads.to_string(),
             ])
-            // Enough to see what's going on; more only takes longer.
-            .args(["--image-max-tokens", "384"])
             .args([
                 "--jinja",
                 "--reasoning-budget",
@@ -108,6 +295,13 @@ impl Local {
                     .map_or(Stdio::null(), Stdio::from),
             )
             .kill_on_drop(true);
+        if let Some(eyes) = eyes {
+            command
+                .arg("--mmproj")
+                .arg(paths.ai().join(eyes.name))
+                // Enough to see what's going on; more only takes longer.
+                .args(["--image-max-tokens", "384"]);
+        }
         #[cfg(target_os = "linux")]
         command.env("LD_LIBRARY_PATH", &dir);
         #[cfg(windows)]
@@ -131,8 +325,8 @@ impl Local {
             if up.is_ok_and(|r| r.status().is_success()) {
                 break;
             }
-            // From a slow drive, 1.5 GB can take minutes.
-            if began.elapsed() > Duration::from_secs(300) {
+            // From a slow drive, 7 GB can take minutes.
+            if began.elapsed() > Duration::from_secs(600) {
                 bail!("The caption model took too long to start");
             }
             tokio::time::sleep(Duration::from_millis(300)).await;
@@ -169,12 +363,56 @@ impl Local {
             "max_tokens": most,
             "temperature": warmth,
             "stop": ["\n"],
+            // Without this, Gemma may think aloud where the caption belongs.
+            "chat_template_kwargs": { "enable_thinking": false },
         });
+        let answer = self.post("/v1/chat/completions", &body).await?;
+        let choice = &answer["choices"][0];
+        // Cut off at the limit: better no text than half.
+        if choice["finish_reason"] == "length" {
+            return Ok(String::new());
+        }
+        Ok(choice["message"]["content"]
+            .as_str()
+            .unwrap_or("")
+            .to_string())
+    }
+
+    /// An English caption in another language.
+    pub async fn translate(&self, text: &str, language: &str) -> Result<String> {
+        let code = match language {
+            "Hebrew" => "he",
+            _ => bail!("Wayleaf doesn't translate into {language}"),
+        };
+        // Word for word what TranslateGemma was taught to answer.
+        let prompt = format!(
+            "<start_of_turn>user\n\
+             You are a professional English (en) to {language} ({code}) translator. Your goal is to accurately convey \
+             the meaning and nuances of the original English text while adhering to {language} grammar, vocabulary, \
+             and cultural sensitivities.\n\
+             Produce only the {language} translation, without any additional explanations or commentary. Please \
+             translate the following English text into {language}:\n\n\n\
+             {text}<end_of_turn>\n<start_of_turn>model\n"
+        );
+        let body = json!({
+            "prompt": prompt,
+            "n_predict": 120,
+            "temperature": 0.0,
+            "stop": ["<end_of_turn>", "\n"],
+        });
+        let answer = self.post("/completion", &body).await?;
+        if answer["stop_type"] == "limit" {
+            return Ok(String::new());
+        }
+        Ok(answer["content"].as_str().unwrap_or("").to_string())
+    }
+
+    async fn post(&self, path: &str, body: &Value) -> Result<Value> {
         let response = self
             .client
-            .post(format!("{}/v1/chat/completions", self.url))
+            .post(format!("{}{path}", self.url))
             .bearer_auth(&self.key)
-            .json(&body)
+            .json(body)
             .send()
             .await
             .context("The caption model stopped. WayleafData/model.log may say why")?;
@@ -191,15 +429,7 @@ impl Local {
                     .unwrap_or("no reason given")
             );
         }
-        let choice = &answer["choices"][0];
-        // Cut off at the limit: better no text than half.
-        if choice["finish_reason"] == "length" {
-            return Ok(String::new());
-        }
-        Ok(choice["message"]["content"]
-            .as_str()
-            .unwrap_or("")
-            .to_string())
+        Ok(answer)
     }
 }
 
@@ -233,5 +463,90 @@ fn end_with_us(server: &tokio::process::Child) {
         {
             tracing::warn!("the caption model isn't tied to Wayleaf: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn computer(memory_gb: u64, free_gb: u64, cores: usize) -> Computer {
+        Computer {
+            memory: memory_gb * 1_000_000_000,
+            free: free_gb * 1_000_000_000,
+            cores,
+        }
+    }
+
+    /// A drive with these sizes downloaded, translators and all.
+    fn drive(sizes: &[Size]) -> (tempfile::TempDir, Paths) {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path());
+        std::fs::create_dir_all(paths.ai().join("assistant")).unwrap();
+        std::fs::write(paths.ai().join("assistant").join(PROGRAM), b"x").unwrap();
+        for size in sizes {
+            for f in size.files("Hebrew") {
+                std::fs::write(paths.ai().join(f.name), b"x").unwrap();
+            }
+        }
+        (dir, paths)
+    }
+
+    #[test]
+    fn the_size_fits_the_computer() {
+        for (memory, cores, english, hebrew) in [
+            (8, 4, Size::Small, Size::Small),
+            (12, 6, Size::Medium, Size::Small),
+            (16, 4, Size::Medium, Size::Medium),
+            (17, 16, Size::Medium, Size::Medium),
+            (34, 4, Size::Medium, Size::Medium),
+            (34, 8, Size::Large, Size::Large),
+        ] {
+            let c = computer(memory, memory, cores);
+            assert_eq!(c.fits("English"), english, "{memory} GB");
+            assert_eq!(c.fits("Hebrew"), hebrew, "{memory} GB");
+        }
+    }
+
+    #[test]
+    fn what_is_here_goes_before_a_download() {
+        let big = computer(34, 30, 8);
+        let (_dir, none) = drive(&[]);
+        assert_eq!(size(&none, &big, None, "Hebrew"), Size::Large);
+        assert_eq!(
+            missing(&none, Size::Small, "Hebrew") - missing(&none, Size::Small, "French"),
+            SMALL.tongue.bytes
+        );
+        let (_dir, both) = drive(&[Size::Small, Size::Medium]);
+        assert_eq!(size(&both, &big, None, "Hebrew"), Size::Medium);
+        // The same drive in a small laptop.
+        assert_eq!(size(&both, &computer(8, 4, 4), None, "Hebrew"), Size::Small);
+        // One's own choice stands, on any computer.
+        let chosen = Some(Size::Large);
+        assert_eq!(
+            size(&both, &computer(8, 4, 4), chosen, "Hebrew"),
+            Size::Large
+        );
+    }
+
+    #[test]
+    fn a_smaller_one_steps_in_when_memory_is_short() {
+        let (_dir, both) = drive(&[Size::Small, Size::Medium]);
+        let order = |free| to_try(&both, &computer(17, free, 4), None, "Hebrew");
+        assert_eq!(order(12), [Size::Medium, Size::Small]);
+        assert_eq!(order(6), [Size::Small, Size::Medium]);
+        assert_eq!(order(1), [Size::Small, Size::Medium]);
+    }
+
+    #[test]
+    fn only_unused_models_are_removed() {
+        let (_dir, both) = drive(&[Size::Small, Size::Medium]);
+        let has = |f: &File| both.ai().join(f.name).is_file();
+        std::fs::write(both.ai().join("notes.txt"), b"x").unwrap();
+        assert_eq!(unused(&both, Size::Medium), 3);
+        remove_unused(&both, Size::Medium).unwrap();
+        assert!(ready(&both, Size::Medium, "Hebrew"));
+        assert!(!has(&SMALL.pen) && !has(&SMALL.eyes) && !has(&SMALL.tongue));
+        assert!(both.ai().join("notes.txt").exists());
     }
 }

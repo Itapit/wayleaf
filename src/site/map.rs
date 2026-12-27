@@ -23,6 +23,8 @@ pub struct Map {
     pub dots: Vec<(f64, f64)>,
     pub pins: Vec<Pin>,
     pub towns: Vec<Town>,
+    /// The middle of each day's photos, in percent.
+    pub places: Vec<Option<(f64, f64)>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -438,6 +440,16 @@ pub fn of(trip: &Trip, tracks: &[DayTrack], numbered: bool, aspect: f64) -> Opti
             }
         }
     }
+    let places = days
+        .iter()
+        .map(|day| {
+            let n = day.len() as f64;
+            let (lat, lon) = day
+                .iter()
+                .fold((0.0, 0.0), |s, (at, _)| (s.0 + at.0, s.1 + at.1));
+            (n > 0.0).then(|| frame.percent(lat / n, lon / n))
+        })
+        .collect();
     Some(Map {
         height: frame.height,
         land,
@@ -446,6 +458,7 @@ pub fn of(trip: &Trip, tracks: &[DayTrack], numbered: bool, aspect: f64) -> Opti
         dots,
         pins,
         towns,
+        places,
     })
 }
 
@@ -478,6 +491,7 @@ pub fn world(trips: &[((f64, f64), usize, String)]) -> Map {
         dots: Vec::new(),
         pins,
         towns: Vec::new(),
+        places: Vec::new(),
     }
 }
 

@@ -164,6 +164,7 @@ export interface Trip {
   start: string;
   end: string;
   style: Style | null;
+  shape: Shape | null;
   fits: Style;
   fits_because: string;
   cover: number | null;
@@ -193,13 +194,32 @@ export interface Card {
   published: Published | null;
 }
 
+/** How a page is built; any goes with any style. */
+export type Shape = "story" | "strip" | "wall" | "atlas";
+export interface Fit {
+  shape: Shape;
+  because: string;
+}
+
+export type ModelSize = "small" | "medium" | "large";
+
 export interface Settings {
   home_title: string;
   site_budget_mb: number;
   language: string;
   external_model: string;
   vercel_team: string;
-  models: { eye: Model; pen: Model };
+  /** null: whatever fits the computer. */
+  caption_model: ModelSize | null;
+  models: {
+    eye: Model;
+    pen: Model;
+    size: ModelSize;
+    fits: ModelSize;
+    fits_bytes: number;
+    computer: { memory: number; free: number; cores: number };
+    unused: number;
+  };
   claude: boolean;
   vercel: boolean;
 }

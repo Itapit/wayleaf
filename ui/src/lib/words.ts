@@ -1,5 +1,15 @@
 // Dates and numbers in words.
+import type { Shape } from "./api";
+
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`);
+
+/** Page shapes, by name and in a few words. */
+export const shapes: Record<Shape, [string, string]> = {
+  story: ["Story", "Day after day, photos in collages"],
+  strip: ["Filmstrip", "Each day runs sideways"],
+  wall: ["Postcard wall", "Photos pinned up side by side"],
+  atlas: ["Map", "A map that follows the days"],
+};
 
 export function dates(start: string, end: string): string {
   const [a, b] = [day(start), day(end)];

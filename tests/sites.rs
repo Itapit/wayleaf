@@ -12,7 +12,7 @@ use wayleaf::app::App;
 use wayleaf::jobs::Handle;
 use wayleaf::site::{self, Home};
 use wayleaf::story::{self, From};
-use wayleaf::trips::{Crop, MapDetail, Style, Ticket, TicketKind, Trip};
+use wayleaf::trips::{Crop, MapDetail, Shape, Style, Ticket, TicketKind, Trip};
 
 async fn trip(app: &App, start: &str, end: &str) -> Trip {
     let library = app.library().unwrap();
@@ -353,4 +353,99 @@ async fn a_hebrew_trip_speaks_hebrew() {
     for english in ["Friday", "April", "Day 1", "on foot<", "Bus"] {
         assert!(!html.contains(english), "{english}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_shape_shows_the_whole_trip() {
+    let (app, _home) = common::app().await;
+    let trip = trip(&app, "2026-07-11", "2026-07-14").await;
+    let shapes = [
+        (Shape::Story, "class=\"photos\""),
+        (Shape::Strip, "class=\"strip\""),
+        (Shape::Wall, "class=\"cover card\""),
+        (Shape::Atlas, "class=\"sheet\""),
+    ];
+    for (i, (shape, sign)) in shapes.into_iter().enumerate() {
+        let hebrew = i % 2 == 1;
+        app.trips
+            .change(&trip.id, None, |t| {
+                t.shape = Some(shape);
+                t.title = if hebrew {
+                    "שבוע בים"
+                } else {
+                    "By the sea"
+                }
+                .into();
+                t.photos_mut().next().unwrap().caption = "A \"first\" <look>".into();
+                Ok(())
+            })
+            .unwrap();
+        let built = build(&app, &trip.id).await;
+        let dir = site::folder(&app.paths.trips, &trip.id);
+        check_links(&dir);
+        let html = page(&app, &trip.id);
+        assert!(html.contains(sign), "{shape:?}");
+        // Each photo once, whatever the shape.
+        assert_eq!(
+            html.matches("class=\"ph\"").count(),
+            built.photos().count(),
+            "{shape:?}"
+        );
+        assert_eq!(html.matches("<article").count(), 4);
+        assert!(html.contains("&lt;look&gt;") && !html.contains("<look>"));
+        assert_eq!(hebrew, html.contains("יולי"), "{shape:?}");
+        // The previews lean on the site, and stay out of it.
+        for one in std::fs::read_dir(app.paths.trips.join(&trip.id).join("shapes")).unwrap() {
+            let html = std::fs::read_to_string(one.unwrap().path().join("index.html")).unwrap();
+            let photo = html.split("href=\"../../site/img/").nth(1).unwrap();
+            let photo = photo.split('"').next().unwrap();
+            assert!(dir.join("img").join(photo).is_file());
+        }
+        assert!(!dir.join("shapes").exists());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_shape_fits_the_trip() {
+    let (app, _home) = common::app().await;
+    let made = trip(&app, "2026-07-11", "2026-07-14").await;
+    let uri = format!("/api/trips/{}/shapes", made.id);
+    let names = |fits: Value| -> Vec<String> {
+        let fits = fits.as_array().unwrap().clone();
+        fits.iter()
+            .map(|f| f["shape"].as_str().unwrap().to_string())
+            .collect()
+    };
+    // A quiet week by the sea.
+    assert_eq!(names(ask(&app, "GET", &uri, None).await)[0], "story");
+
+    // Upright photos go in a strip.
+    let first = |app: &App| story::shape::rank(&app.trips.load(&made.id).unwrap())[0].shape;
+    app.trips
+        .change(&made.id, None, |t| {
+            t.style = Some(Style::Classic);
+            for p in t.photos_mut() {
+                (p.photo.w, p.photo.h) = (3000, 4000);
+            }
+            for d in &mut t.days {
+                d.photos.truncate(5);
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(first(&app), Shape::Strip);
+
+    // A map that was turned off can't lead, even when it was chosen.
+    let trip = ask(&app, "PUT", &uri, Some(json!({ "shape": "atlas" }))).await;
+    assert_eq!(trip["shape"], "atlas");
+    app.trips
+        .change(&made.id, None, |t| {
+            assert_eq!(story::shape::chosen(t), Shape::Atlas);
+            t.map = MapDetail::Off;
+            Ok(())
+        })
+        .unwrap();
+    assert!(!names(ask(&app, "GET", &uri, None).await).contains(&"atlas".to_string()));
+    build(&app, &made.id).await;
+    assert!(!page(&app, &made.id).contains("class=\"sheet\""));
 }

@@ -32,6 +32,20 @@ pub enum Style {
     Classic,
 }
 
+/// How the page is built. Any shape goes with any style.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    /// Day after day down the page, photos in collages.
+    Story,
+    /// Each day a strip that runs sideways.
+    Strip,
+    /// Postcards side by side.
+    Wall,
+    /// A map that stays, and follows the days.
+    Atlas,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MapDetail {
@@ -255,6 +269,9 @@ pub struct Trip {
     /// Chosen by the person; `None` lets the photos decide.
     #[serde(default)]
     pub style: Option<Style>,
+    /// Chosen by the person; `None` takes the one that fits best.
+    #[serde(default)]
+    pub shape: Option<Shape>,
     /// What the photos say, and why, in words.
     pub fits: Style,
     #[serde(default)]

@@ -1,5 +1,4 @@
 /* A walk. Its own hills cut the cover, and lead down the page. */
-:root{--ground:#edf1f2;--ink:#12302a;--quiet:#51685f;--mark:#d6246e;--sea:#c3dbe2;--land:#fafbf8;--panel:#fff;--gap:8px;--round:3px;--body:Assistant,system-ui,sans-serif}
 .cover{height:min(64vh,62vw);min-height:20rem}
 .edge{height:38%}
 .name{position:relative;display:grid;gap:1.75rem;max-width:80rem;margin:0 auto;padding:1.5rem 1.5rem 0}

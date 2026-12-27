@@ -56,21 +56,93 @@ pub const SERVER: File = File {
     what: "Downloading what runs the caption model",
 };
 
-/// Qwen3-VL 2B (Apache 2.0), small enough for a laptop without a graphics
-/// card, and its eyes. Pinned to one commit.
-pub const WEIGHTS: File = File {
-    name: "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
-    url: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/52d6c8ffea26cc873ac5ad116f8631268d7eb503/Qwen3VL-2B-Instruct-Q4_K_M.gguf",
-    sha256: "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae",
-    bytes: 1_107_409_952,
-    what: "Downloading the caption model",
+macro_rules! gemma {
+    ($from:literal, $name:literal, $sha:literal, $bytes:literal, $what:literal) => {
+        File {
+            name: $name,
+            url: concat!("https://huggingface.co/", $from, "/", $name),
+            sha256: $sha,
+            bytes: $bytes,
+            what: $what,
+        }
+    };
+}
+
+/// A caption model and what goes with it. Each file is pinned to one commit.
+pub struct Kit {
+    /// Gemma 4 (Apache 2.0), as Google shrank it, and its eyes.
+    pub pen: File,
+    pub eyes: File,
+    /// TranslateGemma (Gemma terms), for Hebrew. No caption model this size
+    /// writes Hebrew one could publish; this one translates it well.
+    pub tongue: File,
+}
+
+const SMALL_TONGUE: File = gemma!(
+    "mradermacher/translategemma-4b-it-GGUF/resolve/d37868f759d2f817a43d28dd80cf9f982ffa62fd",
+    "translategemma-4b-it.Q4_K_M.gguf",
+    "81200d03e843d2ec1ece6eeafe7d13cb6e5211e1fcd336ade55790b683a08330",
+    2_489_909_760,
+    "Downloading the translation model"
+);
+const TONGUE: File = gemma!(
+    "mradermacher/translategemma-12b-it-GGUF/resolve/41d7c8aa650b26791225ad9d0597e674e680da96",
+    "translategemma-12b-it.Q4_K_M.gguf",
+    "b7aac4b4be7ab0c49b6556c29c4467e74313df7f1e95d9f9676bb2adf0afa528",
+    7_300_794_112,
+    "Downloading the translation model"
+);
+
+pub static SMALL: Kit = Kit {
+    pen: gemma!(
+        "google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+        "gemma-4-E2B_q4_0-it.gguf",
+        "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
+        3_349_516_256,
+        "Downloading the caption model"
+    ),
+    eyes: gemma!(
+        "google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+        "gemma-4-E2B-it-mmproj.gguf",
+        "021059cce659fe7f9170d5599761d7bbaf644b798dab9503aca30dc43e6beb14",
+        986_833_664,
+        "Downloading the caption model's eyes"
+    ),
+    tongue: SMALL_TONGUE,
 };
-pub const EYES: File = File {
-    name: "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
-    url: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/52d6c8ffea26cc873ac5ad116f8631268d7eb503/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
-    sha256: "f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82",
-    bytes: 445_053_216,
-    what: "Downloading the caption model's eyes",
+pub static MEDIUM: Kit = Kit {
+    pen: gemma!(
+        "google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c",
+        "gemma-4-E4B_q4_0-it.gguf",
+        "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
+        5_154_941_280,
+        "Downloading the caption model"
+    ),
+    eyes: gemma!(
+        "google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c",
+        "gemma-4-E4B-it-mmproj.gguf",
+        "7498a37cb619e55f2fcf87eb931f56e99389ed6d432e4c5c66110694c0d65578",
+        991_552_256,
+        "Downloading the caption model's eyes"
+    ),
+    tongue: TONGUE,
+};
+pub static LARGE: Kit = Kit {
+    pen: gemma!(
+        "google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537",
+        "gemma-4-12b-it-qat-q4_0.gguf",
+        "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
+        6_975_879_296,
+        "Downloading the caption model"
+    ),
+    eyes: gemma!(
+        "google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537",
+        "mmproj-gemma-4-12b-it-qat-q4_0.gguf",
+        "cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7",
+        175_115_616,
+        "Downloading the caption model's eyes"
+    ),
+    tongue: TONGUE,
 };
 
 fn sum(path: &Path) -> std::io::Result<String> {

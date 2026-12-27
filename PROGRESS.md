@@ -10,10 +10,13 @@
 | 6. Preview and publish to Vercel | done |
 | 7. Samples, tests, README, portable Windows build | done |
 | 8. Design and speed polish, full verify pass | done |
+| 9. Captions that fit the computer, Hebrew captions, page shapes | done |
 
 ## Picking this up
 
-- Each milestone is a branch (`milestone/N-…`) with a pull request on the one before it.
+- Milestones 1 to 8 are merged. New work goes on a branch from `main`, with one pull request at a time.
+- A new page shape is a template and a style sheet in `src/site/look/`, a `Shape`, and a rule in `src/story/shape.rs`. Next in
+  line: magazine, diary, faces from Smriti, and a cover suggested by the large model.
 - First time: `./scripts/get_assets.sh`, then `npm ci && npm run build` in `ui/`. Linux needs `libheif-dev` and `libdbus-1-dev`.
 - Try it: `cargo run -- samples /tmp/samples`, then `WAYLEAF_HOME=/tmp/wayleaf cargo run` and choose `/tmp/samples/Photos`.
 - Tests: `cargo test`; in `ui/`, `npm run check`, `npm test`, and `npm run e2e` (real browser; needs `cargo build` and

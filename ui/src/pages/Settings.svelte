@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ask, type Settings } from "../lib/api";
+  import { ask, type Settings, type ModelSize } from "../lib/api";
   import { app, link } from "../lib/app.svelte";
   import { megabytes } from "../lib/words";
   import Icon from "../parts/Icon.svelte";
@@ -15,7 +15,7 @@
     return () => void stop();
   });
 
-  async function change(to: Partial<Settings>) {
+  async function change(to: Partial<Omit<Settings, "caption_model">> & { caption_model?: ModelSize | "automatic" }) {
     const now = await app.attempt(() => ask<Settings>("settings", to, "PUT"));
     if (now) s = now;
   }
@@ -31,8 +31,19 @@
 
   const models = [
     { id: "eye", name: "See what photos show", why: "Better photo choices, covers and styles. Looks for beaches, mountains, sunsets and more." },
-    { id: "pen", name: "Write captions", why: "Writes a line under each photo. Slow on most computers, up to half a minute a photo, and you can stop it any time." },
+    { id: "pen", name: "Write captions", why: "Writes a line under each photo. It takes a few seconds a photo, more on an older computer, and you can stop it any time." },
   ] as const;
+  const sizes: { id: ModelSize; name: string }[] = [
+    { id: "small", name: "Small, fastest" },
+    { id: "medium", name: "Medium" },
+    { id: "large", name: "Large, slowest" },
+  ];
+  const named = (size: ModelSize) => size[0].toUpperCase() + size.slice(1);
+  // 16 GB sold is 15.8 GB counted.
+  const gigabytes = (bytes: number) => Math.round(bytes / 2 ** 30);
+  const better = $derived(
+    s && !s.caption_model && s.models.pen.installed && s.models.fits !== s.models.size ? s.models : null,
+  );
   const keys = [
     { id: "vercel", name: "Vercel token", where: "https://vercel.com/account/settings/tokens", why: "Needed to publish. Make one on Vercel's site and paste it here." },
     { id: "claude", name: "Claude key", where: "https://platform.claude.com/settings/keys", why: "Only for trips where you let Claude help. Claude Opus 5.6 keeps what it's sent for 30 days." },
@@ -63,7 +74,38 @@
         {#each app.jobs.filter((j) => j.kind === m.id) as job (job.id)}<Working {job} />{/each}
       {/each}
       <label class="line">
-        <span>Write captions in</span>
+        <span>
+          Caption model
+          <small class="quiet">
+            {#if s.caption_model}
+              Used on every computer you plug the drive into.
+            {:else}
+              {named(s.models.size)} here: this computer has {gigabytes(s.models.computer.memory)} GB of memory and {s.models.computer.cores} cores.
+            {/if}
+          </small>
+        </span>
+        <select class="field" value={s.caption_model ?? "automatic"} onchange={(e) => change({ caption_model: e.currentTarget.value as ModelSize | "automatic" })}>
+          <option value="automatic">What fits the computer</option>
+          {#each sizes as size (size.id)}<option value={size.id}>{size.name}</option>{/each}
+        </select>
+      </label>
+      {#if better && !app.running("pen")}
+        <p class="more">
+          This computer can run the {better.fits} one, which writes better captions.
+          <button class="button" onclick={() => app.attempt(() => ask("ai/install", { what: "pen", size: better.fits }))}>Download it, {megabytes(better.fits_bytes)}</button>
+        </p>
+      {/if}
+      {#if s.models.unused && !app.running("pen")}
+        <p class="more quiet">
+          Models for other computers take {megabytes(s.models.unused)} on the drive.
+          <button class="button bare" onclick={() => app.attempt(async () => (s = await ask<Settings>("ai/unused", undefined, "DELETE")))}>Remove them</button>
+        </p>
+      {/if}
+      <label class="line">
+        <span>
+          Write captions in
+          {#if s.language === "Hebrew"}<small class="quiet">Written in English, then translated on this computer</small>{/if}
+        </span>
         <select class="field" value={s.language} onchange={(e) => change({ language: e.currentTarget.value })}>
           {#each new Set(["English", "Hebrew", "French", "German", "Spanish", s.language]) as language (language)}<option>{language}</option>{/each}
         </select>
@@ -147,6 +189,14 @@
   }
   .item div {
     flex: 1 1 18rem;
+  }
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-top: 0.75rem;
+    font-size: 0.9375rem;
   }
   .have {
     display: inline-flex;
