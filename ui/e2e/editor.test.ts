@@ -95,7 +95,15 @@ test("choose photos, a day fewer, a flight", async () => {
 
 test("delete the trip and bring it back", async () => {
   const { page } = app;
+  // What the editor still asks about the trip must not arrive after it's gone.
+  await page.route("**/api/trips/*/shapes", async (route) => {
+    await new Promise((r) => setTimeout(r, 200));
+    await route.continue().catch(() => {});
+  });
+  await page.getByLabel("Line under the title").fill("Changed just before");
   await page.getByRole("button", { name: "Delete this trip" }).click();
+  await page.getByRole("button", { name: "Bring it back" }).waitFor();
+  await page.waitForTimeout(500);
   await page.getByRole("button", { name: "Bring it back" }).click();
   await page.locator('a[href^="/trip/"]').waitFor();
   assert.deepEqual(app.errors, []);

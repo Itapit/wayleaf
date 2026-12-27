@@ -21,16 +21,18 @@
 
   $effect(() => {
     const wanted = id;
+    const left = new AbortController();
     ask<Trip>(`trips/${wanted}`).then(
       (trip) => (editing = new Editing(trip)),
       (e: Error) => (missing = e.message),
     );
     const stop = app.watch((event) => {
       if (event.type === "trip" && event.id === wanted && editing?.saving === "saved")
-        ask<Trip>(`trips/${wanted}`).then((trip) => editing?.replace(trip), () => {});
+        ask<Trip>(`trips/${wanted}`, undefined, undefined, left.signal).then((trip) => editing?.replace(trip), () => {});
     });
     return () => {
       stop();
+      left.abort();
       void editing?.save();
     };
   });

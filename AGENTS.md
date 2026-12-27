@@ -8,10 +8,10 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
 
 ## Never
 
-- Write to, move or upload an original photo. The app only ever reads them.
+- Change, move, overwrite or send away an original photo. The app may only read them, and add new files where TODO.md says so.
 - Open the owner's real photos, or screenshots, thumbnails, `Trips` folders or logs made from them. Your model runs in the
-  cloud, so looking at one sends it away. Work on the drawn samples (`cargo run -- samples <folder>`), with `WAYLEAF_HOME` set to a
-  scratch folder.
+  cloud, so looking at one sends it away. Work on the drawn samples (`cargo run -- samples <folder>`), with `WAYLEAF_HOME`
+  set to a scratch folder.
 - Add an outside service, tracker, map server or web font, to the app or to the sites it makes.
 - Replace words the person wrote.
 - Merge a pull request, publish a site, push a `v*` tag, or spend money. Those are the owner's to do.
