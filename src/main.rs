@@ -13,6 +13,7 @@ const HELP: &str = "Wayleaf: photo trips as small websites
   wayleaf --no-browser       start without opening the browser
   wayleaf --port 9000        listen there
   wayleaf samples <folder>   make two sample trips to try it with
+                             (--small: smaller photos, sooner done)
 ";
 
 #[tokio::main]
@@ -27,12 +28,11 @@ async fn main() {
 }
 
 async fn start() -> Result<()> {
-    log();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("samples") => {
             let into = PathBuf::from(args.get(1).map_or("Wayleaf samples", String::as_str));
-            let made = wayleaf::samples::make(&into, false)?;
+            let made = wayleaf::samples::make(&into, args.iter().any(|a| a == "--small"))?;
             println!("{} photos in {}", made.count, made.photos.display());
             println!("The walk's GPX file is {}", made.gpx.display());
             Ok(())
@@ -46,6 +46,7 @@ async fn start() -> Result<()> {
             Ok(())
         }
         _ => {
+            log();
             let port = args
                 .iter()
                 .position(|a| a == "--port")

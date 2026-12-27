@@ -59,6 +59,7 @@ export interface State {
 
 export interface Found {
   id: string;
+  trip: string | null;
   title: string;
   start: string;
   end: string;
@@ -73,4 +74,121 @@ export interface Folders {
   path: string;
   parent: string | null;
   folders: { name: string; path: string; indexed: boolean }[];
+}
+
+export type Style = "trek" | "beach" | "city" | "road" | "classic";
+export type Size = "auto" | "wide" | "small";
+
+export interface Crop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Photo {
+  id: number;
+  path: string;
+  hash: string;
+  taken: string | null;
+  lat: number | null;
+  lon: number | null;
+  alt: number | null;
+  city: string | null;
+  country: string | null;
+  w: number;
+  h: number;
+  favorite: boolean;
+}
+
+export interface TripPhoto extends Photo {
+  caption: string;
+  caption_by: "you" | "local" | "claude" | "facts" | null;
+  crop: Crop | null;
+  size: Size;
+  missing: boolean;
+}
+
+export interface Day {
+  date: string;
+  title: string;
+  text: string;
+  yours: boolean;
+  photos: TripPhoto[];
+}
+
+export type TicketKind = "flight" | "train" | "bus" | "ferry" | "car" | "stay" | "entry" | "other";
+
+export interface Ticket {
+  id: string;
+  kind: TicketKind;
+  title: string;
+  from: string;
+  to: string;
+  starts: string | null;
+  ends: string | null;
+  detail: string;
+  private: string;
+  file: string | null;
+  shown: boolean;
+}
+
+export interface Track {
+  file: string;
+  name: string;
+  km: number;
+  up_m: number;
+  down_m: number;
+}
+
+export interface Built {
+  at: string;
+  rev: number;
+  bytes: number;
+  photos: number;
+}
+
+export interface Published {
+  at: string;
+  rev: number;
+  project: string;
+  url: string;
+}
+
+export interface Trip {
+  id: string;
+  rev: number;
+  title: string;
+  subtitle: string;
+  intro: string;
+  start: string;
+  end: string;
+  style: Style | null;
+  fits: Style;
+  fits_because: string;
+  cover: number | null;
+  days: Day[];
+  tickets: Ticket[];
+  tracks: Track[];
+  map: "exact" | "rough" | "off";
+  searchable: boolean;
+  external: { allowed: boolean; approved: number[] };
+  built: Built | null;
+  published: Published | null;
+}
+
+export interface Card {
+  id: string;
+  title: string;
+  subtitle: string;
+  start: string;
+  end: string;
+  style: Style;
+  photos: number;
+  cover: number | null;
+  sketch: [number, number][];
+  changed_since_built: boolean;
+  changed_since_published: boolean;
+  built: Built | null;
+  published: Published | null;
 }

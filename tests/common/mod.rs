@@ -96,3 +96,44 @@ pub fn fingerprint(dir: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
     out.sort();
     out
 }
+
+/// Ask the app something as its own page would.
+pub async fn send(
+    app: &App,
+    method: &str,
+    uri: &str,
+    body: Vec<u8>,
+) -> (axum::http::StatusCode, serde_json::Value) {
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let request = axum::http::Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("host", "127.0.0.1:9295")
+        .header("cookie", "wayleaf=test-key")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(body))
+        .unwrap();
+    let response = wayleaf::server::router(app.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let value = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| String::from_utf8_lossy(&bytes).to_string().into());
+    (status, value)
+}
+
+/// [`send`], when it should work.
+pub async fn ask(
+    app: &App,
+    method: &str,
+    uri: &str,
+    body: Option<serde_json::Value>,
+) -> serde_json::Value {
+    let body = body.map(|b| b.to_string().into_bytes()).unwrap_or_default();
+    let (status, value) = send(app, method, uri, body).await;
+    assert!(status.is_success(), "{method} {uri}: {status} {value}");
+    value
+}

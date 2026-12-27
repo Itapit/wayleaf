@@ -103,6 +103,8 @@ async fn scan(State(app): State<App>) -> Answer<Json<Job>> {
 #[derive(Serialize)]
 struct Found {
     id: String,
+    /// The trip already made from it.
+    trip: Option<String>,
     title: String,
     start: String,
     end: String,
@@ -119,6 +121,7 @@ async fn found(State(app): State<App>) -> Answer<Json<Vec<Found>>> {
         return Ok(Json(Vec::new()));
     };
     let found = blocking(move || {
+        let made = app.trips.all();
         let journeys = library.journeys();
         let conn = library.conn();
         let all =
@@ -126,6 +129,10 @@ async fn found(State(app): State<App>) -> Answer<Json<Vec<Found>>> {
         Ok(all
             .into_iter()
             .map(|s| Found {
+                trip: made
+                    .iter()
+                    .find(|t| t.journey.as_deref() == Some(s.id.as_str()))
+                    .map(|t| t.id.clone()),
                 id: s.id,
                 title: s.title,
                 start: s.start,

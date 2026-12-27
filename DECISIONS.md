@@ -26,3 +26,23 @@ search on 27 December 2026; not a trademark search).
 - **Originals are only ever read.** Nothing writes to a photo; tests compare every file before and after.
 - **The app answers only its own page.** It listens on 127.0.0.1, and each start makes a new key that only the page it
   opened has, so another website can't ask it for photos.
+
+## The editor
+
+- **Every change saves itself**, with undo and redo. Two windows can't overwrite each other: the one that is behind is told.
+- **"Cut" is both things.** Taking a photo or whole days out of the trip, and cropping. A crop is only a note in the
+  trip; the photo is never touched.
+- **Deleting a trip puts its folder in `Trips/.deleted`**, so it can come back.
+- **Videos stay out of the sites for now.** One phone clip is bigger than a whole site should be.
+
+## The story engine
+
+- **Style comes from tracks, places and dates first**, from what the photos show second, so it works before any model is
+  installed. It always says why it chose, and the person can choose another.
+- **Words are facts.** Titles, day titles and day texts written without a model only say where, when and how far.
+  Anything the person writes is never replaced.
+- **About 1 to 12 photos a day, 72 in all**, picked by Smriti's own scoring (sharp, no look-alikes, no screenshots).
+- **GPX times are UTC, photo times are local.** Wayleaf finds the difference by trying each time zone until the photos
+  lie on the track.
+- **Booking references, notes and ticket files never leave the trip's folder.** Each ticket is off the site until it is
+  switched on.
