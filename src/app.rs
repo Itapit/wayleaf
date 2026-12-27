@@ -161,10 +161,26 @@ impl App {
     pub fn scan(&self) -> Result<Job> {
         let library = self.need_library()?;
         self.ensure_library_idle()?;
+        let app = self.clone();
         let events = self.jobs.clone();
         Ok(self.jobs.start("scan", None, move |job| async move {
             let added = library.clone().scan(job.clone()).await?;
             events.send(Event::Library);
+            app.spawn_detailed_country(library.clone());
+
+            let lib = library.clone();
+            let watch = job.clone();
+            let renamed =
+                tokio::task::spawn_blocking(move || lib.backfill_places_if_needed(&watch))
+                    .await??;
+            if renamed > 0 {
+                let app_refresh = app.clone();
+                let lib_refresh = library.clone();
+                tokio::task::spawn_blocking(move || app_refresh.refresh_trips(&lib_refresh))
+                    .await?;
+                events.send(Event::Library);
+            }
+
             // The visual model, when installed, comes after: trips can be
             // looked at meanwhile.
             tokio::task::spawn_blocking(move || library.look(&job)).await??;
@@ -176,10 +192,20 @@ impl App {
     pub fn rename_places(&self) -> Result<Job> {
         let library = self.need_library()?;
         self.ensure_library_idle()?;
+        let app = self.clone();
         let events = self.jobs.clone();
         Ok(self.jobs.start("places", None, move |job| async move {
-            let updated =
-                tokio::task::spawn_blocking(move || library.rename_places(&job)).await??;
+            let updated = tokio::task::spawn_blocking(move || -> Result<u64> {
+                if library.needs_detailed_country() {
+                    job.step("Getting place names for Israel", 0, 0);
+                    let _ = library.ensure_detailed_country();
+                    job.check()?;
+                }
+                let updated = library.rename_places(&job)?;
+                app.refresh_trips(&library);
+                Ok(updated)
+            })
+            .await??;
             events.send(Event::Library);
             Ok(Some(serde_json::json!({ "updated": updated })))
         }))
@@ -188,12 +214,102 @@ impl App {
     pub fn reread(&self) -> Result<Job> {
         let library = self.need_library()?;
         self.ensure_library_idle()?;
+        let app = self.clone();
         let events = self.jobs.clone();
         Ok(self.jobs.start("reread", None, move |job| async move {
-            let reread = library.reread_all(job).await?;
+            let reread = library.clone().reread_all(job).await?;
+            tokio::task::spawn_blocking(move || app.refresh_trips(&library)).await?;
             events.send(Event::Library);
             Ok(Some(serde_json::json!({ "reread": reread })))
         }))
+    }
+
+    /// Run place-name backfill in the background when the open library's names
+    /// came from older rules (or after Israel's village list arrives).
+    pub fn maybe_backfill_places(&self) {
+        let Some(library) = self.library() else {
+            return;
+        };
+        self.spawn_detailed_country(library.clone());
+        if !library.needs_place_backfill() || self.ensure_library_idle().is_err() {
+            return;
+        }
+        let app = self.clone();
+        let events = self.jobs.clone();
+        let _ = self.jobs.start("places", None, move |job| async move {
+            let updated = tokio::task::spawn_blocking(move || -> Result<u64> {
+                let updated = library.backfill_places_if_needed(&job)?;
+                if updated > 0 {
+                    app.refresh_trips(&library);
+                }
+                Ok(updated)
+            })
+            .await??;
+            events.send(Event::Library);
+            Ok(Some(serde_json::json!({ "updated": updated })))
+        });
+    }
+
+    /// Download Israel's finer place names in the background when the library
+    /// has photos there, then name places again once they arrive.
+    pub fn spawn_detailed_country(&self, library: Arc<Library>) {
+        if !library.needs_detailed_country() {
+            return;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let app = self.clone();
+        let _ = std::thread::Builder::new()
+            .name("places-download".into())
+            .spawn(move || {
+                if !library.ensure_detailed_country().unwrap_or(false) {
+                    return;
+                }
+                runtime.spawn(async move {
+                    // Wait if a scan or another library job is still running.
+                    for _ in 0..7200 {
+                        if app.library().is_none() {
+                            return;
+                        }
+                        if app.ensure_library_idle().is_ok() {
+                            app.maybe_backfill_places();
+                            return;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                    }
+                });
+            });
+    }
+
+    /// Update stored photo places and auto-written titles on existing trips,
+    /// leaving words the person wrote untouched.
+    pub fn refresh_trips(&self, library: &Library) {
+        for trip in self.trips.all() {
+            let id = trip.id.clone();
+            let mut fresh = trip.clone();
+            if let Err(e) = crate::trips::relink(&mut fresh, library) {
+                tracing::warn!("relink trip {id}: {e:#}");
+                continue;
+            }
+            if let Ok(folder) = self.trips.folder(&id) {
+                let tracks = crate::story::read_tracks(&folder, &fresh);
+                if let Err(e) = crate::story::tell(library, &mut fresh, &tracks) {
+                    tracing::warn!("refresh trip {id}: {e:#}");
+                    continue;
+                }
+            }
+            if fresh != trip {
+                match self.trips.note(&id, |t| {
+                    if t.rev == fresh.rev {
+                        *t = fresh;
+                    }
+                }) {
+                    Ok(_) => self.jobs.send(Event::Trip { id }),
+                    Err(e) => tracing::warn!("save refreshed trip {id}: {e:#}"),
+                }
+            }
+        }
     }
 
     pub fn page_opened(&self) -> Page {

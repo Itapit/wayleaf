@@ -77,6 +77,7 @@ pub async fn run(options: Options) -> Result<()> {
 
     let reopened = app.clone();
     tokio::task::spawn_blocking(move || reopened.reopen()).await?;
+    app.maybe_backfill_places();
     if options.browser {
         open_browser(&address(&running));
     }
