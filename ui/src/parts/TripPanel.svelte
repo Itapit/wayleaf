@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { ask, type Fit, type Shape, type Style, type Ticket, type TicketKind, type Trip } from "../lib/api";
   import type { Editing } from "../lib/editing.svelte";
   import { app } from "../lib/app.svelte";
@@ -21,7 +22,9 @@
   // What fits changes with the photos, the style and the map.
   $effect(() => {
     void trip.rev;
-    ask<Fit[]>(`trips/${trip.id}/shapes`).then((f) => (fits = f), () => {});
+    const stop = new AbortController();
+    ask<Fit[]>(`trips/${trip.id}/shapes`, undefined, undefined, stop.signal).then((f) => (fits = f), () => {});
+    return () => stop.abort();
   });
   const can = (shape: string) => !fits.length || fits.some((f) => f.shape === shape);
   const icons = { flight: "plane", train: "train", bus: "train", ferry: "route", car: "route", stay: "bed", entry: "ticket", other: "ticket" } as const;
@@ -43,8 +46,10 @@
   async function remove() {
     const { id } = trip;
     await editing.save();
-    // Leave first, so this page doesn't ask for a trip that's gone.
+    // Leave first, and wait until this page is gone and has stopped asking
+    // for the trip: an answer that comes later is that there's none.
     app.go("/");
+    await tick();
     if ((await app.attempt(() => ask(`trips/${id}`, undefined, "DELETE"))) === undefined) return;
     await app.lists();
     app.say("The trip was deleted. Your photos stay where they are.", false, {

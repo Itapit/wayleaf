@@ -14,9 +14,9 @@
 
 ## Picking this up
 
-- Milestones 1 to 8 are merged. New work goes on a branch from `main`, with one pull request at a time.
-- A new page shape is a template and a style sheet in `src/site/look/`, a `Shape`, and a rule in `src/story/shape.rs`. Next in
-  line: magazine, diary, faces from Smriti, and a cover suggested by the large model.
+- Milestones 1 to 9 are merged. What comes next, in order, is in [TODO.md](TODO.md). New work goes on a branch from `main`,
+  with one pull request at a time.
+- A new page shape is a template and a style sheet in `src/site/look/`, a `Shape`, and a rule in `src/story/shape.rs`.
 - First time: `./scripts/get_assets.sh`, then `npm ci && npm run build` in `ui/`. Linux needs `libheif-dev` and `libdbus-1-dev`.
 - Try it: `cargo run -- samples /tmp/samples`, then `WAYLEAF_HOME=/tmp/wayleaf cargo run` and choose `/tmp/samples/Photos`.
 - Tests: `cargo test`; in `ui/`, `npm run check`, `npm test`, and `npm run e2e` (real browser; needs `cargo build` and

@@ -8,7 +8,7 @@ export class Refused extends Error {
   }
 }
 
-export async function ask<T>(path: string, body?: unknown, method?: string): Promise<T> {
+export async function ask<T>(path: string, body?: unknown, method?: string, signal?: AbortSignal): Promise<T> {
   let response: Response;
   const raw = body instanceof Blob;
   try {
@@ -16,6 +16,7 @@ export async function ask<T>(path: string, body?: unknown, method?: string): Pro
       method: method ?? (body === undefined ? "GET" : "POST"),
       headers: body === undefined || raw ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+      signal,
     });
   } catch {
     throw new Refused(0, "Wayleaf isn't running any more. Start it again from its icon.");

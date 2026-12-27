@@ -1,0 +1,40 @@
+# Working on Wayleaf
+
+Wayleaf turns photo trips into small websites. One Rust program serves a local web page (Svelte, in `ui/`) and uses
+Smriti's engine as a library. It runs from the drive the photos are on, on Windows.
+
+The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md) says why things are as they are, and
+[PROGRESS.md](PROGRESS.md) how to build and test. Read those three before the first change.
+
+## Never
+
+- Change, move, overwrite or send away an original photo. The app may only read them, and add new files where TODO.md says so.
+- Open the owner's real photos, or screenshots, thumbnails, `Trips` folders or logs made from them. Your model runs in the
+  cloud, so looking at one sends it away. Work on the drawn samples (`cargo run -- samples <folder>`), with `WAYLEAF_HOME`
+  set to a scratch folder.
+- Add an outside service, tracker, map server or web font, to the app or to the sites it makes.
+- Replace words the person wrote.
+- Merge a pull request, publish a site, push a `v*` tag, or spend money. Those are the owner's to do.
+- Weaken, skip or delete a test to get it green.
+
+## How the owner works
+
+- Decide open questions yourself and write them in DECISIONS.md. Ask only where TODO.md says "Ask first".
+- One branch from `main` and one pull request per task, aimed at `main`. Never aim one at another pull request's branch:
+  merging a stack here once closed one unmerged.
+- The owner reviews on an Android phone and won't install the app to test. Put screenshots in the pull request, at phone and
+  desktop width, and say in plain words what changed.
+- Words in the app and on the sites are short and plain: sentences, no dashes, no exclamation marks. Hebrew is read right to
+  left, so look at every visual change in both languages.
+
+## Things that will trip you up
+
+- Build the pages before the program: `cargo build` packs `ui/dist`, so without `npm run build` you see old pages.
+- Smriti is pinned by commit in `Cargo.toml` and lives in another repository. Read its source in
+  `~/.cargo/git/checkouts/photovault-*`; never edit it there. If a task needs it changed, stop and say what.
+- Smriti's index (`<photos>/.photovault`) is shared with the Smriti app, which may hold years of named faces. Add to it only
+  through Smriti's own functions.
+- A new field in `trip.json` needs `#[serde(default)]`, or older trips stop opening. What the editor may change is listed
+  separately, in `src/trips/edit.rs`.
+- Browser tests look for Chrome at `/usr/bin/google-chrome`. Set `CHROME` to its path anywhere else.
+- The Windows workflow takes about 40 minutes and costs double. Run it when packing or Windows code changed, not each time.
