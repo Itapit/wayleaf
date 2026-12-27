@@ -1,7 +1,19 @@
 <script lang="ts">
   // A photo as the trip shows it: with its crop, filling its box.
   import { photo, type TripPhoto } from "../lib/api";
-  let { p, size = "s", alt = "" }: { p: TripPhoto; size?: "s" | "m"; alt?: string } = $props();
+  let { p, size = "s", alt = "" }: { p: TripPhoto; size?: "s" | "m" | "full"; alt?: string } = $props();
+  // A big photo takes a moment: the middle size stands in until it's here.
+  let shown = $state<number | null>(null);
+  $effect(() => {
+    if (size !== "full" || p.missing) return;
+    const big = new Image();
+    big.src = photo(p.id, "full");
+    const id = p.id;
+    let current = true;
+    big.decode().then(() => current && (shown = id), () => {});
+    return () => void (current = false);
+  });
+  const now = $derived(size === "full" && shown !== p.id ? "m" : size);
   const c = $derived(p.crop ?? { x: 0, y: 0, w: 1, h: 1 });
 </script>
 
@@ -9,7 +21,7 @@
   <span class="missing">Not in your photo folder now</span>
 {:else}
   <img
-    src={photo(p.id, size)}
+    src={photo(p.id, now)}
     {alt}
     draggable="false"
     loading="lazy"

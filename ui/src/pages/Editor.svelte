@@ -71,13 +71,13 @@
 <svelte:head><title>{trip ? `${trip.title} | Wayleaf` : "Wayleaf"}</title></svelte:head>
 
 <header>
-  <a class="button bare" href="/" {@attach link}><Icon name="back" size={18} />Trips</a>
+  <a class="button bare" href="/" aria-label="Trips" {@attach link}><Icon name="back" size={18} /><span class="wide">Trips</span></a>
   {#if editing}
     <span class={["said", editing.saving]} role="status">{said[editing.saving]}</span>
     <span class="space"></span>
     <button class="round flip" aria-label="Undo" title="Undo" disabled={!editing.undoable} onclick={() => editing?.undo()}><Icon name="refresh" /></button>
     <button class="round" aria-label="Redo" title="Redo" disabled={!editing.redoable} onclick={() => editing?.redo()}><Icon name="refresh" /></button>
-    <button class="button options" aria-expanded={panel} onclick={() => { panel = !panel; selected = null; }}><Icon name="gear" size={18} />Options</button>
+    <button class="button options" aria-label="Options" aria-expanded={panel} onclick={() => { panel = !panel; selected = null; }}><Icon name="gear" size={18} /><span class="wide">Options</span></button>
     <button class="button main" disabled={busy} onclick={preview}><Icon name="eye" size={18} />Preview</button>
   {/if}
 </header>
@@ -88,7 +88,7 @@
   <div class="page">
     <main inert={busy} class={{ busy }}>
       <div class="hero">
-        {#if cover}<div class="picture"><Framed p={cover} size="m" /></div>{/if}
+        {#if cover}<div class="picture"><Framed p={cover} size="full" /></div>{/if}
         <div class="titles">
           <textarea class="title" rows="1" dir="auto" aria-label="Title" maxlength="120" bind:value={trip.title} oninput={() => editing?.changed()} onkeydown={(e) => e.key === "Enter" && e.preventDefault()} {@attach grow(trip.title)}></textarea>
           <input class="subtitle" dir="auto" aria-label="Line under the title" placeholder="A line under the title" maxlength="200" bind:value={trip.subtitle} oninput={() => editing?.changed()} />
@@ -300,6 +300,14 @@
   }
   .warn {
     color: var(--warn);
+  }
+  @media (max-width: 34rem) {
+    header .wide {
+      display: none;
+    }
+    header :global(.button) {
+      padding-inline: 0.8rem;
+    }
   }
   @media (max-width: 62rem) {
     .options {

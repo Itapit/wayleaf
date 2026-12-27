@@ -250,4 +250,10 @@
   li {
     margin-top: 0.3rem;
   }
+  /* On a phone it is already as a phone shows it. */
+  @media (max-width: 34rem) {
+    .as {
+      display: none;
+    }
+  }
 </style>

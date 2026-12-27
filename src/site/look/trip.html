@@ -1,14 +1,14 @@
 {% macro stub(t) %}
 <li class="ticket">
   <span class="kind">{{ t.kind }}</span>
-  {% if t.from or t.to %}<strong dir="auto">{% if t.from %}{{ t.from }}{% endif %}{% if t.from and t.to %} to {% endif %}{% if t.to %}{{ t.to }}{% endif %}</strong>{% endif %}
+  {% if t.from or t.to %}<strong dir="auto">{% if t.from %}{{ t.from }}{% endif %}{% if t.from and t.to %}{{ " אל " if he else " to " }}{% endif %}{% if t.to %}{{ t.to }}{% endif %}</strong>{% endif %}
   {% if t.title %}<strong dir="auto">{{ t.title }}</strong>{% endif %}
-  {% if t.starts %}<span class="when">{{ t.starts }}{% if t.ends %} to {{ t.ends }}{% endif %}</span>{% endif %}
+  {% if t.starts %}<span class="when" dir="auto">{{ t.starts }}{% if t.ends %}{{ " עד " if he else " to " }}{{ t.ends }}{% endif %}</span>{% endif %}
   {% if t.detail %}<span class="detail" dir="auto">{{ t.detail }}</span>{% endif %}
 </li>
 {% endmacro %}
 <!doctype html>
-<html lang="en" class="{{ look }}">
+<html lang="{{ "he" if he else "en" }}" class="{{ look }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -49,7 +49,7 @@
   <div class="hill">
     <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="{{ profile.area }}"/><path class="way" d="{{ profile.line }}"/></svg>
     <svg class="done" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="{{ profile.area }}"/><path class="way" d="{{ profile.line }}"/></svg>
-    {% for s in profile.stages %}<a href="#day-{{ s.day }}" data-day="{{ s.day }}" data-from="{{ s.from }}" data-wide="{{ s.wide }}" style="left:{{ s.from }}%;width:{{ s.wide }}%"><span>Day {{ s.day }}</span></a>{% endfor %}
+    {% for s in profile.stages %}<a href="#day-{{ s.day }}" data-day="{{ s.day }}" data-from="{{ s.from }}" data-wide="{{ s.wide }}" style="left:{{ s.from }}%;width:{{ s.wide }}%"><span dir="auto">{{ "יום" if he else "Day" }} {{ s.day }}</span></a>{% endfor %}
   </div>
 </nav>
 {% endif %}
@@ -58,7 +58,8 @@
   <section class="intro">
     {% for p in intro %}<p dir="auto">{{ p }}</p>{% endfor %}
     {% if effort %}
-    <p class="sum">{{ effort.km }}&nbsp;km on foot{% if effort.walked > 1 %} in {{ effort.walked }} days{% endif %}{% if effort.up %}, with {{ effort.up }}&nbsp;m of climbing{% endif %}{% if profile %}. The highest point is at {{ profile.top_m }}&nbsp;m, the lowest {% if profile.low_m < 0 %}{{ -profile.low_m }}&nbsp;m below the sea{% else %}at {{ profile.low_m }}&nbsp;m{% endif %}{% endif %}.</p>
+    {% if he %}<p class="sum" dir="rtl">{{ effort.km }}&nbsp;ק״מ ברגל{% if effort.walked > 1 %} ב־{{ effort.walked }} ימים{% endif %}{% if effort.up %}, עם {{ effort.up }}&nbsp;מ׳ של עלייה{% endif %}{% if profile %}. הנקודה הגבוהה ביותר ב־{{ profile.top_m }}&nbsp;מ׳, הנמוכה {% if profile.low_m < 0 %}{{ -profile.low_m }}&nbsp;מ׳ מתחת לפני הים{% else %}ב־{{ profile.low_m }}&nbsp;מ׳{% endif %}{% endif %}.</p>
+    {% else %}<p class="sum">{{ effort.km }}&nbsp;km on foot{% if effort.walked > 1 %} in {{ effort.walked }} days{% endif %}{% if effort.up %}, with {{ effort.up }}&nbsp;m of climbing{% endif %}{% if profile %}. The highest point is at {{ profile.top_m }}&nbsp;m, the lowest {% if profile.low_m < 0 %}{{ -profile.low_m }}&nbsp;m below the sea{% else %}at {{ profile.low_m }}&nbsp;m{% endif %}{% endif %}.</p>{% endif %}
     {% endif %}
     {% if tickets %}<ul class="tickets">{% for t in tickets %}{{ stub(t) }}{% endfor %}</ul>{% endif %}
   </section>
@@ -67,9 +68,9 @@
   {% for day in days %}
   <article class="day" id="day-{{ day.number }}" data-day="{{ day.number }}">
     <header>
-      <p class="date">{% if look == "trek" or look == "road" %}Day {{ day.number }}, {% endif %}{{ day.date }}</p>
+      <p class="date" dir="auto">{% if look == "trek" or look == "road" %}{{ "יום" if he else "Day" }} {{ day.number }}, {% endif %}{{ day.date }}</p>
       {% if day.title %}<h2 dir="auto">{{ day.title }}</h2>{% endif %}
-      {% if day.effort %}<p class="effort"><span>{{ day.effort.km }}&nbsp;km</span>{% if day.effort.up %}<span>{{ day.effort.up }}&nbsp;m up</span>{% endif %}{% if day.effort.down %}<span>{{ day.effort.down }}&nbsp;m down</span>{% endif %}</p>{% endif %}
+      {% if day.effort %}<p class="effort"{% if he %} dir="rtl"{% endif %}><span>{{ day.effort.km }}&nbsp;{{ "ק״מ" if he else "km" }}</span>{% if day.effort.up %}<span>{{ day.effort.up }}&nbsp;{{ "מ׳ עלייה" if he else "m up" }}</span>{% endif %}{% if day.effort.down %}<span>{{ day.effort.down }}&nbsp;{{ "מ׳ ירידה" if he else "m down" }}</span>{% endif %}</p>{% endif %}
       {% for p in day.text %}<p class="text" dir="auto">{{ p }}</p>{% endfor %}
       {% if day.tickets %}<ul class="tickets">{% for t in day.tickets %}{{ stub(t) }}{% endfor %}</ul>{% endif %}
     </header>
@@ -92,6 +93,6 @@
   </article>
   {% endfor %}
 </main>
-<footer><p dir="auto">{{ title }}</p><p>{{ dates }}</p></footer>
+<footer><p dir="auto">{{ title }}</p><p dir="auto">{{ dates }}</p></footer>
 </body>
 </html>

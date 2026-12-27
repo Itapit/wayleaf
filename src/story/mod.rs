@@ -174,6 +174,51 @@ pub fn choose(
 }
 
 /// A photo to open with: a good one, and wide, since it fills the screen.
+/// A cover for a trip that was only found so far: Smriti's pick, unless
+/// that is a plate of food. Looked at once, then remembered.
+pub fn found_cover(
+    library: &Library,
+    journey: &str,
+    ids: &[i64],
+    pick: Option<i64>,
+) -> Option<i64> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    type Known = HashMap<(String, usize, bool), Option<i64>>;
+    static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
+
+    let seen = library.seen(ids);
+    let key = (journey.to_string(), ids.len(), seen.is_empty());
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(cover) = known.get_or_insert_default().get(&key) {
+        return *cover;
+    }
+    let good = |id: i64| match seen.get(&id).and_then(|s| s.scene.as_deref()) {
+        Some(scene) => scene != "feast",
+        None => library
+            .photos(&[id])
+            .ok()
+            .and_then(|p| has_sky(library, p.first()?))
+            .unwrap_or(false),
+    };
+    let cover = match pick {
+        Some(id) if good(id) => Some(id),
+        _ => {
+            let mut scored =
+                collage_picks::curate(&library.conn(), ids, 0, true).unwrap_or_default();
+            scored.sort_by(|a, b| b.score.total_cmp(&a.score));
+            scored
+                .iter()
+                .take(10)
+                .map(|c| c.id)
+                .find(|id| good(*id))
+                .or(pick)
+        }
+    };
+    known.get_or_insert_default().insert(key, cover);
+    cover
+}
+
 fn cover(library: &Library, trip: &Trip) -> Option<i64> {
     let ids: Vec<i64> = trip.photos().map(|p| p.photo.id).collect();
     let seen = library.seen(&ids);

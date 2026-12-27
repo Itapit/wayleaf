@@ -70,6 +70,8 @@ search on 27 December 2026; not a trademark search).
   as you scroll. A beach week is one wide, quiet column. City, road trip and classic have theirs.
 - **Maps are drawn from bundled borders** with town names, not from a map service, which would learn where every trip went.
   They show coast, borders, towns and the way, not streets.
+- **A trip with a Hebrew title gets a Hebrew site**: dates, stages, distances and tickets. Titles and day texts that Wayleaf
+  wrote itself stay English until someone rewrites them.
 - **At most 20 MB a site** (Settings changes it). Photos start at 1800 pixels and step down only when a trip needs it.
 - **Copies are drawn anew**, in web colours, so no place, camera or time is left inside a photo.
 - **Hidden from search engines** unless the trip says otherwise. Anyone with the address can still open a published site.

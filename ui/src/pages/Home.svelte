@@ -61,7 +61,7 @@
             {#if trip.cover}<img src={photo(trip.cover, "m")} alt="" />{/if}
             <span class="words">
               <span class="sketch"><Sketch line={trip.sketch} size={56} /></span>
-              <strong dir="auto">{trip.title}</strong>
+              <strong><bdi>{trip.title}</bdi></strong>
               <span>{dates(trip.start, trip.end)}</span>
               {#if trip.published}<span class="tag">{trip.changed_since_published ? "Published, changed since" : "Published"}</span>{/if}
             </span>
@@ -207,7 +207,7 @@
     position: absolute;
     inset: auto 0 0;
     display: grid;
-    padding: 5rem 1.4rem 1.2rem;
+    padding: 5rem 5.5rem 1.2rem 1.4rem;
     background: linear-gradient(transparent, rgb(0 0 0 / 0.68));
   }
   .words strong {

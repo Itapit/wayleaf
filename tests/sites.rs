@@ -76,7 +76,7 @@ async fn a_trek_becomes_a_site() {
     let first = trip.days[0].photos[0].photo.id;
     app.trips
         .change(&trip.id, None, |t| {
-            t.title = "ים אל ים <b>".into();
+            t.title = "Sea to Sea <b>".into();
             t.photo(first).unwrap();
             t.photos_mut().next().unwrap().crop = Some(Crop {
                 x: 0.25,
@@ -124,7 +124,7 @@ async fn a_trek_becomes_a_site() {
     let dir = site::folder(&app.paths.trips, &trip.id);
     check_links(&dir);
     let html = page(&app, &trip.id);
-    assert!(html.contains("ים אל ים &lt;b&gt;") && !html.contains("ים <b>"));
+    assert!(html.contains("Sea to Sea &lt;b&gt;") && !html.contains("Sea <b>"));
     assert!(html.contains("class=\"trek\"") && html.contains("class=\"spine\""));
     assert_eq!(html.matches("<article").count(), 4);
     assert_eq!(html.matches("class=\"route\"").count(), 4);
@@ -309,4 +309,48 @@ async fn built_through_the_app() {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     assert!(app.trips.load(&trip.id).unwrap().built.is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hebrew_trip_speaks_hebrew() {
+    let (app, _home) = common::app().await;
+    let trip = trip(&app, "2026-04-03", "2026-04-06").await;
+    let gpx = std::fs::read(&common::samples().gpx).unwrap();
+    let uri = format!("/api/trips/{}/tracks?name=way.gpx", trip.id);
+    assert_eq!(send(&app, "POST", &uri, gpx).await.0, StatusCode::OK);
+    app.trips
+        .change(&trip.id, None, |t| {
+            t.title = "מים אל ים".into();
+            t.subtitle = "ארבעה ימים ברגל".into();
+            t.tickets = vec![Ticket {
+                kind: TicketKind::Bus,
+                from: "חיפה".into(),
+                to: "נהריה".into(),
+                shown: true,
+                id: "a".into(),
+                title: String::new(),
+                starts: None,
+                ends: None,
+                detail: String::new(),
+                private: String::new(),
+                file: None,
+            }];
+            Ok(())
+        })
+        .unwrap();
+    build(&app, &trip.id).await;
+    let html = page(&app, &trip.id);
+    for part in [
+        "<html lang=\"he\"",
+        "יום 1, יום שישי, 3 באפריל",
+        "3 עד 6 באפריל 2026",
+        "ק״מ ברגל ב־4 ימים",
+        "אוטובוס",
+        "חיפה אל נהריה",
+    ] {
+        assert!(html.contains(part), "{part}");
+    }
+    for english in ["Friday", "April", "Day 1", "on foot<", "Bus"] {
+        assert!(!html.contains(english), "{english}");
+    }
 }

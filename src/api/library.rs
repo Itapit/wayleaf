@@ -140,9 +140,12 @@ async fn found(State(app): State<App>) -> Answer<Json<Vec<Found>>> {
     let found = blocking(move || {
         let made = app.trips.all();
         let journeys = library.journeys();
-        let conn = library.conn();
-        let all =
-            smriti::services::journeys::route::summaries(&conn, &journeys, &Default::default());
+        // Not held any longer: choosing covers needs it too.
+        let all = smriti::services::journeys::route::summaries(
+            &library.conn(),
+            &journeys,
+            &Default::default(),
+        );
         Ok(all
             .into_iter()
             .map(|s| Found {
@@ -150,14 +153,20 @@ async fn found(State(app): State<App>) -> Answer<Json<Vec<Found>>> {
                     .iter()
                     .find(|t| t.journey.as_deref() == Some(s.id.as_str()))
                     .map(|t| t.id.clone()),
+                cover: journeys.iter().find(|j| j.id == s.id).and_then(|j| {
+                    crate::story::found_cover(&library, &s.id, &j.photo_ids, s.cover_photo_id)
+                }),
                 id: s.id,
-                title: s.title,
+                // "Home to there" is every trip: say where it went.
+                title: match s.title.split_once(" to ") {
+                    Some((_, there)) => there.to_string(),
+                    None => s.title,
+                },
                 start: s.start,
                 end: s.end,
                 days: s.days,
                 photos: s.photo_count,
                 km: s.km,
-                cover: s.cover_photo_id,
                 sketch: s.sketch,
             })
             .collect())

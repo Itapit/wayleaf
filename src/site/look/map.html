@@ -6,5 +6,5 @@
   </svg>
   {% for d in map.dots %}<i class="dot" style="left:{{ d[0] / 10 }}%;top:{{ (d[1] / map.height * 100)|round(1) }}%"></i>{% endfor %}
   {% for t in map.towns %}<span class="town{% if t.left %} left{% endif %}{% if t.minor %} minor{% endif %}" style="left:{{ t.x }}%;top:{{ t.y }}%">{{ t.name }}</span>{% endfor %}
-  {% for p in map.pins %}<{{ "a" if target else "span" }} class="pin{% if p.left %} left{% endif %}{% if not p.label %} bare{% endif %}"{% if target %} href="#{{ target }}-{{ p.day }}"{% endif %} style="left:{{ p.x }}%;top:{{ p.y }}%"{% if target and not p.label %} aria-label="Day {{ p.day }}"{% endif %}>{% if numbers %}<b>{{ p.day }}</b>{% endif %}{% if p.label %}<span dir="auto">{{ p.label }}</span>{% endif %}</{{ "a" if target else "span" }}>{% endfor %}
+  {% for p in map.pins %}<{{ "a" if target else "span" }} class="pin{% if p.left %} left{% endif %}{% if not p.label %} bare{% endif %}"{% if target %} href="#{{ target }}-{{ p.day }}"{% endif %} style="left:{{ p.x }}%;top:{{ p.y }}%"{% if target and not p.label %} aria-label="{{ "יום" if he else "Day" }} {{ p.day }}"{% endif %}>{% if numbers %}<b>{{ p.day }}</b>{% endif %}{% if p.label %}<span dir="auto">{{ p.label }}</span>{% endif %}</{{ "a" if target else "span" }}>{% endfor %}
 </figure>

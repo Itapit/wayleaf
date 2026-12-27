@@ -26,9 +26,12 @@ export async function start(env: Record<string, string> = {}): Promise<Running> 
   const how = createHash("sha1").update(readFileSync("../src/samples.rs")).digest("hex").slice(0, 12);
   const kept = resolve(`../target/e2e-samples-${how}`);
   if (!existsSync(kept)) {
-    const drawn = spawnSync(program, ["samples", `${kept}-making`, "--small"], { encoding: "utf8" });
+    // Test files run side by side: each draws its own, the first to finish wins.
+    const making = `${kept}-${process.pid}`;
+    const drawn = spawnSync(program, ["samples", making, "--small"], { encoding: "utf8" });
     if (drawn.status !== 0) throw new Error(drawn.stderr);
-    renameSync(`${kept}-making`, kept);
+    if (existsSync(kept)) rmSync(making, { recursive: true });
+    else renameSync(making, kept);
   }
   cpSync(kept, join(home, "Samples"), { recursive: true });
   const app: ChildProcess = spawn(program, ["--no-browser", "--port", "0"], { env: { ...process.env, ...env, WAYLEAF_HOME: home }, stdio: "ignore" });

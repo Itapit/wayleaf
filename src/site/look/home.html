@@ -24,7 +24,7 @@
       <a class="trip {{ t.look }}" href="{{ t.href }}">
         <span class="cover" style="background:{{ t.colour }}">{% if t.cover %}<img src="{{ t.small }}" srcset="{{ t.small }} {{ t.small_w }}w, {{ t.cover }} {{ t.w }}w" sizes="(max-width:45rem) 100vw, 60vw" width="{{ t.w }}" height="{{ t.h }}" alt=""{% if loop.index > 2 %} loading="lazy"{% endif %}>{% endif %}{% if t.ridge %}<svg class="edge" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="{{ t.ridge }}"/></svg>{% elif t.look == "beach" %}<svg class="edge" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 46C120 26 260 24 420 40S760 62 940 46S1130 30 1200 38V60H0Z"/></svg>{% endif %}</span>
         <strong dir="auto">{{ t.title }}</strong>
-        <span class="dates">{{ t.dates }}</span>
+        <span class="dates" dir="auto">{{ t.dates }}</span>
       </a>
       {% endfor %}
     </div>

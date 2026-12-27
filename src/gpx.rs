@@ -52,6 +52,16 @@ pub fn read(bytes: &[u8]) -> Result<Gpx> {
             _ => {}
         }
     }
+    // A file with a track a day, named "Ridge walk, day 1" and so on: the
+    // part they share.
+    let tracks: Vec<String> = root
+        .children()
+        .filter(|n| n.tag_name().name() == "trk")
+        .filter_map(|n| child(n, "name"))
+        .collect();
+    if tracks.len() > 1 && tracks.contains(&gpx.name) {
+        gpx.name = shared(&tracks);
+    }
     let fixes = |parent: roxmltree::Node, tag: &str| -> Vec<Fix> {
         parent
             .children()
@@ -89,6 +99,31 @@ pub fn read(bytes: &[u8]) -> Result<Gpx> {
         bail!("There's no track in that GPX file");
     }
     Ok(gpx)
+}
+
+/// What several names begin with, without a dangling "day" or number.
+fn shared(names: &[String]) -> String {
+    let mut words: Vec<&str> = names[0].split_whitespace().collect();
+    for name in &names[1..] {
+        let same = words
+            .iter()
+            .zip(name.split_whitespace())
+            .take_while(|(a, b)| **a == *b)
+            .count();
+        words.truncate(same);
+    }
+    while words.last().is_some_and(|w| {
+        let w = w
+            .trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase();
+        w.is_empty() || ["day", "stage", "part", "יום"].contains(&w.as_str())
+    }) {
+        words.pop();
+    }
+    words
+        .join(" ")
+        .trim_end_matches(|c: char| !c.is_alphanumeric() && c != ')')
+        .to_string()
 }
 
 /// How far, and how much up and down.
@@ -252,6 +287,17 @@ fn local_shift(timed: &[&Fix], seen: &[(NaiveDateTime, f64, f64)]) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_for_a_track_a_day() {
+        let name = |all: &[&str]| shared(&all.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(
+            name(&["Sea to Sea, day 1", "Sea to Sea, day 2"]),
+            "Sea to Sea"
+        );
+        assert_eq!(name(&["Ridge", "Ridge"]), "Ridge");
+        assert_eq!(name(&["Morning", "Evening"]), "");
+    }
 
     fn file(body: &str) -> Vec<u8> {
         format!("<gpx xmlns=\"http://www.topografix.com/GPX/1/1\">{body}</gpx>").into_bytes()

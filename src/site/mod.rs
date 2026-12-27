@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use chrono::{NaiveDate, NaiveDateTime, Utc};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, Utc};
 use minijinja::value::Serde;
 use minijinja::{context, AutoEscape, Environment, Value};
 use rust_embed::RustEmbed;
@@ -150,21 +150,57 @@ pub fn size(dir: &Path) -> u64 {
         .sum()
 }
 
-pub fn date(d: NaiveDate) -> String {
-    d.format("%A %-d %B").to_string()
+/// A trip with a Hebrew title gets its dates and labels in Hebrew too.
+pub fn is_hebrew(title: &str) -> bool {
+    title.chars().any(|c| ('א'..='ת').contains(&c))
+}
+
+const HE_MONTHS: [&str; 12] = [
+    "ינואר",
+    "פברואר",
+    "מרץ",
+    "אפריל",
+    "מאי",
+    "יוני",
+    "יולי",
+    "אוגוסט",
+    "ספטמבר",
+    "אוקטובר",
+    "נובמבר",
+    "דצמבר",
+];
+const HE_DAYS: [&str; 7] = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+
+/// "3 April".
+fn day_month(d: NaiveDate, he: bool) -> String {
+    if he {
+        format!("{} ב{}", d.day(), HE_MONTHS[d.month0() as usize])
+    } else {
+        d.format("%-d %B").to_string()
+    }
+}
+
+pub fn date(d: NaiveDate, he: bool) -> String {
+    if he {
+        let day = HE_DAYS[d.weekday().num_days_from_sunday() as usize];
+        format!("יום {day}, {}", day_month(d, he))
+    } else {
+        d.format("%A %-d %B").to_string()
+    }
 }
 
 /// "3 to 6 April 2026".
-pub fn dates(a: NaiveDate, b: NaiveDate) -> String {
-    let end = b.format("%-d %B %Y");
+pub fn dates(a: NaiveDate, b: NaiveDate, he: bool) -> String {
+    let to = if he { "עד" } else { "to" };
+    let end = format!("{} {}", day_month(b, he), b.year());
     if a == b {
-        end.to_string()
-    } else if a.format("%Y%m").to_string() == b.format("%Y%m").to_string() {
-        format!("{} to {end}", a.format("%-d"))
-    } else if a.format("%Y").to_string() == b.format("%Y").to_string() {
-        format!("{} to {end}", a.format("%-d %B"))
+        end
+    } else if (a.year(), a.month()) == (b.year(), b.month()) {
+        format!("{} {to} {end}", a.day())
+    } else if a.year() == b.year() {
+        format!("{} {to} {end}", day_month(a, he))
     } else {
-        format!("{} to {end}", a.format("%-d %B %Y"))
+        format!("{} {} {to} {end}", day_month(a, he), a.year())
     }
 }
 
@@ -199,15 +235,19 @@ struct ColumnOut<'a> {
     photos: Vec<Shown<'a>>,
 }
 
-fn alt(p: &TripPhoto) -> String {
+fn alt(p: &TripPhoto, he: bool) -> String {
     if !p.caption.is_empty() {
         return p.caption.clone();
     }
     match (&p.photo.city, p.photo.taken) {
-        (Some(city), Some(at)) => format!("{city}, {}", at.format("%-d %B, %H:%M")),
+        (Some(city), Some(at)) => format!(
+            "{city}, {}, {}",
+            day_month(at.date(), he),
+            at.format("%H:%M")
+        ),
         (Some(city), None) => city.clone(),
-        (None, Some(at)) => at.format("%-d %B, %H:%M").to_string(),
-        (None, None) => "Photo".into(),
+        (None, Some(at)) => format!("{}, {}", day_month(at.date(), he), at.format("%H:%M")),
+        (None, None) => if he { "תמונה" } else { "Photo" }.into(),
     }
 }
 
@@ -223,8 +263,16 @@ struct Stub {
     detail: String,
 }
 
-fn stub(t: &Ticket) -> Stub {
+fn stub(t: &Ticket, he: bool) -> Stub {
     let kind = match t.kind {
+        TicketKind::Flight if he => "טיסה",
+        TicketKind::Train if he => "רכבת",
+        TicketKind::Bus if he => "אוטובוס",
+        TicketKind::Ferry if he => "מעבורת",
+        TicketKind::Car if he => "רכב",
+        TicketKind::Stay if he => "לינה",
+        TicketKind::Entry if he => "כרטיס",
+        TicketKind::Other if he => "הזמנה",
         TicketKind::Flight => "Flight",
         TicketKind::Train => "Train",
         TicketKind::Bus => "Bus",
@@ -237,7 +285,7 @@ fn stub(t: &Ticket) -> Stub {
     let stay = matches!(t.kind, TicketKind::Stay | TicketKind::Car);
     let when = |at: NaiveDateTime| {
         if stay {
-            at.format("%-d %B").to_string()
+            day_month(at.date(), he)
         } else {
             at.format("%H:%M").to_string()
         }
@@ -347,6 +395,7 @@ pub fn build(
         .flatten();
 
     let shown: Vec<&Ticket> = trip.tickets.iter().filter(|t| t.shown).collect();
+    let he = is_hebrew(&trip.title);
     let on = |t: &Ticket, d: NaiveDate| t.starts.is_some_and(|s| s.date() == d);
     let mut days = Vec::new();
     for (i, day) in trip.days.iter().enumerate() {
@@ -375,7 +424,7 @@ pub fn build(
                                     picture,
                                     aspect: picture.w as f64 / picture.h.max(1) as f64,
                                     caption: &p.caption,
-                                    alt: alt(p),
+                                    alt: alt(p, he),
                                     share: (c.aspect / row.aspect * 100.0).ceil() as u32,
                                 }
                             })
@@ -396,18 +445,18 @@ pub fn build(
             });
         days.push(context! {
             number => i + 1,
-            date => date(day.date),
+            date => date(day.date, he),
             title => day.title.as_str(),
             text => value(paragraphs(&day.text)),
             effort,
-            tickets => shown.iter().filter(|t| on(t, day.date)).map(|t| value(stub(t))).collect::<Vec<_>>(),
+            tickets => shown.iter().filter(|t| on(t, day.date)).map(|t| value(stub(t, he))).collect::<Vec<_>>(),
             rows => value(&rows),
         });
     }
     let apart: Vec<Stub> = shown
         .iter()
         .filter(|t| !trip.days.iter().any(|d| on(t, d.date)))
-        .map(|t| stub(t))
+        .map(|t| stub(t, he))
         .collect();
     let whole = tracks
         .iter()
@@ -440,10 +489,11 @@ pub fn build(
         look => name,
         title => trip.title.as_str(),
         subtitle => trip.subtitle.as_str(),
-        dates => dates(trip.start, trip.end),
+        he,
+        dates => dates(trip.start, trip.end, he),
         intro => value(paragraphs(&trip.intro)),
         cover => value(&pictures.cover),
-        cover_alt => trip.cover_photo().map(alt),
+        cover_alt => trip.cover_photo().map(|p| alt(p, he)),
         share,
         // Filled in when it is published, as only then the address is known.
         address => trip.published.as_ref().map(|p| p.url.trim_end_matches('/').to_string()),
@@ -565,7 +615,7 @@ pub fn build_home(
             ridge,
             title: trip.title.clone(),
             subtitle: trip.subtitle.clone(),
-            dates: dates(trip.start, trip.end),
+            dates: dates(trip.start, trip.end, is_hebrew(&trip.title)),
             look: look(trip.told_as()).0,
             href,
             colour: cover
