@@ -24,6 +24,7 @@ pub struct Inner {
     pub trips: Store,
     pub secrets: Secrets,
     pub jobs: Jobs,
+    pub vercel_api: String,
     /// Pages open now, and when the last one closed.
     pub pages: AtomicUsize,
     pub last_page: Mutex<Instant>,
@@ -49,6 +50,15 @@ pub fn new_key() -> String {
         .collect()
 }
 
+/// Vercel, or a stand-in on this computer for tests. Never anywhere else:
+/// the person's token goes there.
+fn vercel_api() -> String {
+    std::env::var("WAYLEAF_VERCEL_API")
+        .ok()
+        .filter(|a| a.starts_with("http://127.0.0.1:"))
+        .unwrap_or_else(|| crate::vercel::API.into())
+}
+
 impl App {
     pub fn new(paths: Paths, key: String, secrets: Secrets) -> Result<Self> {
         paths.create()?;
@@ -61,6 +71,7 @@ impl App {
             settings: Mutex::new(settings),
             library: RwLock::new(None),
             jobs: Jobs::default(),
+            vercel_api: vercel_api(),
             pages: AtomicUsize::new(0),
             last_page: Mutex::new(Instant::now()),
             seen_a_page: AtomicU64::new(0),

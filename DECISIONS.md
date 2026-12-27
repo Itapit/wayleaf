@@ -71,3 +71,14 @@ search on 27 December 2026; not a trademark search).
 - **Copies are drawn anew**, in web colours, so no place, camera or time is left inside a photo.
 - **Hidden from search engines** unless the trip says otherwise. Anyone with the address can still open a published site.
 - **Without the visual model, the cover is picked among photos with a sky**, or it could well be a plate of food.
+
+## Publishing
+
+- **The person's own Vercel account and token.** Wayleaf has no server, so nothing of a trip passes through anyone else.
+- **A project of its own for each trip.** If the name is taken in the account, a free one is used: a project that was
+  there before is never written to.
+- **Only changed files are sent**, so a new caption is a moment's work.
+- **The first time a site goes up twice**: its page names its own address, for the picture shown in chats, and that is
+  only known once it is up.
+- **Previewed first.** Publish is on the preview page, and says what will be sent and who can see it.
+- **The home site lists published trips only**, and is brought up to date whenever a trip is published or taken down.

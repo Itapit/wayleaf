@@ -7,8 +7,8 @@
 | 3. Story engine, GPX, collages, tickets | done |
 | 4. Local AI, opt-in external AI | done |
 | 5. Site generator and index site | done |
-| 6. Preview and publish to Vercel | next |
-| 7. Samples, tests, README, portable Windows build | |
+| 6. Preview and publish to Vercel | done |
+| 7. Samples, tests, README, portable Windows build | next |
 | 8. Design and speed polish, full verify pass | |
 
 ## Picking this up
@@ -20,3 +20,5 @@
   `npm run build` first; `CHROME` says where Chrome is).
 - The real models: `cargo test --test real_models -- --ignored --nocapture`. The caption one needs huggingface.co, so
   `.github/workflows/models.yml` runs it.
+- Publishing is tested against a stand-in (`tests/publish.rs`, `ui/e2e/publish.test.ts`). `WAYLEAF_VERCEL_API` points the
+  app at one, on 127.0.0.1 only. The real Vercel hasn't been tried: that needs a person's token.

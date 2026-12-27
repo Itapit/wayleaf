@@ -53,6 +53,10 @@
     node.style.height = "auto";
     node.style.height = `${node.scrollHeight + 2}px`;
   };
+  async function preview() {
+    await editing!.save();
+    if (editing!.saving === "saved") app.go(`/preview/${id}`);
+  }
   async function setDates() {
     const to = dating!;
     const ok = await editing!.act((rev) => ask<Trip>(`trips/${id}/dates`, { rev, ...to }));
@@ -74,6 +78,7 @@
     <button class="round flip" aria-label="Undo" title="Undo" disabled={!editing.undoable} onclick={() => editing?.undo()}><Icon name="refresh" /></button>
     <button class="round" aria-label="Redo" title="Redo" disabled={!editing.redoable} onclick={() => editing?.redo()}><Icon name="refresh" /></button>
     <button class="button options" aria-expanded={panel} onclick={() => { panel = !panel; selected = null; }}><Icon name="gear" size={18} />Options</button>
+    <button class="button main" disabled={busy} onclick={preview}><Icon name="eye" size={18} />Preview</button>
   {/if}
 </header>
 

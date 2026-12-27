@@ -50,7 +50,10 @@
   {#if scan}<Working job={scan} />{/if}
 
   {#if made.length}
-    <h1 class="hidden">Your trips</h1>
+    <div class="head own">
+      <h1 class="big">Your trips</h1>
+      <a class="button" href="/preview" {@attach link}><Icon name="globe" size={18} />Site with all trips</a>
+    </div>
     <ul class="made">
       {#each made as trip (trip.id)}
         <li>
@@ -153,6 +156,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+  }
+  .own {
+    margin: 0.5rem 0 1rem;
   }
   .big {
     font-size: 1.5rem;

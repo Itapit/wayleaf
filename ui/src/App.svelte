@@ -3,12 +3,14 @@
   import Icon from "./parts/Icon.svelte";
   import Editor from "./pages/Editor.svelte";
   import Home from "./pages/Home.svelte";
+  import Preview from "./pages/Preview.svelte";
   import Settings from "./pages/Settings.svelte";
   import Setup from "./pages/Setup.svelte";
 
   app.start();
   const notice = $derived(app.notice);
   const trip = $derived(app.path.match(/^\/trip\/([a-z0-9-]+)$/)?.[1]);
+  const preview = $derived(app.path.match(/^\/preview(?:\/([a-z0-9-]+))?$/));
   const choosing = $derived(app.path === "/folder" || (app.state !== null && !app.state.library));
 </script>
 
@@ -21,6 +23,8 @@
     <Setup />
   {:else if app.path === "/settings"}
     <Settings />
+  {:else if preview}
+    {#key app.path}<Preview id={preview[1] ?? null} />{/key}
   {:else if trip}
     {#key trip}<Editor id={trip} />{/key}
   {:else}
