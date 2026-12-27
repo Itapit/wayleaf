@@ -6,8 +6,8 @@
 | 2. Trip store and editor | done |
 | 3. Story engine, GPX, collages, tickets | done |
 | 4. Local AI, opt-in external AI | done |
-| 5. Site generator and index site | next |
-| 6. Preview and publish to Vercel | |
+| 5. Site generator and index site | done |
+| 6. Preview and publish to Vercel | next |
 | 7. Samples, tests, README, portable Windows build | |
 | 8. Design and speed polish, full verify pass | |
 

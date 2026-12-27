@@ -32,6 +32,7 @@ pub fn router(app: App) -> Router {
     Router::new()
         .nest("/api", api::router())
         .route("/open", get(open))
+        .route("/site/{*path}", get(api::sites::file))
         .fallback(page)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)

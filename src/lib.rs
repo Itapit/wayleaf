@@ -13,5 +13,6 @@ pub mod samples;
 pub mod secrets;
 pub mod server;
 pub mod settings;
+pub mod site;
 pub mod story;
 pub mod trips;

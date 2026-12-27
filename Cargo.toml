@@ -43,6 +43,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 walkdir = "2"
 dirs = "6"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+minijinja = { version = "3.1", features = ["serde"] }
+moxcms = "0.9.3"
+webp = "0.3.1"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }

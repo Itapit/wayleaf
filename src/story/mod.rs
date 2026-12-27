@@ -192,12 +192,54 @@ fn cover(library: &Library, trip: &Trip) -> Option<i64> {
         .collect();
     let pool = if wide.is_empty() { &ids } else { &wide };
     let conn = library.conn();
-    let scored = collage_picks::curate(&conn, pool, 0, true).unwrap_or_default();
+    let mut scored = collage_picks::curate(&conn, pool, 0, true).unwrap_or_default();
+    scored.sort_by(|a, b| b.score.total_cmp(&a.score));
+    let best = scored
+        .first()
+        .map(|c| c.id)
+        .or_else(|| album_suggestions::pick_cover(&conn, pool));
+    drop(conn);
+    if !seen.is_empty() {
+        return best;
+    }
+    // No model has looked: among the best few, take one with a sky.
     scored
         .iter()
-        .max_by(|a, b| a.score.total_cmp(&b.score))
+        .take(10)
         .map(|c| c.id)
-        .or_else(|| album_suggestions::pick_cover(&conn, pool))
+        .find(|id| {
+            trip.photo(*id)
+                .is_some_and(|p| has_sky(library, &p.photo).unwrap_or(false))
+        })
+        .or(best)
+}
+
+/// Whether the top of a photo looks like sky: brighter and smoother than the
+/// rest, and not the brown of a table.
+fn has_sky(library: &Library, photo: &Photo) -> Option<bool> {
+    let small = library
+        .thumb(photo, smriti::services::thumbnail::ThumbnailSize::Medium)
+        .ok()?;
+    let image = image::open(small).ok()?.thumbnail_exact(24, 24).to_rgb8();
+    let part = |rows: std::ops::Range<u32>| {
+        let light = |p: &image::Rgb<u8>| p.0.iter().map(|v| *v as f64).sum::<f64>() / 3.0;
+        let all: Vec<_> = rows
+            .flat_map(|y| (0..24).map(move |x| (x, y)))
+            .map(|(x, y)| *image.get_pixel(x, y))
+            .collect();
+        let n = all.len() as f64;
+        let mean = all.iter().map(light).sum::<f64>() / n;
+        let rough = (all.iter().map(|p| (light(p) - mean).powi(2)).sum::<f64>() / n).sqrt();
+        let blue = all
+            .iter()
+            .map(|p| p.0[2] as f64 - p.0[0] as f64)
+            .sum::<f64>()
+            / n;
+        (mean, rough, blue)
+    };
+    let (sky, rough, blue) = part(0..5);
+    let (ground, _, _) = part(14..24);
+    Some(sky > 95.0 && sky > ground * 1.05 && rough < 34.0 && blue > -12.0)
 }
 
 /// The trip's recorded tracks, from its folder.

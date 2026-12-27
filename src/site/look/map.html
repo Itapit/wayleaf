@@ -1,0 +1,10 @@
+<figure class="map" style="aspect-ratio:1000/{{ map.height|int }}">
+  <svg viewBox="0 0 1000 {{ map.height|int }}" preserveAspectRatio="none" aria-hidden="true">
+    <path class="land" fill-rule="evenodd" d="{{ map.land }}"/>
+    {% if map.borders %}<path class="border" d="{{ map.borders }}"/>{% endif %}
+    {% for r in map.routes %}<path class="route{% if r.guessed %} guessed{% endif %}" data-day="{{ r.day }}" d="{{ r.path }}"/>{% endfor %}
+  </svg>
+  {% for d in map.dots %}<i class="dot" style="left:{{ d[0] / 10 }}%;top:{{ (d[1] / map.height * 100)|round(1) }}%"></i>{% endfor %}
+  {% for t in map.towns %}<span class="town{% if t.left %} left{% endif %}{% if t.minor %} minor{% endif %}" style="left:{{ t.x }}%;top:{{ t.y }}%">{{ t.name }}</span>{% endfor %}
+  {% for p in map.pins %}<a class="pin{% if p.left %} left{% endif %}{% if not p.label %} bare{% endif %}" href="#{{ target }}-{{ p.day }}" style="left:{{ p.x }}%;top:{{ p.y }}%"{% if not p.label %} aria-label="Day {{ p.day }}"{% endif %}>{% if numbers %}<b>{{ p.day }}</b>{% endif %}{% if p.label %}<span dir="auto">{{ p.label }}</span>{% endif %}</a>{% endfor %}
+</figure>

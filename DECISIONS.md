@@ -58,3 +58,16 @@ search on 27 December 2026; not a trademark search).
   original, its name or its exact place. `sent-to-claude.txt` in the trip's folder lists everything that was sent.
 - **Claude Opus 5.6 keeps what it receives for 30 days**, so Settings says so. Another model can be set.
 - **Keys live in the computer's key store**, never on the drive, so a lost drive gives nobody access.
+
+## The sites
+
+- **Plain files.** HTML, one style sheet, a small script, WebP photos. A site works opened from the folder, from any host,
+  and without scripts. It loads nothing from other servers: no tracking, no map or font service.
+- **Each kind of trip has its own look.** A trek is led by its own hills: the height profile cuts the cover and fills in
+  as you scroll. A beach week is one wide, quiet column. City, road trip and classic have theirs.
+- **Maps are drawn from bundled borders** with town names, not from a map service, which would learn where every trip went.
+  They show coast, borders, towns and the way, not streets.
+- **At most 20 MB a site** (Settings changes it). Photos start at 1800 pixels and step down only when a trip needs it.
+- **Copies are drawn anew**, in web colours, so no place, camera or time is left inside a photo.
+- **Hidden from search engines** unless the trip says otherwise. Anyone with the address can still open a published site.
+- **Without the visual model, the cover is picked among photos with a sky**, or it could well be a plate of food.

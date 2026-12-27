@@ -2,6 +2,7 @@
 
 mod ai;
 mod library;
+pub mod sites;
 mod trips;
 
 use axum::http::StatusCode;
@@ -15,6 +16,7 @@ pub fn router() -> Router<App> {
         .merge(library::routes())
         .merge(trips::routes())
         .merge(ai::routes())
+        .merge(sites::routes())
 }
 
 /// An error as the pages show it: one plain sentence.

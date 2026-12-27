@@ -1,0 +1,312 @@
+//! The finished sites: what is in them, and what must never be.
+
+mod common;
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use axum::http::StatusCode;
+use common::{ask, send};
+use serde_json::{json, Value};
+use wayleaf::app::App;
+use wayleaf::jobs::Handle;
+use wayleaf::site::{self, Home};
+use wayleaf::story::{self, From};
+use wayleaf::trips::{Crop, MapDetail, Style, Ticket, TicketKind, Trip};
+
+async fn trip(app: &App, start: &str, end: &str) -> Trip {
+    let library = app.library().unwrap();
+    let days = From::Dates(start.parse().unwrap(), end.parse().unwrap());
+    app.trips.add(story::make(&library, days).unwrap()).unwrap()
+}
+
+async fn build(app: &App, id: &str) -> Trip {
+    let (app, id) = (app.clone(), id.to_string());
+    tokio::task::spawn_blocking(move || site::build_and_note(&app, &id, &Handle::quiet()).unwrap())
+        .await
+        .unwrap()
+}
+
+fn page(app: &App, id: &str) -> String {
+    std::fs::read_to_string(site::folder(&app.paths.trips, id).join("index.html")).unwrap()
+}
+
+/// Everything the page and its style sheet name is there, and all of it is
+/// the site's own.
+fn check_links(dir: &Path) {
+    let html = std::fs::read_to_string(dir.join("index.html")).unwrap();
+    let mut named = HashSet::new();
+    for part in html.split('"').skip(1).step_by(2) {
+        for one in part.split(", ") {
+            let one = one.split(' ').next().unwrap();
+            if one.starts_with("img/") || one.starts_with("assets/") || one == "icon.svg" {
+                assert!(dir.join(one).is_file(), "{one} is missing");
+                named.insert(one.to_string());
+            }
+        }
+    }
+    assert!(named.len() > 5);
+    for css in std::fs::read_dir(dir.join("assets")).unwrap().flatten() {
+        if css.path().extension().is_some_and(|e| e == "css") {
+            let text = std::fs::read_to_string(css.path()).unwrap();
+            for font in text.split("url(").skip(1) {
+                let font = font.split(')').next().unwrap();
+                assert!(dir.join("assets").join(font).is_file(), "{font}");
+            }
+            assert!(!text.contains("http"));
+        }
+    }
+    for file in std::fs::read_dir(dir.join("img")).unwrap().flatten() {
+        let name = format!("img/{}", file.file_name().to_string_lossy());
+        assert!(named.contains(&name), "{name} is there for nothing");
+    }
+    for outside in ["src=\"http", "href=\"http", "url(http"] {
+        assert!(!html.contains(outside));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trek_becomes_a_site() {
+    let (app, _home) = common::app().await;
+    let before = common::fingerprint(&common::samples().photos);
+    let trip = trip(&app, "2026-04-03", "2026-04-06").await;
+    let gpx = std::fs::read(&common::samples().gpx).unwrap();
+    let uri = format!("/api/trips/{}/tracks?name=way.gpx", trip.id);
+    assert_eq!(send(&app, "POST", &uri, gpx).await.0, StatusCode::OK);
+    let first = trip.days[0].photos[0].photo.id;
+    app.trips
+        .change(&trip.id, None, |t| {
+            t.title = "ים אל ים <b>".into();
+            t.photo(first).unwrap();
+            t.photos_mut().next().unwrap().crop = Some(Crop {
+                x: 0.25,
+                y: 0.0,
+                w: 0.5,
+                h: 1.0,
+            });
+            t.photos_mut().next().unwrap().caption = "The first \"step\"".into();
+            t.tickets = vec![
+                Ticket {
+                    id: "a".into(),
+                    kind: TicketKind::Bus,
+                    title: String::new(),
+                    from: "Haifa".into(),
+                    to: "Nahariya".into(),
+                    starts: Some("2026-04-03T06:10:00".parse().unwrap()),
+                    ends: None,
+                    detail: "Line 271".into(),
+                    private: "SECRET-REF".into(),
+                    file: Some("secret-ticket.pdf".into()),
+                    shown: true,
+                },
+                Ticket {
+                    id: "b".into(),
+                    kind: TicketKind::Stay,
+                    title: "Hidden hostel".into(),
+                    from: String::new(),
+                    to: String::new(),
+                    starts: None,
+                    ends: None,
+                    detail: String::new(),
+                    private: String::new(),
+                    file: None,
+                    shown: false,
+                },
+            ];
+            Ok(())
+        })
+        .unwrap();
+    let trip = build(&app, &trip.id).await;
+    let built = trip.built.clone().unwrap();
+    assert_eq!((built.rev, built.photos), (trip.rev, trip.photos().count()));
+    assert!(built.bytes < 20_000_000);
+
+    let dir = site::folder(&app.paths.trips, &trip.id);
+    check_links(&dir);
+    let html = page(&app, &trip.id);
+    assert!(html.contains("ים אל ים &lt;b&gt;") && !html.contains("ים <b>"));
+    assert!(html.contains("class=\"trek\"") && html.contains("class=\"spine\""));
+    assert_eq!(html.matches("<article").count(), 4);
+    assert_eq!(html.matches("class=\"route\"").count(), 4);
+    assert!(html.contains("km on foot in 4 days"));
+    assert!(html.contains("Haifa to Nahariya") && html.contains("06:10"));
+    assert!(html.contains("noindex"));
+
+    // Nothing hidden, nothing private: not in the page, not in a photo.
+    let paths: Vec<&str> = trip.photos().map(|p| p.photo.path.as_str()).collect();
+    for file in walkdir::WalkDir::new(&dir).into_iter().flatten() {
+        if !file.file_type().is_file() {
+            continue;
+        }
+        let bytes = std::fs::read(file.path()).unwrap();
+        let has = |what: &str| bytes.windows(what.len()).any(|w| w == what.as_bytes());
+        for secret in [
+            "SECRET-REF",
+            "secret-ticket",
+            "Hidden hostel",
+            "Exif",
+            "EXIF",
+            "GPSL",
+        ] {
+            assert!(!has(secret), "{secret} in {}", file.path().display());
+        }
+        for path in &paths {
+            assert!(!has(path.rsplit('/').next().unwrap()), "{path}");
+        }
+    }
+
+    // The crop: half as wide as the photo.
+    let p = trip.photo(first).unwrap();
+    let whole = p.photo.w as f64 / p.photo.h as f64;
+    let shown = html
+        .split("<a class=\"ph\"")
+        .nth(1)
+        .and_then(|a| a.split("aspect-ratio:").nth(1)?.split(';').next())
+        .and_then(|a| a.split_once('/'))
+        .map(|(w, h)| w.parse::<f64>().unwrap() / h.parse::<f64>().unwrap())
+        .unwrap();
+    assert!(
+        (shown / (whole / 2.0) - 1.0).abs() < 0.02,
+        "{shown} {whole}"
+    );
+
+    // The same trip again makes the same photos, and leaves nothing old.
+    let stamp = |dir: &Path| common::fingerprint(&dir.join("img"));
+    let was = stamp(&dir);
+    std::fs::write(dir.join("old.html"), "x").unwrap();
+    build(&app, &trip.id).await;
+    assert_eq!(stamp(&dir), was);
+    assert!(!dir.join("old.html").exists());
+    assert_eq!(common::fingerprint(&common::samples().photos), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_beach_week_is_calm_and_a_rough_map_is_rough() {
+    let (app, _home) = common::app().await;
+    let made = trip(&app, "2026-07-11", "2026-07-17").await;
+    let trip = build(&app, &made.id).await;
+    let html = page(&app, &trip.id);
+    assert!(html.contains("class=\"beach\"") && !html.contains("class=\"spine\""));
+    assert!(html.contains("class=\"map\"") && html.contains("class=\"dot\""));
+    check_links(&site::folder(&app.paths.trips, &trip.id));
+
+    app.trips
+        .change(&trip.id, None, |t| {
+            t.map = MapDetail::Rough;
+            Ok(())
+        })
+        .unwrap();
+    build(&app, &trip.id).await;
+    let html = page(&app, &trip.id);
+    assert!(html.contains("class=\"map\"") && !html.contains("class=\"dot\""));
+    app.trips
+        .change(&trip.id, None, |t| {
+            t.map = MapDetail::Off;
+            Ok(())
+        })
+        .unwrap();
+    build(&app, &trip.id).await;
+    assert!(!page(&app, &trip.id).contains("class=\"map\""));
+
+    // Each of the other looks builds too.
+    for style in [Style::City, Style::Road, Style::Classic] {
+        app.trips
+            .change(&trip.id, None, |t| {
+                t.style = Some(style);
+                t.map = MapDetail::Exact;
+                Ok(())
+            })
+            .unwrap();
+        build(&app, &trip.id).await;
+        check_links(&site::folder(&app.paths.trips, &trip.id));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_small_limit_is_kept() {
+    let (app, _home) = common::app().await;
+    let made = trip(&app, "2026-07-11", "2026-07-17").await;
+    let (library, trips) = (app.library().unwrap(), app.paths.trips.clone());
+    let built = tokio::task::spawn_blocking(move || {
+        site::build(&library, &trips, &made, 2_300_000, &Handle::quiet()).unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(built.bytes <= 2_300_000, "{}", built.bytes);
+    assert!(built.photos > 10);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_home_site_and_who_can_see_what() {
+    let (app, _home) = common::app().await;
+    let a = trip(&app, "2026-07-11", "2026-07-13").await;
+    let b = trip(&app, "2026-04-03", "2026-04-04").await;
+    for id in [&a.id, &b.id] {
+        build(&app, id).await;
+    }
+    app.trips
+        .note(&a.id, |t| {
+            t.published = Some(wayleaf::trips::Published {
+                at: chrono::Utc::now(),
+                rev: t.rev,
+                project: "a".into(),
+                url: "https://a-trip.vercel.app".into(),
+            })
+        })
+        .unwrap();
+    let all = app.trips.all();
+    let make = |kind| site::build_home(&app.paths.trips, &all, "Our <trips>", kind, None).unwrap();
+    assert_eq!(make(Home::Preview).photos, 2);
+    assert_eq!(make(Home::Published).photos, 1);
+    let read = |kind: Home| {
+        std::fs::read_to_string(kind.folder(&app.paths.trips).join("index.html")).unwrap()
+    };
+    let here = read(Home::Preview);
+    assert!(here.contains("Our &lt;trips&gt;"));
+    assert!(
+        here.contains(&format!("{}/site/index.html", b.id).replace('/', "&#x2f;"))
+            || here.contains(&format!("{}/site/index.html", b.id))
+    );
+    // A trip that isn't published isn't hinted at.
+    let there = read(Home::Published);
+    assert!(there.contains("a-trip.vercel.app") && !there.contains(&b.id));
+
+    // The preview serves sites and nothing else.
+    let get = |path: String| {
+        let app = app.clone();
+        async move { send(&app, "GET", &path, vec![]).await }
+    };
+    let (status, body) = get(format!("/site/{}/site/index.html", a.id)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.as_str().unwrap().contains("<!doctype html>"));
+    for path in [
+        format!("/site/{}/trip.json", a.id),
+        format!("/site/{}/site/../trip.json", a.id),
+        format!("/site/{}/site/..%2ftrip.json", a.id),
+        format!("/site/{}/site/%2e%2e/trip.json", a.id),
+        "/site/.home/preview/..%5c..%5cx".to_string(),
+        "/site/../WayleafData/site/settings.json".to_string(),
+    ] {
+        let (status, body) = get(path.clone()).await;
+        assert!(!body.to_string().contains("\"rev\""), "{path}");
+        assert_ne!((status, body.is_object()), (StatusCode::OK, true), "{path}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn built_through_the_app() {
+    let (app, _home) = common::app().await;
+    let trip = trip(&app, "2026-07-11", "2026-07-12").await;
+    let job = ask(&app, "POST", &format!("/api/trips/{}/site", trip.id), None).await;
+    let id = job["id"].as_u64().unwrap();
+    for _ in 0..600 {
+        let job = app.jobs.get(id).unwrap();
+        let job: Value = serde_json::to_value(job).unwrap();
+        if job["state"] != "running" {
+            assert_eq!(job["state"], json!("done"), "{job}");
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(app.trips.load(&trip.id).unwrap().built.is_some());
+}

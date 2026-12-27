@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" class="home">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title }}</title>
+{% if not searchable %}<meta name="robots" content="noindex,nofollow">{% endif %}
+<meta property="og:title" content="{{ title }}">
+{% if address %}<meta property="og:url" content="{{ address }}/">{% endif %}
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{ css }}">
+</head>
+<body>
+<header class="top">
+  <h1 dir="auto">{{ title }}</h1>
+  <p>{% if count %}{{ count }} trip{% if count != 1 %}s{% endif %}, {{ photos }} photos{% else %}The first trip will show up here.{% endif %}</p>
+</header>
+<main>
+  {% for year, trips in years %}
+  <section>
+    <h2>{{ year }}</h2>
+    <div class="trips c{{ trips|length }}">
+      {% for t in trips %}
+      <a class="trip {{ t.look }}" href="{{ t.href }}">
+        <span class="cover" style="background:{{ t.colour }}">{% if t.cover %}<img src="{{ t.small }}" srcset="{{ t.small }} {{ t.small_w }}w, {{ t.cover }} {{ t.w }}w" sizes="(max-width:45rem) 100vw, 60vw" width="{{ t.w }}" height="{{ t.h }}" alt=""{% if loop.index > 2 %} loading="lazy"{% endif %}>{% endif %}{% if t.ridge %}<svg class="edge" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="{{ t.ridge }}"/></svg>{% elif t.look == "beach" %}<svg class="edge" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 46C120 26 260 24 420 40S760 62 940 46S1130 30 1200 38V60H0Z"/></svg>{% endif %}</span>
+        <strong dir="auto">{{ t.title }}</strong>
+        <span class="dates">{{ t.dates }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  {% if map %}<section class="where"><h2>Where</h2>{% with target = "", numbers = false %}{% include "map" %}{% endwith %}</section>{% endif %}
+</main>
+</body>
+</html>

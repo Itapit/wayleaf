@@ -1,0 +1,15 @@
+/* Day by day, and nothing in the way of the photos. */
+:root{--ground:#fff;--ink:#22302b;--quiet:#5c6d66;--mark:#1f7a4d;--sea:#cfe2e6;--land:#f1f4ee;--panel:#f1f5f2;--gap:8px;--round:4px;--body:Assistant,system-ui,sans-serif}
+.cover{height:min(70vh,54vw);min-height:20rem;margin:1.25rem 1.25rem 0;border-radius:var(--round)}
+.name{display:grid;gap:.75rem;max-width:76rem;margin:0 auto;padding:2rem 1.5rem 0}
+h1{font:700 clamp(2.75rem,6.5vw,5rem)/1 Rubik,system-ui,sans-serif;letter-spacing:-.02em}
+.sub{font-size:1.35rem;color:var(--quiet)}
+main{max-width:76rem;margin:0 auto;padding:0 1.5rem}
+.intro{max-width:42rem;padding-top:2rem;font-size:1.25rem}
+.intro p+p{margin-top:1rem}
+.map{margin-top:3rem;border-radius:var(--round)}
+.day{padding-top:5rem}
+.day>header{display:grid;gap:.4rem;max-width:42rem;margin-bottom:1.5rem}
+.date{color:var(--mark);font-weight:600}
+h2{font:700 clamp(1.75rem,3.4vw,2.75rem)/1.08 Rubik,system-ui,sans-serif}
+@media (max-width:45rem){.cover{margin:0;border-radius:0}.name,main{padding-inline:1rem}}

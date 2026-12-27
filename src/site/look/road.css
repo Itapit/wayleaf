@@ -1,0 +1,18 @@
+/* One long line with many stops: the map leads. */
+:root{--ground:#e9ecea;--ink:#20272b;--quiet:#566166;--mark:#e08a00;--sea:#b9ccd4;--land:#f7f8f5;--panel:#f7f8f5;--gap:8px;--round:6px;--body:Rubik,system-ui,sans-serif}
+.cover{height:min(66vh,56vw);min-height:20rem}
+.name{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:.75rem 2rem;padding:1.75rem 1.5rem;background:var(--ink);color:#fff}
+h1{font:900 clamp(2.75rem,8vw,7rem)/.92 Rubik,system-ui,sans-serif;letter-spacing:-.03em}
+.sub{max-width:26rem;font-size:1.25rem;line-height:1.4}
+main{max-width:82rem;margin:0 auto;padding:0 1.5rem}
+.intro{max-width:44rem;padding-top:3rem;font-size:1.25rem}
+.intro p+p{margin-top:1rem}
+.map{margin-top:2.5rem;border-radius:var(--round)}
+.route{stroke-width:6}
+.day{position:relative;margin-top:4.5rem;padding-left:3.5rem;scroll-margin-top:2rem}
+.day::before{content:"";position:absolute;left:.75rem;top:.4rem;bottom:-4.5rem;width:.5rem;background:repeating-linear-gradient(var(--mark) 0 2.25rem,transparent 2.25rem 3.75rem)}
+.day:last-child::before{bottom:0}
+.day>header{display:grid;gap:.5rem;max-width:44rem;margin-bottom:1.5rem}
+.date{font-weight:600}
+h2{font:800 clamp(2rem,4.5vw,3.5rem)/1 Rubik,system-ui,sans-serif;letter-spacing:-.02em}
+@media (max-width:45rem){.name{padding:1.25rem 1rem}main{padding:0 1rem}.day{padding-left:1.75rem}.day::before{left:0;width:.375rem}}
