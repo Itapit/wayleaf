@@ -20,10 +20,16 @@ pub fn samples() -> &'static Made {
         let mut drawn = std::hash::DefaultHasher::new();
         include_str!("../../src/samples.rs").hash(&mut drawn);
         let kept = tmp.join(format!("samples-{:016x}", drawn.finish()));
-        if !kept.is_dir() {
+        // A build cache can keep the folders and drop the files in them.
+        let whole = std::fs::read_to_string(kept.join("count"))
+            .is_ok_and(|n| n == files(&kept.join("Photos")).to_string());
+        if !whole {
+            let _ = std::fs::remove_dir_all(&kept);
             let making = tmp.join(format!("samples-making-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&making);
             samples::make(&making, true).expect("samples");
+            let count = files(&making.join("Photos")).to_string();
+            std::fs::write(making.join("count"), count).unwrap();
             // Another test program may have been first.
             if std::fs::rename(&making, &kept).is_err() {
                 let _ = std::fs::remove_dir_all(&making);
@@ -39,13 +45,17 @@ pub fn samples() -> &'static Made {
         Made {
             photos: own.join("Photos"),
             gpx: own.join("sea-to-sea.gpx"),
-            count: walkdir::WalkDir::new(own.join("Photos"))
-                .into_iter()
-                .flatten()
-                .filter(|e| e.file_type().is_file())
-                .count(),
+            count: files(&own.join("Photos")),
         }
     })
+}
+
+fn files(dir: &Path) -> usize {
+    walkdir::WalkDir::new(dir)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .count()
 }
 
 pub fn copy_dir(from: &Path, to: &Path) {
