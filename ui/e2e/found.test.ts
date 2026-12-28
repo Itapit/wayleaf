@@ -13,7 +13,7 @@ before(async () => {
     await ask("library", { path });
     while ((await ask("state")).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 200));
   }, app.photos);
-  await app.page.goto(`${app.address}/`);
+  await app.page.goto(`${app.address}/trips`);
   await app.page.getByRole("heading", { name: "Are these trips?" }).waitFor();
 });
 after(() => app?.stop());

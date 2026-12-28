@@ -113,7 +113,7 @@ async function first(page: Page, ask: Ask) {
   assert.equal(seen, 640, `the HEIC photo: ${seen}`);
   say("an iPhone photo opens");
 
-  await page.goto(new URL("/", page.url()).href);
+  await page.goto(new URL("/trips", page.url()).href);
   await page.locator("li").filter({ hasText: "July 2026" }).getByRole("button", { name: /^Make this trip/ }).click();
   await page.getByLabel("Title", { exact: true }).fill("On the drive");
   await page.getByText("Saved", { exact: true }).waitFor();
@@ -154,6 +154,7 @@ async function addPhotos(page: Page, ask: Ask) {
 async function again(page: Page, ask: Ask) {
   const state = await wait("the photos", 30, async () => ((s) => s.library && s)(await ask("state")));
   assert.equal(state.missing, null);
+  await page.getByRole("link", { name: "Trips" }).click();
   await page.locator("a").filter({ hasText: "On the drive" }).first().click();
   await page.getByLabel("Title", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Title", { exact: true }).inputValue(), "On the drive");

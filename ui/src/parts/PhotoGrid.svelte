@@ -71,7 +71,16 @@
     return out;
   });
 
-  const start = () => box.getBoundingClientRect().top + scrollY;
+  /** The bar that stays at the top of the window. */
+  const BAR = 64;
+  const start = () => box.getBoundingClientRect().top + scrollY - BAR;
+  /** The last month that has reached the top; at the very end, the last one. */
+  const month = $derived(
+    Math.max(0, exact + windowHeight >= placed.height ? marks.length - 1 : marks.findLastIndex((m) => m.top <= exact + 20)),
+  );
+  $effect(() => {
+    now = marks[month]?.month ?? "";
+  });
 
   function look() {
     const deep = scrollY - start();
@@ -83,25 +92,27 @@
       clearTimeout(slow);
       slow = window.setTimeout(() => (rushing = false), 120);
     }
-    const first = placed.rows[rowAt(placed.rows, Math.max(0, deep + 70))];
-    now = first ? (groups.find((g) => g.to > first.tiles[0]!.at)?.key.slice(0, 7) ?? "") : "";
   }
 
   /** Remember the place, by photo: rows change with the window and with new photos. */
   function scrolled() {
+    // The page before this one was longer: that isn't the person scrolling.
+    const first = placed.rows[rowAt(placed.rows, scrollY - start())];
+    if (!first) return;
     look();
-    const first = placed.rows[rowAt(placed.rows, exact)];
-    if (exact < 40 || !first) left.delete(view);
+    if (exact < 40) left.delete(view);
     else left.set(view, { id: ids[first.tiles[0]!.at]!, past: exact - first.top });
   }
 
   $effect(() => {
-    const { rows } = placed;
+    const { rows, height } = placed;
     untrack(() => {
       if (!rows.length) return;
       const was = left.get(view);
       const at = was ? ids.indexOf(was.id) : -1;
       const to = at < 0 ? undefined : rowOf(rows, at);
+      // There is nowhere to scroll to before the page is that long.
+      box.style.height = `${height}px`;
       if (was && to) scrollTo(0, start() + to.top + Math.min(was.past, to.photos + to.height));
       look();
     });
@@ -121,7 +132,7 @@
     const to = rowOf(placed.rows, at);
     if (!to) return;
     const top = start() + to.top + to.photos;
-    if (top < scrollY + 80 || top + to.height > scrollY + windowHeight - 80) scrollTo(0, top - (windowHeight - to.height) / 2);
+    if (top < scrollY + 20 || top + to.height > scrollY + windowHeight - 80) scrollTo(0, top - (windowHeight - to.height) / 2);
     look();
     requestAnimationFrame(() => box.querySelector<HTMLElement>(`[data-at="${at}"]`)?.focus({ preventScroll: true }));
   }
@@ -192,7 +203,7 @@
     {/each}
   {/each}
 </div>
-<Rail {marks} height={placed.height} {windowHeight} depth={exact} go={(top) => scrollTo(0, start() + top)} />
+<Rail {marks} at={month} height={placed.height} {windowHeight} depth={exact} go={(top) => scrollTo(0, start() + top)} />
 
 <style>
   .photos {

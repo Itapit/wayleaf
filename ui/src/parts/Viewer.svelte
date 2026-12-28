@@ -48,6 +48,7 @@
   });
 
   const it = $derived(about?.photo.id === id ? about : null);
+  const size = (bytes: number) => (bytes < 1e5 ? `${Math.ceil(bytes / 1000)} KB` : megabytes(bytes));
   const step = (by: number) => ids[at + by] !== undefined && move(at + by);
 
   function key(e: KeyboardEvent) {
@@ -121,7 +122,7 @@
           {/if}
           <h3>File</h3>
           <p class="file"><bdi>{it.photo.path.split("/").at(-1)}</bdi></p>
-          <p class="quiet">{[it.photo.w && it.photo.h ? `${it.photo.w} × ${it.photo.h}` : "", megabytes(it.bytes)].filter(Boolean).join(", ")}</p>
+          <p class="quiet">{[it.photo.w && it.photo.h ? `${it.photo.w} × ${it.photo.h}` : "", size(it.bytes)].filter(Boolean).join(", ")}</p>
           {#if it.photo.path.includes("/")}<p class="quiet file"><bdi>{it.photo.path.split("/").slice(0, -1).join("/")}</bdi></p>{/if}
           {#if it.camera}<p class="quiet">{it.camera}</p>{/if}
         {/if}

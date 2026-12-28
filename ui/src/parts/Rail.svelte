@@ -4,11 +4,12 @@
 
   let {
     marks,
+    at,
     height,
     windowHeight,
     depth,
     go,
-  }: { marks: { month: string; top: number }[]; height: number; windowHeight: number; depth: number; go: (top: number) => void } = $props();
+  }: { marks: { month: string; top: number }[]; at: number; height: number; windowHeight: number; depth: number; go: (top: number) => void } = $props();
 
   let track = $state<HTMLElement>();
   let long = $state(0);
@@ -19,7 +20,6 @@
 
   const most = $derived(Math.max(1, height - windowHeight * 0.6));
   const share = (top: number) => Math.min(1, Math.max(0, top / most));
-  const at = $derived(Math.max(0, marks.findLastIndex((m) => m.top <= depth + 90)));
   const years = $derived.by(() => {
     const out: { year: string; y: number }[] = [];
     let before = "";
@@ -28,6 +28,15 @@
       const y = share(top) * long;
       if (year !== before && /^\d/.test(year) && (!out.length || y - out.at(-1)!.y >= 24)) out.push({ year, y });
       before = year;
+    }
+    return out;
+  });
+  /** A dot for each month, where they aren't too close. */
+  const dots = $derived.by(() => {
+    const out: number[] = [];
+    for (const { top } of marks) {
+      const y = share(top) * long;
+      if (y - (out.at(-1) ?? -9) >= 9 && years.every((s) => Math.abs(s.y - y) > 13)) out.push(y);
     }
     return out;
   });
@@ -78,6 +87,7 @@
     aria-label="Go to a month" aria-valuemin={0} aria-valuemax={marks.length - 1} aria-valuenow={at} aria-valuetext={monthName(marks[at]!.month)}
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => !dragging && (pointer = null)} onkeydown={key}>
     {#each years as { year, y } (year)}<span class="year" style:top="{y}px">{year}</span>{/each}
+    {#each dots as y (y)}<span class="dot" style:top="{y}px"></span>{/each}
     <span class="here" style:top="{share(depth) * long}px"></span>
     {#if under}<span class="bubble" style:top="{pointer}px">{monthName(under.month)}</span>{/if}
   </div>
@@ -103,6 +113,15 @@
     right: 0.75rem;
     color: var(--quiet);
     font-size: 0.8125rem;
+    transform: translateY(-50%);
+  }
+  .dot {
+    position: absolute;
+    right: 1.4rem;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--line);
     transform: translateY(-50%);
   }
   .here {
@@ -138,7 +157,8 @@
     .rail.live {
       opacity: 1;
     }
-    .year {
+    .year,
+    .dot {
       display: none;
     }
     .dragging .year {

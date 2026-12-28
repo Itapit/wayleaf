@@ -82,7 +82,7 @@ test("start fresh asks first, and go back brings the names in again", async () =
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   // The found trips show their pictures under the new numbers.
-  await page.goto(`${app.address}/`);
+  await page.goto(`${app.address}/trips`);
   await page.getByRole("button", { name: /Make this trip/ }).first().waitFor();
   assert.deepEqual(app.errors, []);
 });
