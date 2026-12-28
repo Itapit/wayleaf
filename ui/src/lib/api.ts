@@ -351,7 +351,10 @@ export interface Settings {
     size: ModelSize;
     fits: ModelSize;
     fits_bytes: number;
-    computer: { memory: number; free: number; cores: number };
+    /** What uses the graphics card, when there is a card that helps. */
+    card: Model | null;
+    card_failed: boolean;
+    computer: { memory: number; free: number; cores: number; card: { name: string; memory: number } | null };
     unused: number;
   };
 }

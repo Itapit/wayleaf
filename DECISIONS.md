@@ -170,8 +170,10 @@ search on 27 December 2026; not a trademark search).
 
   The large one is as quick as the medium one because only a part of it works at a time. It takes 24 GB of memory. The first
   time was measured with it shrunk to 2 bits, which fits the test computer, the second with the file Wayleaf downloads.
-- **Not taken:** Qwen4 35B (3 December 2026, Apache 2.0) needs a newer llama.cpp than the one Smriti ships, so it is to be
-  tried with task 14. Muse Glimmer 30B and Qwen3.8 27B do all their work at once and need a graphics card.
+- **Not taken:** Qwen4 35B (3 December 2026, Apache 2.0). In the llama.cpp build for graphics cards it runs, and its first three
+  captions were good, but on the processor a photo took about 100 seconds, where Qwen3.6 took 11 to 17. It is also 32 GB to
+  download, and there was no real card to time it on. Muse Glimmer 30B and Qwen3.8 27B do all their work at once and need a
+  graphics card.
 - **Hebrew goes by way of English.** The photo is captioned in English and Hy-MT3 7B translates (5.1 GB, Apache 2.0), one model
   in memory at a time. Of 16 lines it got all but a word or two right, with he and she as they should be. TranslateGemma
   12B, used until then, spelled the same name in different ways and made Tal a man in one line and a woman in the next. Hy-MT3
@@ -180,7 +182,16 @@ search on 27 December 2026; not a trademark search).
   Latin one in Hebrew letters, now and then wrong. So the caption is written with a stand-in that the model does well with,
   and Wayleaf puts the name back as it was typed. When a name got lost on the way, the photo has no caption. A
   Hebrew line that begins with a Latin name gets an unseen right to left mark, or the page would turn it around.
-- **The processor does the work, not the graphics card.** The llama.cpp that Smriti ships is built that way.
+- **A graphics card is used when it has 6 GB or more**, through llama.cpp's own Vulkan build for Windows (31 MB, pinned and
+  checked). Vulkan works with NVIDIA, AMD and Intel, where the CUDA build is for NVIDIA alone and far bigger. Windows says
+  whether there is a real card, so that graphics inside a processor, which borrow the computer's memory, don't count.
+- **The card adds room for a bigger model.** What it can't hold, llama.cpp leaves to the processor by itself. 1.5 GB of it stay
+  free for the screen.
+- **When in doubt, the processor.** If the card's driver hangs, the model doesn't start on it, says nonsense to a question with
+  a known answer, or stops halfway through a trip, the processor goes on with the same job, and the card rests until Wayleaf
+  is started again. Settings says so.
+- **Not tried on a real card.** There is none in the build computer or in GitHub Actions. The whole way was run with a driver
+  that plays a card on the processor (Mesa's lavapipe), which shows that it works, not how fast it is.
 - **A few captions a day.** One for every three photos and three at most, counting the person's own. Photos with named people
   go first, then a birthday or a feast, the trip's first and last photo, and favourites. Two of the same people within ten
   minutes never both get one. A photo with nothing of that has none, and "Write a caption" on the photo still makes one.

@@ -295,7 +295,7 @@ shifting across midnight and undoing it.
 Call Smriti's `taste::learn` after the visual model runs, then (second PR) learn from photos swapped in and out in the editor
 with a Settings switch and reset button. Only affects new picks.
 
-### [ ] 14. Use the graphics card when there is one
+### [x] 14. Use the graphics card when there is one
 
 Right after 23, since the best models need it. Offer llama.cpp's Windows Vulkan build as an optional, pinned and checked
 download. Detect the card and its memory, pick the model to match (`Computer` in `src/ai/local.rs`), and fall back cleanly to

@@ -70,7 +70,8 @@ async fn the_caption_model_writes_captions() {
         Ok("large") => Size::Large,
         _ => Size::Small,
     };
-    local::install(&app.paths, size, "Hebrew", &job)
+    let computer = local::Computer::here(&app.paths);
+    local::install(&app.paths, &computer, size, "Hebrew", &job)
         .await
         .unwrap();
     assert!(local::ready(&app.paths, size, "Hebrew"));
