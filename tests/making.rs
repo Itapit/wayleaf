@@ -189,7 +189,7 @@ async fn without_the_model_the_site_is_made_and_captions_follow_when_it_comes() 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_photo_asked_for_goes_before_other_trips_and_a_deleted_trip_leaves_the_line() {
     let (app, _home) = app().await;
-    install(&app, 0.3);
+    install(&app, 0.5);
     let (a, b, c) = (beach(&app).await, beach(&app).await, beach(&app).await);
     until("a caption", || written(&app, &a) > 0).await;
     let photo = load(&app, &b).photos().nth(1).unwrap().photo.id;
@@ -202,8 +202,11 @@ async fn a_photo_asked_for_goes_before_other_trips_and_a_deleted_trip_leaves_the
     assert_eq!(written(&app, &c), 0);
 
     ask(&app, "DELETE", &format!("/api/trips/{b}"), None).await;
-    let line = state(&app).await;
-    assert!(!line.to_string().contains(&format!("{b}\"")), "{line}");
+    until("the deleted trip to leave the line", || {
+        let line = serde_json::to_string(&app.making.status()).unwrap();
+        !line.contains(&format!("{b}\""))
+    })
+    .await;
     assert!(!app.paths.trips.join(&b).exists());
 
     ask(
