@@ -83,7 +83,7 @@ impl Faces {
 fn within(crop: Option<Crop>, x: f64, y: f64) -> Option<f64> {
     let Some(c) = crop else { return Some(x) };
     let inside = x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h;
-    inside.then(|| (x - c.x) / c.w)
+    inside.then_some((x - c.x) / c.w)
 }
 
 /// The faces in these photos. Someone the person set aside stays unnamed.
