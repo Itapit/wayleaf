@@ -1,9 +1,9 @@
 <script lang="ts">
   // Choose photos already in Wayleaf: for one day of the trip, or from anywhere
   // in the library (by month or from the "No date" list).
-  import { ask, photo, type Photo, type PhotoMonths, type PhotoPage, type Trip } from "../lib/api";
+  import { ask, type Photo, type PhotoMonths, type PhotoPage, type Trip } from "../lib/api";
   import { added, type Editing } from "../lib/editing.svelte";
-  import { app } from "../lib/app.svelte";
+  import { app, photo } from "../lib/app.svelte";
   import { clock, count, likelyDay, weekday } from "../lib/words";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";

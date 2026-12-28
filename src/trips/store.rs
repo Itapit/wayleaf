@@ -1,12 +1,13 @@
 //! Reading and writing trips.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use anyhow::{anyhow, bail, Context, Result};
 
 use super::{slug, Trip};
-use crate::engine::Library;
+use crate::engine::{Library, Photo};
 use crate::paths::write_atomic;
 
 /// Someone else (another tab) changed the trip since it was read.
@@ -151,6 +152,30 @@ impl Store {
         Ok(trip)
     }
 
+    /// Keep a trip whose photos were pointed at the index as it is now. Not a
+    /// change of the person's, so the number only goes up when photos have
+    /// new numbers: a page still holding the old ones must load it again.
+    /// `None` when the trip was changed since `before` was read.
+    pub fn renew(&self, before: &Trip, mut fresh: Trip) -> Result<Option<Trip>> {
+        let _one = self.writing.lock().unwrap_or_else(|e| e.into_inner());
+        if self.load(&before.id)? != *before {
+            return Ok(None);
+        }
+        let numbers = |t: &Trip| t.photos().map(|p| p.photo.id).collect::<Vec<_>>();
+        if numbers(before) != numbers(&fresh) {
+            fresh.rev = before.rev + 1;
+            // The sites made of it are as good as they were.
+            if let Some(built) = fresh.built.as_mut().filter(|b| b.rev == before.rev) {
+                built.rev = fresh.rev;
+            }
+            if let Some(sent) = fresh.published.as_mut().filter(|p| p.rev == before.rev) {
+                sent.rev = fresh.rev;
+            }
+        }
+        self.write(&fresh)?;
+        Ok(Some(fresh))
+    }
+
     fn write(&self, trip: &Trip) -> Result<()> {
         let file = self.folder(&trip.id)?.join("trip.json");
         if file.is_file() {
@@ -202,41 +227,49 @@ impl Store {
 }
 
 /// Point a trip's photos at the index as it is now. Returns whether any moved.
+///
+/// A new index gives every photo another number, and the numbers overlap: 1
+/// may be 2 now, and 2 be 3. So the cover and the approved photos are looked
+/// up once, by their old numbers. A photo that isn't found gets a number no
+/// index uses, or it would be taken for whichever photo has its old one now.
 pub fn relink(trip: &mut Trip, library: &Library) -> Result<bool> {
     let ids: Vec<i64> = trip.photos().map(|p| p.photo.id).collect();
-    let now: std::collections::HashMap<i64, crate::engine::Photo> = library
+    let now: HashMap<i64, Photo> = library
         .photos(&ids)?
         .into_iter()
         .map(|p| (p.id, p))
         .collect();
-    let mut moved: Vec<(i64, i64)> = Vec::new();
+    let mut nowhere = ids.iter().copied().min().unwrap_or(0).min(0);
+    let mut numbers: HashMap<i64, i64> = HashMap::new();
     let mut changed = false;
     for photo in trip.photos_mut() {
+        let was = photo.photo.id;
         let same = now
-            .get(&photo.photo.id)
+            .get(&was)
             .filter(|p| p.hash == photo.photo.hash || p.path == photo.photo.path)
             .cloned();
         let found = same.or_else(|| library.find(&photo.photo.path, &photo.photo.hash));
         let missing = found.is_none();
         changed |= missing != photo.missing;
         photo.missing = missing;
-        if let Some(found) = found {
-            if found.id != photo.photo.id {
-                moved.push((photo.photo.id, found.id));
+        match found {
+            Some(found) => {
+                changed |= found != photo.photo;
+                photo.photo = found;
             }
-            changed |= found != photo.photo;
-            photo.photo = found;
+            None if was > 0 => {
+                nowhere -= 1;
+                photo.photo.id = nowhere;
+                changed = true;
+            }
+            None => {}
         }
+        numbers.insert(was, photo.photo.id);
     }
-    for (from, to) in moved {
-        if trip.cover == Some(from) {
-            trip.cover = Some(to);
-        }
-        for id in &mut trip.external.approved {
-            if *id == from {
-                *id = to;
-            }
-        }
+    let number = |id: i64| numbers.get(&id).copied().unwrap_or(id);
+    trip.cover = trip.cover.map(number);
+    for id in &mut trip.external.approved {
+        *id = number(*id);
     }
     Ok(changed)
 }

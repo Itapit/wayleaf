@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ask, face, type Face, type FacesState, type Merged, type Person, type Question } from "../lib/api";
-  import { app, link } from "../lib/app.svelte";
+  import { app, libraryJob, link } from "../lib/app.svelte";
   import { birthday, count, megabytes } from "../lib/words";
   import Icon from "../parts/Icon.svelte";
   import SamePerson from "../parts/SamePerson.svelte";
@@ -14,7 +14,7 @@
   let passing = $state(0);
   let showAside = $state(false);
 
-  const work = $derived(app.jobs.find((j) => ["scan", "places", "reread", "import", "faces"].includes(j.kind)));
+  const work = $derived(libraryJob());
   const named = $derived(people.filter((p) => !p.aside && (p.name || p.you)));
   const unnamed = $derived(people.filter((p) => !p.aside && !p.name && !p.you && p.close));
   const others = $derived(people.filter((p) => !p.aside && !p.name && !p.you && !p.close));

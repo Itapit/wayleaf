@@ -120,6 +120,10 @@ export class Editing {
   /** The trip as the app has it, after something else changed it. */
   replace(trip: Trip) {
     if (this.saving !== "saved" || trip.rev <= this.trip.rev) return;
+    // After the photos were read anew they have other numbers: what came
+    // before would bring back the old ones.
+    const before = this.used;
+    if (!trip.days.every((d) => d.photos.every((p) => before.has(p.id)))) this.#past = this.#next = [];
     this.trip = trip;
     this.#known = this.#saved = draft(trip);
   }

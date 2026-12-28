@@ -458,6 +458,16 @@ pub fn tell(library: &Library, trip: &mut Trip, tracks: &[Gpx]) -> Result<()> {
     Ok(())
 }
 
+/// Write those words again after places got other names. The trip stays the
+/// kind it was: what its photos show may not be known yet.
+pub fn retell(library: &Library, trip: &mut Trip, tracks: &[Gpx]) -> Result<()> {
+    let (style, fits, because) = (trip.style, trip.fits, trip.fits_because.clone());
+    trip.style = Some(trip.told_as());
+    let told = tell(library, trip, tracks);
+    (trip.style, trip.fits, trip.fits_because) = (style, fits, because);
+    told
+}
+
 fn words_for(
     library: &Library,
     trip: &Trip,

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { ask, face, photo, type Merged, type Person, type PersonPage } from "../lib/api";
-  import { app, link } from "../lib/app.svelte";
+  import { ask, face, type Merged, type Person, type PersonPage } from "../lib/api";
+  import { app, link, photo } from "../lib/app.svelte";
   import { count, dates } from "../lib/words";
   import Dialog from "../parts/Dialog.svelte";
   import Icon from "../parts/Icon.svelte";

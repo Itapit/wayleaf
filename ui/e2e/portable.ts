@@ -161,6 +161,25 @@ async function again(page: Page, ask: Ask) {
   await page.getByRole("button", { name: "Preview" }).click();
   await page.frameLocator("iframe").getByRole("heading", { name: "On the drive" }).waitFor();
   say("the trip, its photos and its site are still there");
+
+  // Windows won't move a folder with an open file in it: all must be let go.
+  const cover = async () => {
+    const t = await ask(`trips/${trip}`);
+    return t.days.flatMap((d: any) => d.photos).find((p: any) => p.id === t.cover).path;
+  };
+  const before = await cover();
+  await page.goto(new URL("/photos", page.url()).href);
+  await page.getByRole("button", { name: "Start fresh" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Start fresh" }).click();
+  await page.getByRole("button", { name: "Go back" }).waitFor();
+  await done(ask, "scan", 180);
+  assert.equal(await cover(), before);
+  await page.getByRole("button", { name: "Go back" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Go back" }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await done(ask, "scan", 180);
+  assert.equal(await cover(), before);
+  say("started fresh and went back");
 }
 
 async function models(_: Page, ask: Ask) {

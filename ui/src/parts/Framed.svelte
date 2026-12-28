@@ -1,6 +1,7 @@
 <script lang="ts">
   // A photo as the trip shows it: with its crop, filling its box.
-  import { photo, type TripPhoto } from "../lib/api";
+  import type { TripPhoto } from "../lib/api";
+  import { photo } from "../lib/app.svelte";
   let { p, size = "s", alt = "" }: { p: TripPhoto; size?: "s" | "m" | "full"; alt?: string } = $props();
   // A big photo takes a moment: the middle size stands in until it's here.
   let shown = $state<number | null>(null);
