@@ -116,14 +116,18 @@
     right: 0;
     bottom: 0;
     left: 0;
-    padding: 1.4rem 0.6rem 0.4rem;
+    display: -webkit-box;
+    padding: 1.4rem 0.6rem 0.45rem;
     overflow: hidden;
-    background: linear-gradient(transparent, rgb(0 0 0 / 0.68));
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.72));
     color: #fff;
     font-size: 0.8125rem;
+    line-height: 1.25;
     text-align: start;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
   }
   .add {
     display: grid;

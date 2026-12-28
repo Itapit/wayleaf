@@ -63,8 +63,8 @@
   <img src="/leaf.svg" alt="" width="56" height="56" />
   <h1>Where are your photos?</h1>
   <p class="quiet">
-    Choose the folder that holds all of them, such as the one with a folder for each year. Wayleaf only reads your photos.
-    It never changes, moves or uploads them.
+    Choose the folder that holds all of them, such as the one with a folder for each year. Wayleaf never changes or moves your
+    original photos, and never sends them away.
   </p>
   {#if app.state?.missing}
     <p class="missing">Last time it was {app.state.missing}. Plug that drive in and start Wayleaf again, or choose another folder.</p>
@@ -106,24 +106,25 @@
         {/each}
       </ul>
       <div class="choose">
-        {#if app.state?.library}<button class="button bare" onclick={() => app.go("/photos")}>Cancel</button>{/if}
         <button class="button main" disabled={!here.path || opening || drawing} onclick={choose}>
           {here.path ? `Use “${last}”` : "Open a folder first"}
         </button>
       </div>
     </div>
   {/if}
-  <p class="try quiet">
-    Just looking?
-    <button class="link" disabled={opening || drawing || picking} onclick={samples}>
-      {drawing ? "Drawing the photos, this takes a minute" : "Try it with two sample trips"}
-    </button>
-  </p>
+  {#if !app.state?.library}
+    <p class="try quiet">
+      Just looking?
+      <button class="link" disabled={opening || drawing || picking} onclick={samples}>
+        {drawing ? "Drawing the photos, this takes a minute" : "Try it with two sample trips"}
+      </button>
+    </p>
+  {/if}
 </main>
 
 <style>
   header {
-    padding: 0.6rem 0.5rem;
+    padding: 0.7rem var(--gap);
   }
   main {
     max-width: 38rem;
@@ -155,6 +156,9 @@
     margin-top: 1.25rem;
   }
   .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
     padding: 0.3rem 0;
     border: 0;
     background: none;

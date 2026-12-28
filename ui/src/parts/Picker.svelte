@@ -144,6 +144,16 @@
     if (ok) close();
   }
 
+  const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function badge(taken: string | null): string {
+    if (!taken) return "No date";
+    if (tab === "day") return clock(taken);
+    const [, m, d] = taken.slice(0, 10).split("-").map(Number);
+    const dayStr = d && m ? `${d} ${SHORT_MONTHS[m - 1] ?? ""}` : "";
+    const t = clock(taken);
+    return dayStr ? (t ? `${dayStr}, ${t}` : dayStr) : t;
+  }
+
   const shown = $derived(tab === "day" ? (dayPhotos ?? []) : pagePhotos);
   const canLoadMore = $derived(tab !== "day" && pagePhotos.length < pageTotal);
   function loadMore() {
@@ -208,13 +218,13 @@
       <button
         type="button"
         aria-pressed={day !== null ? used.has(p.id) : used.has(p.id) || picked.has(p.id)}
-        aria-label="Photo{p.taken ? ` from ${clock(p.taken)}` : ' without a date'}{p.city ? `, ${p.city}` : ''}"
+        aria-label="Photo{p.taken ? ` from ${badge(p.taken)}` : ' without a date'}{p.city ? `, ${p.city}` : ''}"
         class={{ used: day !== null ? used.has(p.id) : used.has(p.id) || picked.has(p.id), locked: day === null && used.has(p.id) }}
         onclick={() => (day !== null ? toggleDayPhoto(p) : toggleTripPhoto(p))}
       >
         <img src={photo(p.id)} alt="" loading="lazy" />
         <span class="mark"><Icon name="check" size={18} /></span>
-        <span class="time">{p.taken ? clock(p.taken) : "No date"}</span>
+        <span class="time">{badge(p.taken)}</span>
       </button>
     {:else}
       {#if !loading && (tab !== "day" || dayPhotos !== null)}
@@ -274,17 +284,19 @@
     background: var(--panel);
   }
   .tab {
-    padding: 0.35rem 0.85rem;
-    border: 0;
+    min-height: 2.5rem;
+    padding: 0.35rem 0.9rem;
+    border: 1px solid transparent;
     border-radius: 999px;
     background: none;
     color: var(--quiet);
     font-weight: 500;
   }
   .tab.on {
-    background: var(--page);
+    border-color: var(--line);
+    background: var(--raised);
     color: var(--ink);
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
   }
   .month-pick {
     width: auto;
@@ -347,21 +359,26 @@
     position: absolute;
     right: 0.4rem;
     bottom: 0.35rem;
-    padding: 0 0.4rem;
+    padding: 0.05rem 0.45rem;
     border-radius: 5px;
-    background: rgb(0 0 0 / 0.55);
+    background: rgb(0 0 0 / 0.62);
     color: #fff;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
   }
   .more {
     margin-top: 1rem;
     text-align: center;
   }
   .undated-ask {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
     margin-top: 1rem;
     padding: 0.9rem 1rem;
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: var(--panel);
+    background: var(--raised);
+    box-shadow: 0 -4px 16px rgb(0 0 0 / 0.12);
   }
   .undated-ask .field {
     max-width: 14rem;

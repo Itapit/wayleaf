@@ -78,15 +78,17 @@
 <svelte:head><title>{title ? `${title}, preview | Wayleaf` : "Preview | Wayleaf"}</title></svelte:head>
 <div class="page">
 <header>
-  <a class="button bare" href={id ? `/trip/${id}` : "/"} {@attach link}><Icon name="back" size={18} />{id ? "Edit" : "Trips"}</a>
-  <strong dir="auto">{title ?? ""}</strong>
-  {#if built}<span class="quiet size">{id ? `${count(built.photos, "photo")}, ` : ""}{megabytes(built.bytes)}</span>{/if}
+  <a class="button bare back" href={id ? `/trip/${id}` : "/"} {@attach link}><Icon name="back" size={18} />{id ? "Edit" : "Trips"}</a>
+  <div class="meta">
+    <h1 class="title" dir="auto">{title ?? ""}</h1>
+    {#if built}<span class="quiet size">{id ? `${count(built.photos, "photo")}, ` : ""}{megabytes(built.bytes)}</span>{/if}
+  </div>
   <span class="space"></span>
   <div class="as" role="group" aria-label="Show as">
     <button aria-pressed={!phone} onclick={() => (phone = false)}>Computer</button>
     <button aria-pressed={phone} onclick={() => (phone = true)}>Phone</button>
   </div>
-  <button class="button main" disabled={!built || !!sending || !!making || (id ? !!online && !behind : !home?.published)} onclick={() => (publishing = true)}>
+  <button class="button main publish" disabled={!built || !!sending || !!making || (id ? !!online && !behind : !home?.published)} onclick={() => (publishing = true)}>
     <Icon name="globe" size={18} />{online ? (id && !behind ? "Published" : "Publish changes") : "Publish"}
   </button>
 </header>
@@ -169,15 +171,24 @@
     min-height: 3.6rem;
     padding: 0.4rem 1rem 0.4rem 0.5rem;
   }
-  header strong {
+  .meta {
+    display: flex;
+    align-items: baseline;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+  .title {
     overflow: hidden;
     max-width: 40vw;
+    font-size: 1rem;
     font-weight: 500;
+    line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .size {
     font-size: 0.9375rem;
+    white-space: nowrap;
   }
   .space {
     flex: 1;
@@ -191,14 +202,17 @@
   .as button {
     min-height: 2.2rem;
     padding: 0 1rem;
-    border: 0;
+    border: 1px solid transparent;
     border-radius: 999px;
     background: none;
-    color: inherit;
+    color: var(--quiet);
+    font-weight: 500;
   }
   .as [aria-pressed="true"] {
-    background: var(--page);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+    border-color: var(--line);
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
   }
   .bar {
     margin: 0;
@@ -252,8 +266,33 @@
   }
   /* On a phone it is already as a phone shows it. */
   @media (max-width: 34rem) {
-    .as {
+    header {
+      gap: 0.3rem 0.5rem;
+      padding: 0.4rem 0.75rem 0.5rem 0.45rem;
+    }
+    .as,
+    .space {
       display: none;
+    }
+    .back {
+      order: 1;
+    }
+    .publish {
+      order: 2;
+      margin-inline-start: auto;
+    }
+    .meta {
+      order: 3;
+      flex-basis: 100%;
+      justify-content: space-between;
+      padding: 0 0.5rem;
+    }
+    .title {
+      max-width: none;
+      flex: 1;
+    }
+    .size {
+      font-size: 0.85rem;
     }
   }
 </style>
