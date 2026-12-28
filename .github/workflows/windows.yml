@@ -5,7 +5,7 @@ name: Windows
 on:
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs, src/picker.rs]
+    paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs, src/picker.rs, src/import.rs]
   push:
     tags: ["v*"]
 concurrency:
@@ -69,17 +69,33 @@ jobs:
           name: Wayleaf-Windows-x64-Portable
           path: Wayleaf-Windows-x64-Portable.zip
           compression-level: 0
+      # Many external drives are exFAT, which has no hard links: test on one.
+      - name: An exFAT drive
+        shell: pwsh
+        run: |
+          @"
+          create vdisk file="$env:RUNNER_TEMP\exfat.vhdx" maximum=12288 type=expandable
+          select vdisk file="$env:RUNNER_TEMP\exfat.vhdx"
+          attach vdisk
+          create partition primary
+          format fs=exfat quick label=Photos
+          assign letter=X
+          "@ | Set-Content -Encoding ascii "$env:RUNNER_TEMP\exfat.txt"
+          diskpart /s "$env:RUNNER_TEMP\exfat.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $kind = (Get-Volume -DriveLetter X).FileSystem
+          if ($kind -ne "exFAT") { throw "X: is $kind" }
       - name: Use it from two drive letters
         shell: bash
         timeout-minutes: 45
         run: |
-          7z x -bso0 -oportable-test Wayleaf-Windows-x64-Portable.zip
-          cd ui && node --experimental-strip-types e2e/portable.ts ../portable-test --models
+          7z x -bso0 -o'X:/portable-test' Wayleaf-Windows-x64-Portable.zip
+          cd ui && node --experimental-strip-types e2e/portable.ts 'X:/portable-test' --models
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: failed
-          path: portable-test/failed.png
+          path: X:/portable-test/failed.png
           if-no-files-found: ignore
   release:
     if: startsWith(github.ref, 'refs/tags/v')

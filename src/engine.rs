@@ -589,6 +589,14 @@ impl Library {
     /// Look through the folder for new photos, read when and where they were
     /// taken, name the places, and measure them for picking.
     pub async fn scan(self: Arc<Self>, job: Handle) -> Result<u64> {
+        let added = self.clone().read_new(job.clone()).await?;
+        self.prepare(job).await?;
+        Ok(added)
+    }
+
+    /// The first half of [`Library::scan`]: afterwards new photos have their
+    /// dates and places, and can go into trips.
+    pub async fn read_new(self: Arc<Self>, job: Handle) -> Result<u64> {
         job.step("Looking for photos", 0, 0);
         let (progress, scan) = smriti::services::scanner::start_scan(
             self.root.clone(),
@@ -623,14 +631,16 @@ impl Library {
         }
         details.await?;
         job.check()?;
-
-        let this = self.clone();
-        let watch = job.clone();
-        tokio::task::spawn_blocking(move || this.prepare_photos(&watch)).await??;
-        job.check()?;
         self.clear_places_cache();
         self.note_looked_async().await;
         Ok(report.files_inserted)
+    }
+
+    /// The second half: small copies, and measuring photos for picking.
+    pub async fn prepare(self: Arc<Self>, job: Handle) -> Result<()> {
+        let watch = job.clone();
+        tokio::task::spawn_blocking(move || self.prepare_photos(&watch)).await??;
+        job.check()
     }
 
     /// Whether this library has GPS-tagged photos whose place names are missing

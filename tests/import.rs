@@ -419,3 +419,163 @@ async fn add_500_files_at_once_safely() {
     assert_eq!(trip_after.photos().count(), 500);
     assert_eq!(trip_after.days.len(), 1);
 }
+
+/// An empty photo folder with one named trip, and a batch to fill.
+async fn fresh_trip() -> (
+    App,
+    Arc<Library>,
+    Trip,
+    tempfile::TempDir,
+    tempfile::TempDir,
+) {
+    let drive = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let app = App::new(
+        Paths::under(home.path()),
+        "test-key".into(),
+        wayleaf::secrets::Secrets::in_memory(),
+    )
+    .unwrap();
+    let library = app.open_library(drive.path()).unwrap();
+    let name = Some(serde_json::json!({ "title": "Half Way" }));
+    let trip = common::ask(&app, "POST", "/api/trips", name).await;
+    (
+        app,
+        library,
+        serde_json::from_value(trip).unwrap(),
+        drive,
+        home,
+    )
+}
+
+async fn stage(app: &App, library: &Arc<Library>, count: u32) -> String {
+    let batch = import::create_batch(&app.paths.data).unwrap();
+    let (data, of, library) = (app.paths.data.clone(), batch.clone(), library.clone());
+    tokio::task::spawn_blocking(move || {
+        for i in 1..=count {
+            let name = format!("IMG_20260712_1200{i:02}.jpg");
+            let bytes = tiny_jpeg(7000 + i);
+            stage_file_from_reader(&data, &of, i as u64, &name, &bytes[..], &library).unwrap();
+        }
+    })
+    .await
+    .unwrap();
+    batch
+}
+
+fn photos_in(dir: &std::path::Path) -> usize {
+    std::fs::read_dir(dir).map_or(0, |d| d.flatten().count())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_bad_file_keeps_the_rest_and_adding_again_makes_no_copies() {
+    let (app, library, trip, drive, _home) = fresh_trip().await;
+    let batch = stage(&app, &library, 6).await;
+    // The last one can't be read any more.
+    let last = import::batch_dir(&app.paths.data, &batch)
+        .unwrap()
+        .join("000006/IMG_20260712_120006.jpg");
+    std::fs::remove_file(&last).unwrap();
+    std::fs::create_dir(&last).unwrap();
+
+    let layout = Some(FolderLayout::YearMonthNumber);
+    let job = app
+        .import_photos(trip.id.clone(), batch, layout, None)
+        .unwrap();
+    let done = wait_job(&app, job.id).await;
+    assert_eq!(done.state, JobState::Done, "{done:?}");
+    let res = done.result.unwrap();
+    assert_eq!((&res["copied"], &res["left_out"]), (&5.into(), &1.into()));
+    let said = res["message"].as_str().unwrap();
+    assert_eq!(
+        said,
+        "5 photos added, 1 left out. IMG_20260712_120006.jpg could not be copied."
+    );
+    let folder = drive.path().join("2026/07");
+    assert_eq!(photos_in(&folder), 5);
+    assert_eq!(app.trips.load(&trip.id).unwrap().photos().count(), 5);
+
+    // All six again: only the missing one is new.
+    let batch = stage(&app, &library, 6).await;
+    let job = app
+        .import_photos(trip.id.clone(), batch, None, None)
+        .unwrap();
+    let res = wait_job(&app, job.id).await.result.unwrap();
+    assert_eq!((&res["copied"], &res["reused"]), (&1.into(), &5.into()));
+    assert!(res["message"].is_null());
+    assert_eq!(photos_in(&folder), 6);
+    assert_eq!(app.trips.load(&trip.id).unwrap().photos().count(), 6);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_left_behind_earlier_is_used_and_not_copied_again() {
+    let (app, library, trip, drive, _home) = fresh_trip().await;
+    // In the folder, but never read into the library.
+    let folder = drive.path().join("2026/07");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("IMG_20260712_120001.jpg"), tiny_jpeg(7001)).unwrap();
+    let batch = stage(&app, &library, 2).await;
+    let layout = Some(FolderLayout::YearMonthNumber);
+    let job = app
+        .import_photos(trip.id.clone(), batch, layout, None)
+        .unwrap();
+    let res = wait_job(&app, job.id).await.result.unwrap();
+    assert_eq!((&res["copied"], &res["reused"]), (&1.into(), &1.into()));
+    assert_eq!(photos_in(&folder), 2);
+    assert_eq!(app.trips.load(&trip.id).unwrap().photos().count(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_keeps_what_was_copied() {
+    let (app, library, trip, drive, _home) = fresh_trip().await;
+    let batch = stage(&app, &library, 60).await;
+    let folder = drive.path().join("2026/07");
+    let layout = Some(FolderLayout::YearMonthNumber);
+    let mut events = app.jobs.subscribe();
+    let job = app
+        .import_photos(trip.id.clone(), batch, layout, None)
+        .unwrap();
+    // Stopped as soon as a few are in.
+    loop {
+        if let Ok(wayleaf::jobs::Event::Job { job: j }) = events.recv().await {
+            if j.done >= 3 {
+                app.jobs.stop(job.id);
+                break;
+            }
+        }
+    }
+    let done = wait_job(&app, job.id).await;
+    let res = done.result.expect("what was copied");
+    let copied = res["copied"].as_u64().unwrap() as usize;
+    assert!((3..60).contains(&copied), "{res}");
+    assert_eq!(res["left_out"], 60 - copied);
+    assert!(res["message"].as_str().unwrap().starts_with("Stopped. "));
+    assert_eq!(photos_in(&folder), copied);
+    assert_eq!(app.trips.load(&trip.id).unwrap().photos().count(), copied);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_photo_without_a_date_is_filed_under_the_chosen_day() {
+    let (app, library, trip, drive, _home) = fresh_trip().await;
+    let at = format!("/api/trips/{}/import", trip.id);
+    let started = common::ask(&app, "POST", &format!("{at}/start"), None).await;
+    let batch = started["batch_id"].as_str().unwrap();
+    let put = format!("{at}/{batch}/file?seq=1&name=scan.jpg&modified=1775300000000");
+    let (status, staged) = common::send(&app, "PUT", &put, tiny_jpeg(5)).await;
+    assert!(status.is_success(), "{staged}");
+    assert!(staged["date"].is_null(), "a file time is no date: {staged}");
+    let how = serde_json::json!({ "layout": "year_month_number", "undated_day": "2019-07-05" });
+    let job = common::ask(&app, "POST", &format!("{at}/{batch}/commit"), Some(how)).await;
+    let done = wait_job(&app, job["id"].as_u64().unwrap()).await;
+    assert_eq!(done.state, JobState::Done, "{done:?}");
+
+    assert!(drive.path().join("2019/07/scan.jpg").is_file());
+    let day = NaiveDate::from_ymd_opt(2019, 7, 5).unwrap();
+    // The library agrees with the trip, also after reading everything again.
+    for _ in 0..2 {
+        let found = library.photos_between(day, day).unwrap();
+        assert_eq!(found.len(), 1);
+        library.clone().reread_all(Handle::quiet()).await.unwrap();
+    }
+    assert_eq!(app.trips.load(&trip.id).unwrap().days[0].date, day);
+}

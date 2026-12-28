@@ -30,6 +30,12 @@ search on 27 December 2026; not a trademark search).
 - **Adding new photos is additive only.** Until "Make a trip yourself", Wayleaf only read the photo folder. Now it may add
   new files to the photo folder, and only through "Add photos": copying into the library's year/month folders via a hidden
   `.part` file that never overwrites an existing name, and reusing any photo already present by content hash.
+- **No hard links needed.** On Windows a finished copy gets its name by a move that refuses to replace. Elsewhere it is a hard
+  link or, where the drive has none (exFAT), an empty file that takes the name first and is then swapped for the copy.
+- **What is copied goes into the trip**, also after a stop, a full drive or a bad file, and the app says how many were left
+  out. Adding the same files again uses the copies that are there.
+- **A chosen day lives in the copy's file time.** A photo without a date gets it when it is added, so the day survives reading
+  everything again. This is only ever done to Wayleaf's own new copy.
 - **The app answers only its own page.** It listens on 127.0.0.1, and each start makes a new key that only the page it
   opened has, so another website can't ask it for photos.
 
