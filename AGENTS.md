@@ -34,7 +34,8 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
 Itamar decided on 28 December 2026 that Claude merges, after a yes.
 
 - Show one pull request at a time, up to date with `main` and with its checks passed: screenshots or a demo that opens on a
-  phone, and what changed in plain words. Merge only after the owner says yes to that pull request, in their own words.
+  phone, and what changed in plain words. Merge only after the owner says yes to that pull request, in
+  a message or on a card.
 - One that changes only TODO.md is Claude's to handle, without asking. Changes to these rules are shown like any other.
 - A yes covers what was shown. Bringing in `main` and fixing a conflict is fine after it. If what the owner would see or what
   happens to their photos changes, show it again.

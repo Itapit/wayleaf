@@ -10,8 +10,8 @@ rests on, then people, then how special each site feels. Extras for the models c
 again, all or in part (task 3). Write nothing that repairs or carries over what an older Smriti tagged. **Local models only for
 now:** Claude and Vercel wait in part 6.
 
-**Paused** (Itamar, 28 December 2026). After tasks 3, 5 and 6, don't start another one: Itamar tests the app first. Start again
-when Itamar says so, with what the testing brought up in front.
+**Paused** (Itamar, 28 December 2026). Tasks 1 to 7 are merged, and Itamar tests the app before anything new starts. Start
+again when Itamar says so, with what the testing brought up in front.
 
 **How to work through it.** Take the first task that isn't ticked and has no open pull request or thread working on it. Read
 the code it names, check that what it says is still true, and make a short plan. Build it with tests, look at the result in a
@@ -22,7 +22,7 @@ files. Add a new task to a row when you add it to the list.
 
 | Area | Tasks | Files they share |
 | --- | --- | --- |
-| Finding trips, and the first page | 6 | `src/found.rs`, `src/api/library.rs`, `Home.svelte` |
+| Finding trips, and the first page | none open | `src/found.rs`, `src/api/library.rs`, `Home.svelte` |
 | What goes into a trip, and its editor | 8, 11, 12, 13, 16 | `src/story/`, `src/trips/`, `src/ai/captions.rs`, `Editor.svelte`, `TripPanel.svelte` |
 | How a site looks | 9, 10 | `src/site/` |
 | Running the models | 14, 15 | `src/ai/local.rs`, `src/ai/files.rs`, `Settings.svelte` |
