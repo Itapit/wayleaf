@@ -1,10 +1,10 @@
 //! Making and editing trips.
 
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete as http_delete, get, post, put};
 use axum::{Json, Router};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,8 @@ use super::{blocking, Answer};
 use crate::app::App;
 use crate::engine::Photo;
 use crate::gpx;
-use crate::jobs::Event;
+use crate::import::{self, FolderLayout, StagedFile};
+use crate::jobs::{Event, Job};
 use crate::story::{self, layout, From};
 use crate::trips::edit::Edit;
 use crate::trips::{files, relink, Built, Published, Style, Track, Trip};
@@ -26,16 +27,21 @@ pub fn routes() -> Router<App> {
         .route("/trips/{id}/restore", post(restore))
         .route("/trips/{id}/dates", post(dates))
         .route("/trips/{id}/photos", get(photos))
+        .route("/trips/{id}/add-photos", post(add_photos))
+        .route("/trips/{id}/import/start", post(import_start))
+        .route(
+            "/trips/{id}/import/{batch}/file",
+            put(import_file).layer(DefaultBodyLimit::max(import::MAX_FILE_BYTES)),
+        )
+        .route("/trips/{id}/import/{batch}/commit", post(import_commit))
+        .route("/trips/{id}/import/{batch}", http_delete(import_cancel))
         .route("/trips/{id}/choose", post(choose))
         .route("/trips/{id}/layout", get(layouts))
         .route(
             "/trips/{id}/tracks",
             post(add_track).layer(DefaultBodyLimit::max(gpx::MAX_BYTES)),
         )
-        .route(
-            "/trips/{id}/tracks/{file}",
-            axum::routing::delete(remove_track),
-        )
+        .route("/trips/{id}/tracks/{file}", http_delete(remove_track))
         .route(
             "/trips/{id}/tickets/{ticket}/file",
             put(add_file)
@@ -98,6 +104,7 @@ async fn all(State(app): State<App>) -> Answer<Json<Vec<Card>>> {
 
 #[derive(Deserialize)]
 struct Make {
+    title: Option<String>,
     journey: Option<String>,
     start: Option<NaiveDate>,
     end: Option<NaiveDate>,
@@ -106,10 +113,11 @@ struct Make {
 async fn make(State(app): State<App>, Json(what): Json<Make>) -> Answer<Json<Trip>> {
     let library = app.need_library()?;
     let trip = blocking(move || {
-        let from = match (what.journey, what.start, what.end) {
-            (Some(id), ..) => From::Found(id),
-            (None, Some(start), Some(end)) => From::Dates(start, end),
-            _ => anyhow::bail!("Choose a trip, or its first and last day"),
+        let from = match (what.title, what.journey, what.start, what.end) {
+            (Some(title), ..) => From::Named(title),
+            (None, Some(id), ..) => From::Found(id),
+            (None, None, Some(start), Some(end)) => From::Dates(start, end),
+            _ => anyhow::bail!("Give the trip a name, or choose its first and last day"),
         };
         let trip = app.trips.add(story::make(&library, from)?)?;
         app.jobs.send(Event::Trip {
@@ -228,10 +236,126 @@ async fn photos(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<V
     let library = app.need_library()?;
     let photos = blocking(move || {
         let trip = app.trips.load(&id)?;
+        if trip.days.is_empty() {
+            return Ok(Vec::new());
+        }
         library.photos_between(trip.start, trip.end)
     })
     .await?;
     Ok(Json(photos))
+}
+
+#[derive(Deserialize)]
+struct AddPhotos {
+    rev: Option<u64>,
+    photo_ids: Vec<i64>,
+    undated_day: Option<NaiveDate>,
+}
+
+/// Add existing library photos to a trip, creating days from their dates.
+async fn add_photos(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    Json(what): Json<AddPhotos>,
+) -> Answer<Json<Trip>> {
+    let library = app.need_library()?;
+    change(app, id, what.rev, move |app, trip| {
+        let found = library.photos(&what.photo_ids)?;
+        let items: Vec<(Photo, Option<NaiveDate>)> = found
+            .into_iter()
+            .map(|p| {
+                let explicit = if p.taken.is_none() {
+                    what.undated_day
+                } else {
+                    None
+                };
+                (p, explicit)
+            })
+            .collect();
+        let tracks = app
+            .trips
+            .folder(&trip.id)
+            .map(|f| story::read_tracks(&f, trip))
+            .unwrap_or_default();
+        story::attach_photos(&library, trip, &items, &tracks)?;
+        Ok(())
+    })
+    .await
+}
+
+async fn import_start(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Value>> {
+    let library = app.need_library()?;
+    let out = blocking(move || {
+        app.trips.load(&id)?;
+        let batch_id = import::create_batch(&app.paths.data)?;
+        let layout = import::detect_layout(&library);
+        Ok(json!({ "batch_id": batch_id, "layout": layout }))
+    })
+    .await?;
+    Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+struct ImportFileQuery {
+    seq: u64,
+    name: String,
+}
+
+async fn import_file(
+    State(app): State<App>,
+    Path((id, batch)): Path<(String, String)>,
+    Query(q): Query<ImportFileQuery>,
+    body: Body,
+) -> Answer<Json<StagedFile>> {
+    let library = app.need_library()?;
+    let check_app = app.clone();
+    blocking(move || {
+        check_app.trips.load(&id)?;
+        Ok(())
+    })
+    .await?;
+    let staged = import::stage_file_stream(
+        app.paths.data.clone(),
+        batch,
+        q.seq,
+        q.name,
+        body.into_data_stream(),
+        library,
+    )
+    .await?;
+    Ok(Json(staged))
+}
+
+#[derive(Deserialize)]
+struct ImportCommit {
+    layout: Option<FolderLayout>,
+    undated_day: Option<NaiveDate>,
+}
+
+async fn import_commit(
+    State(app): State<App>,
+    Path((id, batch)): Path<(String, String)>,
+    Json(what): Json<ImportCommit>,
+) -> Answer<Json<Job>> {
+    Ok(Json(app.import_photos(
+        id,
+        batch,
+        what.layout,
+        what.undated_day,
+    )?))
+}
+
+async fn import_cancel(
+    State(app): State<App>,
+    Path((_id, batch)): Path<(String, String)>,
+) -> Answer<Json<Value>> {
+    let data = app.paths.data.clone();
+    blocking(move || {
+        import::remove_batch(&data, &batch);
+        Ok(())
+    })
+    .await?;
+    Ok(Json(json!({})))
 }
 
 #[derive(Deserialize)]

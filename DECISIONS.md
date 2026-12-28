@@ -23,7 +23,11 @@ search on 27 December 2026; not a trademark search).
 
 ## Privacy
 
-- **Originals are only ever read.** Nothing writes to a photo; tests compare every file before and after.
+- **Originals are only ever read.** Existing photos are never overwritten, moved or modified; tests compare every existing
+  file before and after.
+- **Adding new photos is additive only.** Until "Make a trip yourself", Wayleaf only read the photo folder. Now it may add
+  new files to the photo folder, and only through "Add photos": copying into the library's year/month folders via a hidden
+  `.part` file that never overwrites an existing name, and reusing any photo already present by content hash.
 - **The app answers only its own page.** It listens on 127.0.0.1, and each start makes a new key that only the page it
   opened has, so another website can't ask it for photos.
 

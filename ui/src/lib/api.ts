@@ -118,6 +118,43 @@ export interface Photo {
   favorite: boolean;
 }
 
+export interface MonthCount {
+  year: number;
+  month: number;
+  count: number;
+}
+
+export interface PhotoMonths {
+  months: MonthCount[];
+  undated: number;
+}
+
+export interface PhotoPage {
+  photos: Photo[];
+  total: number;
+}
+
+export type FolderLayout = "year_month_number" | "year_month_name";
+
+export interface LayoutInfo {
+  saved: FolderLayout | null;
+  detected: FolderLayout | null;
+  effective: FolderLayout | null;
+  prefix: string | null;
+  example_number: string;
+  example_name: string;
+}
+
+export interface StagedFile {
+  seq: number;
+  name: string;
+  size: number;
+  content_hash: string;
+  date: string | null;
+  duplicate_photo_id: number | null;
+  stored: string | null;
+}
+
 export interface TripPhoto extends Photo {
   caption: string;
   caption_by: "you" | "local" | "claude" | "facts" | null;

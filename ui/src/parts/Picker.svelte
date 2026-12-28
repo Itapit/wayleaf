@@ -1,26 +1,107 @@
 <script lang="ts">
-  import { ask, photo, type Photo } from "../lib/api";
+  // Choose photos already in Wayleaf: for one day of the trip, or from anywhere
+  // in the library (by month or from the "No date" list).
+  import { ask, photo, type Photo, type PhotoMonths, type PhotoPage, type Trip } from "../lib/api";
   import { added, type Editing } from "../lib/editing.svelte";
   import { app } from "../lib/app.svelte";
   import { clock, count, weekday } from "../lib/words";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
-  let { editing, day, close }: { editing: Editing; day: number; close: () => void } = $props();
 
-  let all = $state<Photo[] | null>(null);
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const PAGE = 120;
+
+  let { editing, day, close }: { editing: Editing; day: number | null; close: () => void } = $props();
+
   // svelte-ignore state_referenced_locally
-  const date = editing.trip.days[day]!.date;
-  void app.attempt(async () => (all = await ask<Photo[]>(`trips/${editing.trip.id}/photos`)));
-  const here = $derived((all ?? []).filter((p) => p.taken?.startsWith(date)));
-  const used = $derived(editing.used);
+  const dayDate = day !== null ? editing.trip.days[day]!.date : null;
+  // svelte-ignore state_referenced_locally
+  let tab = $state<"day" | "library" | "undated">(day !== null ? "day" : "library");
 
-  function toggle(p: Photo) {
+  let dayPhotos = $state<Photo[] | null>(null);
+  let buckets = $state<PhotoMonths | null>(null);
+  let activeMonth = $state<string>("");
+  let pagePhotos = $state<Photo[]>([]);
+  let pageTotal = $state(0);
+  let loading = $state(false);
+
+  // For trip-level picking (`day === null`), keep a pending selection so we can
+  // expand trip days and ask for a day if any selected photo has no date.
+  let picked = $state<Map<number, Photo>>(new Map());
+  let undatedDay = $state<string>(
+    // svelte-ignore state_referenced_locally
+    editing.trip.days[0]?.date ?? new Date().toISOString().slice(0, 10),
+  );
+  let saving = $state(false);
+
+  const used = $derived(editing.used);
+  const pickedList = $derived([...picked.values()]);
+  const pickedUndated = $derived(pickedList.filter((p) => !p.taken).length);
+
+  $effect(() => {
+    if (dayDate !== null) {
+      void app.attempt(async () => {
+        const all = await ask<Photo[]>(`trips/${editing.trip.id}/photos`);
+        dayPhotos = all.filter((p) => p.taken?.startsWith(dayDate));
+      });
+    }
+    void app.attempt(async () => {
+      const m = await ask<PhotoMonths>("library/months");
+      buckets = m;
+      if (m.months.length) {
+        const first = m.months[0]!;
+        activeMonth = `${first.year}-${String(first.month).padStart(2, "0")}`;
+        if (day === null) void loadMonth(first.year, first.month, true);
+      } else if (day === null && m.undated > 0) {
+        tab = "undated";
+        void loadUndated(true);
+      }
+    });
+  });
+
+  async function loadMonth(year: number, month: number, reset: boolean) {
+    loading = true;
+    const offset = reset ? 0 : pagePhotos.length;
+    const res = await app.attempt(() => ask<PhotoPage>(`library/photos?year=${year}&month=${month}&offset=${offset}&limit=${PAGE}`));
+    loading = false;
+    if (!res) return;
+    pagePhotos = reset ? res.photos : [...pagePhotos, ...res.photos];
+    pageTotal = res.total;
+  }
+
+  async function loadUndated(reset: boolean) {
+    loading = true;
+    const offset = reset ? 0 : pagePhotos.length;
+    const res = await app.attempt(() => ask<PhotoPage>(`library/photos?undated=true&offset=${offset}&limit=${PAGE}`));
+    loading = false;
+    if (!res) return;
+    pagePhotos = reset ? res.photos : [...pagePhotos, ...res.photos];
+    pageTotal = res.total;
+  }
+
+  function switchTab(next: "day" | "library" | "undated") {
+    tab = next;
+    if (next === "undated") {
+      void loadUndated(true);
+    } else if (next === "library" && activeMonth) {
+      const [y, m] = activeMonth.split("-").map(Number);
+      if (y && m) void loadMonth(y, m, true);
+    }
+  }
+
+  function selectMonth(value: string) {
+    activeMonth = value;
+    const [y, m] = value.split("-").map(Number);
+    if (y && m) void loadMonth(y, m, true);
+  }
+
+  function toggleDayPhoto(p: Photo) {
+    if (day === null) return;
     const days = editing.trip.days;
     if (used.has(p.id)) {
       for (const d of days) d.photos = d.photos.filter((x) => x.id !== p.id);
       if (editing.trip.cover === p.id) editing.trip.cover = null;
     } else {
-      // Among the others by time, where it most likely belongs.
       const list = days[day]!.photos;
       let at = list.findIndex((x) => (x.taken ?? "") > (p.taken ?? ""));
       if (at < 0) at = list.length;
@@ -28,36 +109,198 @@
     }
     editing.changed();
   }
+
+  function toggleTripPhoto(p: Photo) {
+    if (used.has(p.id)) return;
+    const next = new Map(picked);
+    if (next.has(p.id)) {
+      next.delete(p.id);
+    } else {
+      next.set(p.id, p);
+    }
+    picked = next;
+    // Suggest the earliest chosen photo's date as default for any undated ones.
+    if (!editing.trip.days.length) {
+      const earliest = [...next.values()]
+        .map((x) => x.taken?.slice(0, 10))
+        .filter((d): d is string => !!d)
+        .sort()[0];
+      if (earliest) undatedDay = earliest;
+    }
+  }
+
+  async function addSelectedToTrip() {
+    if (!picked.size || saving) return;
+    if (pickedUndated > 0 && !undatedDay) return;
+    saving = true;
+    const ok = await editing.act((rev) =>
+      ask<Trip>(`trips/${editing.trip.id}/add-photos`, {
+        rev,
+        photo_ids: [...picked.keys()],
+        undated_day: pickedUndated > 0 ? undatedDay : null,
+      }),
+    );
+    saving = false;
+    if (ok) close();
+  }
+
+  const shown = $derived(tab === "day" ? (dayPhotos ?? []) : pagePhotos);
+  const canLoadMore = $derived(tab !== "day" && pagePhotos.length < pageTotal);
+  function loadMore() {
+    if (tab === "undated") {
+      void loadUndated(false);
+    } else if (tab === "library" && activeMonth) {
+      const [y, m] = activeMonth.split("-").map(Number);
+      if (y && m) void loadMonth(y, m, false);
+    }
+  }
 </script>
 
-<Dialog title={weekday(date)} {close} wide>
-  {#if all}
-    <p class="quiet">{count(here.length, "photo")} taken that day. Choose the ones for the story.</p>
-    <div class="grid">
-      {#each here as p (p.id)}
-        <button aria-pressed={used.has(p.id)} aria-label="Photo from {clock(p.taken)}{p.city ? `, ${p.city}` : ''}" class={{ used: used.has(p.id) }} onclick={() => toggle(p)}>
-          <img src={photo(p.id)} alt="" loading="lazy" />
-          <span class="mark"><Icon name="check" size={18} /></span>
-          <span class="time">{clock(p.taken)}</span>
+<Dialog title={dayDate ? weekday(dayDate) : "Choose from your photos"} {close} wide>
+  <div class="bar">
+    <div class="tabs" role="tablist">
+      {#if dayDate !== null}
+        <button type="button" role="tab" aria-selected={tab === "day"} class={["tab", { on: tab === "day" }]} onclick={() => switchTab("day")}>
+          This day
         </button>
+      {/if}
+      <button type="button" role="tab" aria-selected={tab === "library"} class={["tab", { on: tab === "library" }]} onclick={() => switchTab("library")}>
+        By month
+      </button>
+      <button type="button" role="tab" aria-selected={tab === "undated"} class={["tab", { on: tab === "undated" }]} onclick={() => switchTab("undated")}>
+        {buckets && buckets.undated > 0 ? `No date (${buckets.undated})` : "No date"}
+      </button>
+    </div>
+
+    {#if tab === "library" && buckets?.months.length}
+      <select class="field month-pick" aria-label="Month" value={activeMonth} onchange={(e) => selectMonth((e.currentTarget as HTMLSelectElement).value)}>
+        {#each buckets.months as m (`${m.year}-${m.month}`)}
+          <option value="{m.year}-{String(m.month).padStart(2, '0')}">
+            {MONTHS[m.month - 1]} {m.year} ({m.count})
+          </option>
+        {/each}
+      </select>
+    {/if}
+  </div>
+
+  {#if tab === "day" && dayPhotos}
+    <p class="quiet">{count(dayPhotos.length, "photo")} taken that day. Choose the ones for the story.</p>
+  {:else if tab === "undated"}
+    <p class="quiet">
+      {#if day !== null}
+        Photos without a date. Clicking one adds it to {weekday(dayDate!)}.
       {:else}
-        <p>No photos were taken that day.</p>
-      {/each}
+        Photos without a date. Choose the ones you want and pick a day for them below.
+      {/if}
+    </p>
+  {:else if tab === "library"}
+    <p class="quiet">
+      {#if day !== null}
+        Browse your photos by month and click any to add to {weekday(dayDate!)}.
+      {:else}
+        Choose photos from any month. Days follow from each photo's date.
+      {/if}
+    </p>
+  {/if}
+
+  <div class="grid">
+    {#each shown as p (p.id)}
+      <button
+        type="button"
+        aria-pressed={day !== null ? used.has(p.id) : used.has(p.id) || picked.has(p.id)}
+        aria-label="Photo{p.taken ? ` from ${clock(p.taken)}` : ' without a date'}{p.city ? `, ${p.city}` : ''}"
+        class={{ used: day !== null ? used.has(p.id) : used.has(p.id) || picked.has(p.id), locked: day === null && used.has(p.id) }}
+        onclick={() => (day !== null ? toggleDayPhoto(p) : toggleTripPhoto(p))}
+      >
+        <img src={photo(p.id)} alt="" loading="lazy" />
+        <span class="mark"><Icon name="check" size={18} /></span>
+        <span class="time">{p.taken ? clock(p.taken) : "No date"}</span>
+      </button>
+    {:else}
+      {#if !loading && (tab !== "day" || dayPhotos !== null)}
+        <p class="empty quiet">
+          {#if tab === "day"}No photos were taken that day.{:else if tab === "undated"}Every photo in your folder has a date.{:else}No photos found in this month.{/if}
+        </p>
+      {/if}
+    {/each}
+  </div>
+
+  {#if canLoadMore}
+    <div class="more">
+      <button type="button" class="button" disabled={loading} onclick={loadMore}>
+        {loading ? "Loading" : `Show more (${pagePhotos.length} of ${pageTotal})`}
+      </button>
     </div>
   {/if}
+
+  {#if day === null && pickedUndated > 0}
+    <div class="undated-ask">
+      <label>
+        <span class="label">
+          {pickedUndated === 1 ? "Which day is this undated photo from?" : `Which day are these ${pickedUndated} undated photos from?`}
+        </span>
+        <input class="field" type="date" bind:value={undatedDay} />
+      </label>
+    </div>
+  {/if}
+
   {#snippet foot()}
-    <button class="button main" onclick={close}>Done</button>
+    {#if day !== null}
+      <button class="button main" onclick={close}>Done</button>
+    {:else}
+      <button class="button" onclick={close}>Cancel</button>
+      <button class="button main" disabled={!picked.size || saving || (pickedUndated > 0 && !undatedDay)} onclick={addSelectedToTrip}>
+        {saving ? "Adding" : picked.size ? `Add ${count(picked.size, "photo")}` : "Add to trip"}
+      </button>
+    {/if}
   {/snippet}
 </Dialog>
 
 <style>
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+  .tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.2rem;
+    border-radius: 999px;
+    background: var(--panel);
+  }
+  .tab {
+    padding: 0.35rem 0.85rem;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--quiet);
+    font-weight: 500;
+  }
+  .tab.on {
+    background: var(--page);
+    color: var(--ink);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+  }
+  .month-pick {
+    width: auto;
+    min-width: 12rem;
+  }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
     gap: 6px;
-    margin-top: 1rem;
+    margin-top: 0.85rem;
   }
-  button:not(.button) {
+  .empty {
+    grid-column: 1 / -1;
+    padding: 1.5rem 0;
+  }
+  .grid button {
     position: relative;
     aspect-ratio: 1;
     padding: 0;
@@ -78,6 +321,9 @@
   .used img {
     border-radius: 8px;
     transform: scale(0.86);
+  }
+  .locked {
+    opacity: 0.65;
   }
   .mark {
     position: absolute;
@@ -106,5 +352,18 @@
     background: rgb(0 0 0 / 0.55);
     color: #fff;
     font-size: 0.8125rem;
+  }
+  .more {
+    margin-top: 1rem;
+    text-align: center;
+  }
+  .undated-ask {
+    margin-top: 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: 12px;
+    background: var(--panel);
+  }
+  .undated-ask .field {
+    max-width: 14rem;
   }
 </style>

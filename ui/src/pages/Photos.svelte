@@ -6,7 +6,7 @@
   import Working from "../parts/Working.svelte";
 
   const lib = $derived(app.state?.library ?? null);
-  const work = $derived(app.jobs.find((j) => ["scan", "places", "reread"].includes(j.kind)));
+  const work = $derived(app.jobs.find((j) => ["scan", "places", "reread", "import"].includes(j.kind)));
   let picking = $state(false);
   let opening = $state(false);
   let loadingReport = $state(false);
