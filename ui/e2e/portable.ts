@@ -189,6 +189,12 @@ async function models(_: Page, ask: Ask) {
   say("the visual model looked at every photo");
   await ask("ai/install", { what: "pen" });
   await done(ask, "pen", 1200);
+  // What uses a graphics card, on a computer without one: the processor writes.
+  await ask("ai/install", { what: "card" });
+  await done(ask, "card", 300);
+  if (windows) assert.ok(existsSync(join(disk, "Wayleaf", "WayleafData", "ai", "assistant-card", "llama-server.exe")));
+  const { models } = await ask("settings");
+  say(`a graphics card: ${models.computer.card?.name ?? "none that helps"}`);
   const day = await ask("trips", { start: "2026-07-12", end: "2026-07-12" });
   const began = Date.now();
   await ask(`trips/${day.id}/captions`, { with: "local" });
