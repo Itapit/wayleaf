@@ -23,6 +23,9 @@ pub struct Inner {
     pub key: String,
     pub settings: Mutex<Settings>,
     pub library: RwLock<Option<Arc<Library>>>,
+    /// Held while the index is swapped and until its reading has begun, so
+    /// place names that arrive meanwhile don't start in between.
+    swapping: Mutex<()>,
     pub trips: Store,
     pub secrets: Secrets,
     pub jobs: Jobs,
@@ -81,6 +84,7 @@ impl App {
             key,
             settings: Mutex::new(settings),
             library: RwLock::new(None),
+            swapping: Mutex::new(()),
             jobs: Jobs::default(),
             vercel_api: vercel_api(),
             claude_on: AtomicBool::new(claude_on()),
@@ -344,6 +348,7 @@ impl App {
         if !replace && older.iter().any(|k| !k.holds_an_original()) {
             anyhow::bail!("Starting fresh again removes the older details that were kept");
         }
+        let _turn = self.swapping.lock().unwrap_or_else(|e| e.into_inner());
         self.with_library_closed(again::put_aside)?;
         self.scan_after(older)
     }
@@ -351,6 +356,7 @@ impl App {
     /// Undo Start fresh. What was read since is put aside in turn, so this
     /// can be undone as well.
     pub fn go_back(&self) -> Result<Job> {
+        let _turn = self.swapping.lock().unwrap_or_else(|e| e.into_inner());
         self.with_library_closed(again::change_places)?;
         self.scan()
     }
@@ -424,6 +430,8 @@ impl App {
     /// Run place-name backfill in the background when the open library's names
     /// came from older rules (or after Israel's village list arrives).
     pub fn maybe_backfill_places(&self) {
+        // Before the library is taken: swapping waits for all to let go of it.
+        let _turn = self.swapping.lock().unwrap_or_else(|e| e.into_inner());
         let Some(library) = self.library() else {
             return;
         };
