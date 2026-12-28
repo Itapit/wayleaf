@@ -49,7 +49,7 @@ And on Windows, choosing a folder should open Windows' own File Explorer folder 
 - **Check:** browser tests opening "Your photos" from the count and returning, reading all again while keeping a favourite
   and a named person, plus Windows CI run for the native picker (try Hebrew folder names and a whole drive).
 
-### [ ] 3. Place names done again, and the finer ones for Israel
+### [x] 3. Place names done again, and the finer ones for Israel
 
 Itamar's library was indexed by the older Smriti, and still has its wrong countries and big-city names. Wayleaf already pins
 Itamar's fork (`Itapit/photovault`), which fixes them, but two parts live in Smriti's desktop app rather than the library:

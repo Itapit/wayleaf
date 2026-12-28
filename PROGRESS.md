@@ -13,10 +13,12 @@
 | 9. Captions that fit the computer, Hebrew captions, page shapes | done |
 | Wave 1.1. Roadmap update, clearer icons, automatic site design | done |
 | Wave 1.2. Your photos page, consistent Back nav, plain copy, Windows folder picker | done |
+| Wave 1.3. Place names backfill, Israel villages, trip place refresh | done |
+| Wave 4.11. Hebrew sites all the way (RTL lightbox and Hebrew home site) | done |
 
 ## Picking this up
 
-- Milestones 1 to 9 and Wave 1 tasks 1 and 2 are done. What comes next, in order, is in [TODO.md](TODO.md). New work goes on a
+- Milestones 1 to 9, Wave 1 tasks 1 to 3, and Wave 4 task 11 (Hebrew sites) are done. What comes next, in order, is in [TODO.md](TODO.md). New work goes on a
   branch from `main`, with one pull request at a time.
 - A new page layout is a template and a style sheet in `src/site/look/`, a `Shape`, and a rule in `src/story/shape.rs`.
 - First time: `./scripts/get_assets.sh`, then `npm ci && npm run build` in `ui/`. Linux needs `libheif-dev` and `libdbus-1-dev`.

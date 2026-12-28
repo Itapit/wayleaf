@@ -126,7 +126,21 @@ async fn one(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Trip
         let mut trip = app.trips.load(&id)?;
         if let Some(library) = app.library() {
             let mut fresh = trip.clone();
+            let places_before: Vec<_> = fresh
+                .photos()
+                .map(|p| (p.photo.id, p.photo.city.clone(), p.photo.country.clone()))
+                .collect();
             if relink(&mut fresh, &library)? {
+                let places_after: Vec<_> = fresh
+                    .photos()
+                    .map(|p| (p.photo.id, p.photo.city.clone(), p.photo.country.clone()))
+                    .collect();
+                if places_after != places_before {
+                    if let Ok(folder) = app.trips.folder(&id) {
+                        let tracks = story::read_tracks(&folder, &fresh);
+                        let _ = story::tell(&library, &mut fresh, &tracks);
+                    }
+                }
                 // Not a change of the person's, so the number stays.
                 trip = app.trips.note(&id, |t| {
                     if t.rev == fresh.rev {

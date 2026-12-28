@@ -31,6 +31,7 @@ are the exception: each computer keeps its own. Before unplugging, choose Settin
 | --- | --- | --- |
 | You publish a trip | The finished site: resized copies without place, camera or time inside, and the words and map on the page | Your Vercel account |
 | You let Claude help with a trip | A copy, 860 pixels at most, of each photo you approved, with its town and time of day | Anthropic |
+| You have photos in Israel | A download of Israel's place list from GeoNames, nothing sent about your photos | GeoNames |
 | You install a model in Settings | A download, nothing sent | GitHub, Hugging Face |
 
 Nothing else, and never an original. Claude is off until you switch it on for a trip. Anthropic keeps what Claude Opus 5.6

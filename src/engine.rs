@@ -7,7 +7,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::NaiveDateTime;
@@ -15,9 +16,10 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use smriti::db::{Database, ExcludedFolderRepo};
-use smriti::services::geocoding::{GeocodingService, DETAILED_COUNTRY};
+use smriti::services::geocoding::{GeocodingService, DETAILED_COUNTRY, GEOCODING_VERSION};
 use smriti::services::journeys::{self, Journey};
 use smriti::services::path_util::safe_join_relative;
+use smriti::services::places::{self, DownloadError, PlacesIndex};
 use smriti::services::thumbnail::{ThumbnailService, ThumbnailSize};
 
 use crate::jobs::Handle;
@@ -32,6 +34,48 @@ pub struct Library {
 }
 
 const LAST_LOOKED_KEY: &str = "wayleaf.last_looked";
+/// Matches Smriti's `library_meta` key so both apps agree on place names.
+pub const GEOCODING_VERSION_KEY: &str = "geocoding.version";
+/// A country that failed to download isn't tried again before this.
+const PLACES_RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+
+#[derive(Default)]
+struct PlacesDownload {
+    running: bool,
+    failed: HashMap<String, Instant>,
+}
+
+fn places_download() -> MutexGuard<'static, PlacesDownload> {
+    static STATE: OnceLock<Mutex<PlacesDownload>> = OnceLock::new();
+    STATE
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// The naming rules in use: matches Smriti's `geocoding.version` value so both
+/// apps agree once Israel's finer villages are installed.
+pub fn naming_version() -> String {
+    let villages = places::installed(&places::places_db_path())
+        .iter()
+        .any(|c| c.code == DETAILED_COUNTRY);
+    format!(
+        "{GEOCODING_VERSION}{}",
+        if villages { "+villages" } else { "" }
+    )
+}
+
+/// Whether this library's place names came from older rules (or none yet).
+pub fn names_outdated(conn: &Connection, current: &str) -> bool {
+    conn.query_row(
+        "SELECT value FROM library_meta WHERE key = ?1",
+        [GEOCODING_VERSION_KEY],
+        |r| r.get::<_, String>(0),
+    )
+    .ok()
+    .as_deref()
+        != Some(current)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LibraryStats {
@@ -236,6 +280,7 @@ impl Library {
             }
         }
         let mut photos: Vec<Photo> = ids.iter().filter_map(|id| found.remove(id)).collect();
+        drop(conn);
         self.name_places(&mut photos);
         Ok(photos)
     }
@@ -291,8 +336,10 @@ impl Library {
                     photo_from,
                 )
                 .ok();
-            if found.is_some() {
-                return found;
+            if let Some(mut photo) = found {
+                drop(conn);
+                self.name_places(std::slice::from_mut(&mut photo));
+                return Some(photo);
             }
         }
         None
@@ -426,6 +473,42 @@ impl Library {
         Ok(report.files_inserted)
     }
 
+    /// Whether this library has GPS-tagged photos whose place names are missing
+    /// or came from older naming rules.
+    pub fn needs_place_backfill(&self) -> bool {
+        if !smriti::db::geonames::geonames_db_path().is_file() {
+            return false;
+        }
+        let version = naming_version();
+        let conn = self.conn();
+        let outdated = names_outdated(&conn, &version);
+        let pending: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM photos
+                 WHERE is_trashed = FALSE
+                   AND gps_latitude IS NOT NULL AND gps_longitude IS NOT NULL
+                   AND (?1 OR location_city IS NULL OR location_city = '')",
+                [outdated],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        pending > 0 || outdated
+    }
+
+    /// Name places for photos with coordinates when the naming rules changed
+    /// since this library was last named (or when any GPS photo has no place
+    /// yet). Runs once per naming version and resumes cleanly after a stop.
+    pub fn backfill_places_if_needed(&self, job: &Handle) -> Result<u64> {
+        let path = smriti::db::geonames::geonames_db_path();
+        if !path.is_file() {
+            return Ok(0);
+        }
+        let version = naming_version();
+        let outdated = names_outdated(&self.conn(), &version);
+        let (updated, cleared) = self.geocode_photos(&path, job, outdated, &version)?;
+        Ok(updated + cleared)
+    }
+
     /// Name the places again for every photo with coordinates, without touching
     /// dates, coordinates, favourites or people.
     pub fn rename_places(&self, job: &Handle) -> Result<u64> {
@@ -433,25 +516,56 @@ impl Library {
         if !path.is_file() {
             bail!("Offline place names aren't installed on this computer yet.");
         }
-        let geocoder = GeocodingService::new(&path)
-            .map_err(|e| anyhow!("Offline place names couldn't be opened: {e}"))?
-            .with_places(smriti::services::places::PlacesIndex::open_default());
+        let version = naming_version();
+        let (updated, _) = self.geocode_photos(&path, job, true, &version)?;
+        Ok(updated)
+    }
 
+    fn geocode_photos(
+        &self,
+        geonames_path: &Path,
+        job: &Handle,
+        force_refresh: bool,
+        version: &str,
+    ) -> Result<(u64, u64)> {
         let rows: Vec<(i64, f64, f64)> = {
             let conn = self.conn();
-            let mut stmt = conn.prepare(
+            let sql = if force_refresh {
                 "SELECT id, gps_latitude, gps_longitude FROM photos
-                 WHERE is_trashed = FALSE AND media_type = 'photo'
+                 WHERE is_trashed = FALSE
                    AND gps_latitude IS NOT NULL AND gps_longitude IS NOT NULL
-                 ORDER BY id",
-            )?;
+                 ORDER BY id"
+            } else {
+                "SELECT id, gps_latitude, gps_longitude FROM photos
+                 WHERE is_trashed = FALSE
+                   AND gps_latitude IS NOT NULL AND gps_longitude IS NOT NULL
+                   AND (location_city IS NULL OR location_city = '')
+                 ORDER BY id"
+            };
+            let mut stmt = conn.prepare(sql)?;
             let mapped = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
             mapped.collect::<rusqlite::Result<_>>()?
         };
 
+        if rows.is_empty() {
+            if force_refresh {
+                self.record_geocoding_version(version)?;
+            }
+            return Ok((0, 0));
+        }
+
+        let geocoder = GeocodingService::new(geonames_path)
+            .map_err(|e| anyhow!("Offline place names couldn't be opened: {e}"))?
+            .with_places(PlacesIndex::open_default());
+
+        if let Err(e) = Database::backup(&self.root, 1) {
+            tracing::warn!("no backup before naming places: {e}");
+        }
+
         let total = rows.len() as u64;
         let mut done = 0u64;
         let mut updated = 0u64;
+        let mut cleared = 0u64;
         job.step("Naming places", 0, total);
         for chunk in rows.chunks(200) {
             job.check()?;
@@ -470,9 +584,11 @@ impl Library {
                             set_place.execute(rusqlite::params![found.city, found.country, id])?;
                             updated += 1;
                         }
-                        None => {
+                        None if force_refresh => {
                             clear_place.execute([id])?;
+                            cleared += 1;
                         }
+                        None => {}
                     }
                 }
             }
@@ -480,9 +596,132 @@ impl Library {
             done += chunk.len() as u64;
             job.step("Naming places", done, total);
         }
+        job.check()?;
+        // Only record the version once every photo is done, so a stopped run
+        // carries on next time.
+        if force_refresh {
+            self.record_geocoding_version(version)?;
+        }
         self.clear_places_cache();
         self.note_looked();
-        Ok(updated)
+        Ok((updated, cleared))
+    }
+
+    fn record_geocoding_version(&self, version: &str) -> Result<()> {
+        let db = self.db.blocking_lock();
+        db.conn.execute(
+            "INSERT INTO library_meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            rusqlite::params![GEOCODING_VERSION_KEY, version],
+        )?;
+        Ok(())
+    }
+
+    /// Whether the library has photos in Israel and the finer Israeli village
+    /// list isn't installed yet (and isn't already downloading or backed off).
+    pub fn needs_detailed_country(&self) -> bool {
+        if std::env::var_os("WAYLEAF_OFFLINE").is_some() {
+            return false;
+        }
+        let geonames = smriti::db::geonames::geonames_db_path();
+        if !geonames.is_file() {
+            return false;
+        }
+        if places::installed(&places::places_db_path())
+            .iter()
+            .any(|c| c.code == DETAILED_COUNTRY)
+        {
+            return false;
+        }
+        {
+            let state = places_download();
+            if state.running
+                || state
+                    .failed
+                    .get(DETAILED_COUNTRY)
+                    .is_some_and(|t| t.elapsed() < PLACES_RETRY_AFTER)
+            {
+                return false;
+            }
+        }
+        let Ok(geo) = GeocodingService::new(&geonames) else {
+            return false;
+        };
+        places::countries_with_photos(&self.conn(), &geo)
+            .iter()
+            .any(|(code, _)| code == DETAILED_COUNTRY)
+    }
+
+    /// Download Israel's GeoNames place list once when the library has photos
+    /// there, so Israeli photos get village names instead of big cities.
+    /// Returns `Ok(true)` when newly installed, `Ok(false)` when already
+    /// present, not needed, offline, or backed off.
+    pub fn ensure_detailed_country(&self) -> Result<bool> {
+        if std::env::var_os("WAYLEAF_OFFLINE").is_some() {
+            return Ok(false);
+        }
+        let geonames = smriti::db::geonames::geonames_db_path();
+        let Ok(geo) = GeocodingService::new(&geonames) else {
+            return Ok(false);
+        };
+        let has_country = places::countries_with_photos(&self.conn(), &geo)
+            .iter()
+            .any(|(code, _)| code == DETAILED_COUNTRY);
+        drop(geo);
+        if !has_country {
+            return Ok(false);
+        }
+
+        let db = places::places_db_path();
+        if places::installed(&db)
+            .iter()
+            .any(|c| c.code == DETAILED_COUNTRY)
+        {
+            return Ok(false);
+        }
+
+        {
+            let mut state = places_download();
+            if state.running
+                || state
+                    .failed
+                    .get(DETAILED_COUNTRY)
+                    .is_some_and(|t| t.elapsed() < PLACES_RETRY_AFTER)
+            {
+                return Ok(false);
+            }
+            state.running = true;
+        }
+        struct Running;
+        impl Drop for Running {
+            fn drop(&mut self) {
+                places_download().running = false;
+            }
+        }
+        let _guard = Running;
+
+        tracing::info!("places: downloading {DETAILED_COUNTRY}");
+        match places::fetch_country(&db, DETAILED_COUNTRY) {
+            Ok(n) => {
+                places_download().failed.remove(DETAILED_COUNTRY);
+                tracing::info!("places: {DETAILED_COUNTRY} installed, {n} places");
+                Ok(true)
+            }
+            Err(DownloadError::Offline(e)) => {
+                places_download()
+                    .failed
+                    .insert(DETAILED_COUNTRY.to_string(), Instant::now());
+                tracing::info!("places: offline, trying later: {e}");
+                Ok(false)
+            }
+            Err(DownloadError::Failed(e)) => {
+                places_download()
+                    .failed
+                    .insert(DETAILED_COUNTRY.to_string(), Instant::now());
+                tracing::warn!("places: {DETAILED_COUNTRY} failed: {e}");
+                Ok(false)
+            }
+        }
     }
 
     /// Read dates and places from every present photo file again. Leaves

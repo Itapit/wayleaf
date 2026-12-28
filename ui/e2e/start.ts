@@ -42,7 +42,10 @@ export async function start(env: Record<string, string> = {}): Promise<Running> 
     } else rmSync(making, { recursive: true });
   }
   cpSync(kept, join(home, "Samples"), { recursive: true });
-  const app: ChildProcess = spawn(program, ["--no-browser", "--port", "0"], { env: { ...process.env, ...env, WAYLEAF_HOME: home }, stdio: "ignore" });
+  const app: ChildProcess = spawn(program, ["--no-browser", "--port", "0"], {
+    env: { ...process.env, SMRITI_ASSET_DIR: join(home, "assets"), WAYLEAF_OFFLINE: "1", ...env, WAYLEAF_HOME: home },
+    stdio: "ignore",
+  });
   const file = join(home, "WayleafData", "running.json");
   for (let i = 0; i < 100 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 100));
   const { port, key } = JSON.parse(readFileSync(file, "utf8"));
