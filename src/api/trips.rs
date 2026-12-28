@@ -206,6 +206,8 @@ async fn save(
 }
 
 async fn delete(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Value>> {
+    // A site still being made would put its folder back.
+    app.jobs.end("build", &id).await;
     blocking(move || {
         app.trips.delete(&id)?;
         app.jobs.send(Event::Trip { id });

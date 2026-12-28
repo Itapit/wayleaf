@@ -10,7 +10,7 @@ What is done and what comes next is in [TODO.md](TODO.md), and only there. This 
 - The real models: `cargo test --test real_models -- --ignored --nocapture`. The caption one needs huggingface.co, so
   `.github/workflows/models.yml` runs it.
 - Vercel publishing and the Claude API connection were removed on 28 December 2026. Wayleaf runs local models only and
-  builds sites locally; preview is tested by `ui/e2e/preview.test.ts`.
+  builds sites locally; a trip and its site are tested by `ui/e2e/trip_site.test.ts`.
 - The Windows zip is built and used from two drive letters by `.github/workflows/windows.yml`, on changes to the packing
   and by hand, where ticking "Draft a release" also makes a release (see AGENTS.md). It runs from an exFAT drive, which
   has no hard links. The same test on Linux: put a release build with `--features heic` in `<folder>/Wayleaf/` with `data/geonames.db` and `portable.txt`, then `node --experimental-strip-types

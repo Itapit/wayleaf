@@ -232,6 +232,24 @@ impl Jobs {
         }
     }
 
+    /// Stop this kind of work on a trip, and wait until it has let go of its files.
+    pub async fn end(&self, kind: &str, trip: &str) {
+        let find = || {
+            self.lock()
+                .values()
+                .find(|(j, _)| {
+                    j.kind == kind
+                        && j.trip.as_deref() == Some(trip)
+                        && j.state == JobState::Running
+                })
+                .map(|(j, _)| j.id)
+        };
+        while let Some(id) = find() {
+            self.stop(id);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     pub fn stop_all(&self) {
         for (_, cancel) in self.lock().values() {
             cancel.store(true, Ordering::Relaxed);
@@ -381,5 +399,18 @@ mod tests {
         assert!(jobs.stop(slow.id));
         assert_eq!(settled(&jobs, slow.id).await.state, JobState::Stopped);
         assert!(!jobs.busy());
+
+        let work = |h: Handle| async move {
+            while !h.stopped() {
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+            h.check()?;
+            Ok(None)
+        };
+        let mine = jobs.start("build", Some("a".into()), work);
+        let other = jobs.start("build", Some("b".into()), work);
+        jobs.end("build", "a").await;
+        assert_eq!(jobs.get(mine.id).unwrap().state, JobState::Stopped);
+        assert_eq!(jobs.get(other.id).unwrap().state, JobState::Running);
     }
 }

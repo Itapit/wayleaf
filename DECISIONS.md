@@ -106,6 +106,14 @@ search on 27 December 2026; not a trademark search).
 ## The editor
 
 - **Light only.** Itamar decided on 28 December 2026 that the app needs no dark mode as of now. Sites were always light.
+- **A trip opens as its finished site** (Itamar, 28 December 2026), at computer width, with what can be changed beside it. The
+  phone view and the word "preview" are gone. On a phone the same page shows the site first, and "Edit" opens the rest.
+- **The site is made again after every change.** The new one loads behind the old one and takes its place at the photo that
+  was on screen, so nothing jumps. If making it fails or is stopped, it waits for a press instead of trying forever.
+- **A click on the site chooses what to change.** In full screen the site is just the site, and photos open large.
+- **Photos in a site carry their number** (`data-photo`), so that a click finds the right one. It says nothing outside this
+  computer. A site from before that is made again when its trip is opened.
+- **A site isn't made again while all its photos are away**, such as with another folder open, or it would lose them.
 - **Every change saves itself**, with undo and redo. Two windows can't overwrite each other: the one that is behind is told.
 - **"Cut" is both things.** Taking a photo or whole days out of the trip, and cropping. A crop is only a note in the
   trip; the photo is never touched.
