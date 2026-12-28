@@ -49,6 +49,8 @@ pub enum Event {
     },
     /// Who is in the photos changed.
     People,
+    /// Favourites or albums changed.
+    Albums,
 }
 
 /// Jobs by id, each with the switch that stops it.

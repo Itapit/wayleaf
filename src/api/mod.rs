@@ -1,6 +1,7 @@
 //! What the pages can ask the app.
 
 mod ai;
+mod albums;
 mod gallery;
 mod library;
 mod people;
@@ -17,6 +18,7 @@ pub fn router() -> Router<App> {
     Router::new()
         .merge(library::routes())
         .merge(gallery::routes())
+        .merge(albums::routes())
         .merge(trips::routes())
         .merge(ai::routes())
         .merge(people::routes())

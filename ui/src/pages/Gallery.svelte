@@ -2,23 +2,39 @@
   import type { GalleryDay } from "../lib/api";
   type By = "days" | "months" | "years";
   // Kept while other pages are open, so coming back shows it at once.
-  let by = $state<By>("days");
-  let days = $state.raw<GalleryDay[] | null>(null);
+  let chosenBy = $state<By>("days");
+  const kept = new Map<string, GalleryDay[]>();
   let of = "";
 </script>
 
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import { ask, type Trip } from "../lib/api";
+  import { ask, Refused, type Album, type Trip } from "../lib/api";
+  import { changeAlbum, fillAlbum, hearts, loadHearts, setHearts } from "../lib/albums.svelte";
   import { app, libraryJob, link } from "../lib/app.svelte";
   import type { Group } from "../lib/rows";
   import { count, dates, dayName, monthName } from "../lib/words";
+  import AddToAlbum from "../parts/AddToAlbum.svelte";
   import Dialog from "../parts/Dialog.svelte";
+  import EditAlbum from "../parts/EditAlbum.svelte";
   import Icon from "../parts/Icon.svelte";
   import Months from "../parts/Months.svelte";
   import PhotoGrid, { startAt } from "../parts/PhotoGrid.svelte";
   import Viewer from "../parts/Viewer.svelte";
   import Working from "../parts/Working.svelte";
+
+  /** All photos, or only the favourites, or those of the album with this number. */
+  let { only = null }: { only?: "favourites" | number | null } = $props();
+  // The page is made anew for another album.
+  // svelte-ignore state_referenced_locally
+  const set = only;
+  const view = set === null ? "" : `${set} `;
+  const here = set === null ? "/" : set === "favourites" ? "/favourites" : `/albums/${set}`;
+
+  let days = $state.raw<GalleryDay[] | null>(kept.get(view) ?? null);
+  let album = $state.raw<Album | null>(null);
+  let gone = $state(false);
+  const by = $derived(set === null ? chosenBy : "days");
 
   const work = $derived(libraryJob());
   const ids = $derived((days ?? []).flatMap((d) => d.ids));
@@ -43,26 +59,59 @@
     return out;
   });
 
-  // Photo numbers mean nothing in another folder.
+  const chosen = new SvelteSet<number>();
+  let choosing = $state(false);
+  /** What goes in an album: the chosen ones, or the one that is open. */
+  let adding = $state<number[] | null>(null);
+
+  // Photo numbers mean nothing in another folder, or after a fresh start.
   $effect.pre(() => {
     const library = app.state?.library?.id ?? "";
-    if (library !== of) [days, of] = [null, library];
+    if (library === of) return;
+    kept.clear();
+    [days, of, adding] = [null, library, null];
+    stop();
   });
   let had = "";
   let loads = 0;
   async function load() {
     const mine = ++loads;
-    const now = await app.attempt(() => ask<GalleryDay[]>("gallery"));
-    // An answer from before can come after a newer one.
-    if (!now || mine !== loads) return;
-    const text = JSON.stringify(now);
-    if (text !== had) days = now;
-    had = text;
+    const which = set === null ? "" : set === "favourites" ? "?favourites=true" : `?album=${set}`;
+    try {
+      const [now, about] = await Promise.all([
+        ask<GalleryDay[]>(`gallery${which}`),
+        typeof set === "number" ? ask<Album>(`albums/${set}`) : null,
+      ]);
+      // An answer from before can come after a newer one.
+      if (mine !== loads) return;
+      album = about;
+      gone = false;
+      const text = JSON.stringify(now);
+      if (text !== had) days = now;
+      had = text;
+      kept.set(view, now);
+    } catch (e) {
+      if (mine !== loads) return;
+      if (typeof set === "number" && e instanceof Refused && e.status === 404) gone = true;
+      else app.say((e as Error).message, true);
+    }
   }
   $effect(() => {
     void app.state;
     void load();
+    void loadHearts();
   });
+  // A photo that is open stays, also when it is no longer one of these.
+  let late = false;
+  $effect(() =>
+    app.watch((e) => {
+      if (e.type !== "albums") return;
+      void loadHearts();
+      if (set === null) return;
+      if (at >= 0) late = true;
+      else void load();
+    }),
+  );
   // The first time, photos come in while they are read.
   const reading = $derived(work?.kind === "scan" || work?.kind === "import");
   $effect(() => {
@@ -107,16 +156,16 @@
     pushed = false;
     opened = NaN;
     if (last >= 0) grid?.show(last);
+    if (late) void load();
+    late = false;
   }
   function went() {
-    if (location.pathname !== "/") return;
+    if (location.pathname !== here) return;
     const next = asked();
     if (Number.isNaN(next) && !Number.isNaN(opened)) shut();
     else opened = next;
   }
 
-  const chosen = new SvelteSet<number>();
-  let choosing = $state(false);
   function choose(from: number, to: number, yes: boolean) {
     for (let i = from; i < to; i++) {
       if (yes) chosen.add(ids[i]!);
@@ -129,6 +178,29 @@
     choosing = false;
   }
 
+  const picked = () => ids.filter((id) => chosen.has(id));
+  let editing = $state(false);
+
+  const loved = $derived(chosen.size > 0 && [...chosen].every((id) => hearts.has(id)));
+  async function heart() {
+    const [photos, yes] = [picked(), !loved];
+    if (!(await setHearts(photos, yes))) return;
+    stop();
+    app.say(yes ? `Added ${count(photos.length, "photo")} to favourites.` : `Took ${count(photos.length, "photo")} out of favourites.`);
+  }
+  async function cover() {
+    if (!album || !(await changeAlbum(album.id, { cover: picked()[0]! }))) return;
+    stop();
+    app.say("That is the album's cover now.");
+  }
+  async function takeOut() {
+    const photos = picked();
+    if (!album || !(await fillAlbum(album.id, photos, false))) return;
+    const { id } = album;
+    stop();
+    app.say(`Took ${count(photos.length, "photo")} out of the album.`, false, { label: "Undo", run: () => fillAlbum(id, photos, true) });
+  }
+
   let making = $state<{ title: string; day: string; busy: boolean } | null>(null);
   const undated = $derived(making ? (days ?? []).find((d) => !d.day)?.ids.filter((id) => chosen.has(id)).length ?? 0 : 0);
   async function make(e: Event) {
@@ -139,7 +211,7 @@
       ask<Trip>("trips", {
         title: making!.title.trim(),
         // As they lie here, without any that went away meanwhile.
-        photo_ids: ids.filter((id) => chosen.has(id)),
+        photo_ids: picked(),
         undated_day: (undated && making!.day) || null,
       }),
     );
@@ -151,26 +223,45 @@
 
   function goTo(month: Group) {
     startAt("days", ids[month.from]!);
-    by = "days";
+    chosenBy = "days";
   }
 </script>
 
-<svelte:window onpopstate={went} onresize={() => (small = innerWidth <= 640)} onkeydown={(e) => e.key === "Escape" && choosing && !making && at < 0 && stop()} />
-<svelte:head><title>Photos | Wayleaf</title></svelte:head>
+<svelte:window onpopstate={went} onresize={() => (small = innerWidth <= 640)} onkeydown={(e) => e.key === "Escape" && choosing && !making && !adding && at < 0 && stop()} />
+<svelte:head><title>{set === null ? "Photos" : set === "favourites" ? "Favourites" : (album?.name ?? "Album")} | Wayleaf</title></svelte:head>
+
+{#snippet act(icon: "heart" | "album" | "photo" | "minus" | "route", label: string, run: () => void, off = false)}
+  <button class={["button act", { main: icon === "route" }]} aria-label={label} title={label} disabled={!chosen.size || off} onclick={run}><Icon name={icon} size={18} /><span>{label}</span></button>
+{/snippet}
 
 <header class={{ choosing }}>
   {#if choosing}
     <button class="round" aria-label="Stop choosing" title="Stop choosing" onclick={stop}><Icon name="close" /></button>
     <span class="many" role="status">{chosen.size.toLocaleString("en-GB")} chosen</span>
     <span class="space"></span>
-    <button class="button main" disabled={!chosen.size} onclick={() => (making = { title: "", day: "", busy: false })}><Icon name="route" size={18} />Make a trip</button>
+    <div class="acts">
+      {@render act("heart", loved ? "Not favourites" : "Favourite", heart)}
+      {@render act("album", "Add to album", () => (adding = picked()))}
+      {#if album}
+        {@render act("photo", "Use as cover", cover, chosen.size !== 1)}
+        {@render act("minus", "Take out", takeOut)}
+      {/if}
+      {@render act("route", "Make a trip", () => (making = { title: "", day: "", busy: false }))}
+    </div>
+  {:else if set !== null}
+    <a class="round" href="/albums" aria-label="All albums" title="All albums" {@attach link}><Icon name="left" /></a>
+    <h1 class="name"><bdi>{set === "favourites" ? "Favourites" : gone ? "Album" : (album?.name ?? "")}</bdi></h1>
+    {#if ids.length}<span class="count quiet">{count(ids.length, "photo")}</span>{/if}
+    <span class="space"></span>
+    {#if ids.length}<button class="round" aria-label="Choose photos" title="Choose photos" onclick={() => (choosing = true)}><Icon name="check" /></button>{/if}
+    {#if album && !gone}<button class="round" aria-label="Edit album" title="Edit album" onclick={() => (editing = true)}><Icon name="pencil" /></button>{/if}
   {:else}
     <h1><span class="hidden">Photos, </span>{by === "years" || !now ? "Photos" : monthName(now, small)}</h1>
     <span class="space"></span>
     {#if ids.length}
       <div class="by" role="group" aria-label="Show by">
         {#each ["days", "months", "years"] as const as each (each)}
-          <button aria-pressed={by === each} onclick={() => (by = each)}>{each[0]!.toUpperCase() + each.slice(1)}</button>
+          <button aria-pressed={by === each} onclick={() => (chosenBy = each)}>{each[0]!.toUpperCase() + each.slice(1)}</button>
         {/each}
       </div>
       <a class="count quiet" href="/photos" title={app.state?.library?.root} {@attach link}>{count(app.state?.library?.photos ?? 0, "photo")}</a>
@@ -184,7 +275,17 @@
 
 <main class={{ rail: by !== "years" }}>
   {#if work}<div class="work"><Working job={work} /></div>{/if}
-  {#if days && !ids.length && !work}
+  {#if gone}
+    <div class="none">
+      <p>That album isn't there any more.</p>
+      <a class="button" href="/albums" {@attach link}>All albums</a>
+    </div>
+  {:else if days && !ids.length && set !== null}
+    <div class="none">
+      <p>{set === "favourites" ? "No favourites yet. Open a photo and press its heart." : "No photos in it yet. Choose some, then press Add to album."}</p>
+      <a class="button" href="/" {@attach link}><Icon name="photo" size={18} />Go to your photos</a>
+    </div>
+  {:else if days && !ids.length && !work}
     <div class="none">
       <p>No photos in this folder yet.</p>
       <a class="button" href="/folder" {@attach link}><Icon name="folder" size={18} />Choose another folder</a>
@@ -193,13 +294,15 @@
     <Months months={byMonth} {ids} open={goTo} />
   {:else if ids.length}
     {#key by}
-      <PhotoGrid bind:this={grid} bind:now view={by} groups={by === "days" ? byDay : byMonth} {ids} {shapes}
-        row={by === "days" ? (small ? 118 : 205) : small ? 74 : 112} {chosen} {choosing} {named} {open} {choose} />
+      <PhotoGrid bind:this={grid} bind:now view={view + by} groups={by === "days" ? byDay : byMonth} {ids} {shapes}
+        row={by === "days" ? (small ? 118 : 205) : small ? 74 : 112} {chosen} {choosing} marked={set !== "favourites"} {named} {open} {choose} />
     {/key}
   {/if}
 </main>
 
-{#if at >= 0}<Viewer {ids} {at} {move} {close} />{/if}
+{#if at >= 0}<Viewer {ids} {at} {move} {close} add={(id) => (adding = [id])} />{/if}
+{#if adding}<AddToAlbum photos={adding} close={() => (adding = null)} done={stop} over={at >= 0} />{/if}
+{#if editing && album}<EditAlbum {album} close={() => (editing = false)} renamed={(to) => (album = to)} />{/if}
 
 {#if making}
   <Dialog title="Make a trip" close={() => (making = null)}>
@@ -243,7 +346,12 @@
     font-size: 1.35rem;
     white-space: nowrap;
   }
+  h1.name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .many {
+    white-space: nowrap;
     font-weight: 500;
   }
   .space {
@@ -298,7 +406,48 @@
     display: grid;
     gap: 1rem;
   }
+  .acts {
+    display: flex;
+    gap: 0.5rem;
+  }
+  @media (min-width: 40.01rem) and (max-width: 76rem) {
+    .act {
+      width: 2.6rem;
+      padding: 0;
+    }
+    .act span {
+      display: none;
+    }
+  }
   @media (max-width: 40rem) {
+    /* In reach of the thumb, in place of the way around the app. */
+    header.choosing {
+      z-index: 26;
+    }
+    .acts {
+      position: fixed;
+      inset: auto 0 0;
+      display: grid;
+      grid-auto-columns: 1fr;
+      grid-auto-flow: column;
+      gap: 0;
+      height: var(--foot);
+      padding: 0 0.25rem env(safe-area-inset-bottom, 0px);
+      border-top: 1px solid var(--line);
+      background: var(--page);
+    }
+    .act.act {
+      flex-direction: column;
+      gap: 0.2rem;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      color: var(--ink);
+      font-size: 0.75rem;
+      line-height: 1.1;
+      white-space: normal;
+    }
     header {
       gap: 0.15rem;
       min-height: 3.5rem;

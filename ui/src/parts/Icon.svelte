@@ -4,6 +4,7 @@
     next: "M9 5l7 7-7 7",
     plus: "M12 5v14M5 12h14",
     close: "M6 6l12 12M18 6L6 18",
+    minus: "M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM8 12h8",
     check: "M5 12.5l4.500 4.500L19 7.500",
     people: "M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.800 19.500c0-3.400 2.800-5.500 6.200-5.500s6.200 2.100 6.200 5.500M15.500 4.900a3.500 3.500 0 0 1 0 6.200M17.800 14.500c2 .800 3.400 2.500 3.400 5",
     folder: "M3.500 7a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z",
@@ -27,6 +28,9 @@
     more: "M6 11.4a.6.6 0 1 0 0 1.2a.6.6 0 1 0 0-1.2zM12 11.4a.6.6 0 1 0 0 1.2a.6.6 0 1 0 0-1.2zM18 11.4a.6.6 0 1 0 0 1.2a.6.6 0 1 0 0-1.2z",
     info: "M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM12 11v5M12 8h.01",
     pin: "M12 21c4-4.500 6.500-7.800 6.500-11a6.500 6.500 0 0 0-13 0c0 3.200 2.500 6.500 6.500 11zM12 12a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400z",
+    heart: "M12 19.800C6.500 15.800 3.500 12.700 3.500 9.200A4.300 4.300 0 0 1 12 7.700a4.300 4.300 0 0 1 8.500 1.500c0 3.500-3 6.600-8.500 10.600z",
+    album: "M4 8.500h16V20H4zM6.500 5.500h11M9 2.800h6",
+    pencil: "M4.500 19.500l1-4L16 5l3 3L8.500 18.500zM13.500 7.500l3 3",
     lock: "M7 11V8a5 5 0 0 1 10 0v3M5.500 11h13v9h-13z",
     photo: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.500 9h.01",
     expand: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
@@ -36,10 +40,10 @@
     right: "M5 12h13M12.500 6l6 6-6 6",
     sliders: "M4 7h6M14 7h6M10 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 17h10M18 17h2M14 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
   };
-  let { name, size = 22 }: { name: keyof typeof paths; size?: number } = $props();
+  let { name, size = 22, filled = false }: { name: keyof typeof paths; size?: number; filled?: boolean } = $props();
 </script>
 
-<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" class={{ filled }}>
   <path d={paths[name]} />
 </svg>
 
@@ -51,5 +55,8 @@
     stroke-width: 1.7;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .filled {
+    fill: currentColor;
   }
 </style>

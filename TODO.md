@@ -67,7 +67,7 @@ makes, so it is first. Favourites and albums (28) and search (29) follow as pull
 - From chosen photos, "Make a trip". Nothing here deletes or changes a file.
 - **Check:** 25,000 rows scroll smoothly and the first page shows in under a second. Going back lands where you were.
 
-### [ ] 28. Favourites and albums
+### [x] 28. Favourites and albums
 
 After 21. A heart on a photo, a Favourites page, and albums: make, name, fill from chosen photos, pick a cover, delete the
 album without touching its photos. Use Smriti's own `set_favorite` and `AlbumRepo` so both apps agree, and never write rows

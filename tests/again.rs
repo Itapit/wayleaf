@@ -152,6 +152,16 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
         )
         .unwrap();
     }
+    let of = app.library().unwrap().id().to_string();
+    let album = ask(
+        &app,
+        "POST",
+        &format!("/api/albums?of={of}"),
+        Some(json!({ "name": "Best ones", "photos": [ids[0], ids[1]] })),
+    )
+    .await;
+    let to_cover = format!("/api/albums/{}?of={of}", album["id"]);
+    let album = ask(&app, "PUT", &to_cover, Some(json!({ "cover": ids[0] }))).await;
     let before = ask(&app, "GET", &uri, None).await;
     let cover = path_of(&before, &before["cover"]);
     let order: Vec<Value> = photos_of(&before)
@@ -170,6 +180,14 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
 
     assert_eq!(originals(&photos), files, "no photo was touched");
     assert_eq!(named(&app), (0, 0));
+    let none = ask(&app, "GET", "/api/albums", None).await;
+    assert_eq!(none["albums"], json!([]));
+    assert_eq!(none["favourites"]["photos"], 0);
+    // A page from before has the old numbers: they are other photos now.
+    let heart = json!({ "photos": [ids[0]], "yes": true }).to_string();
+    let uri_then = format!("/api/favourites?of={of}");
+    let (status, _) = send(&app, "POST", &uri_then, heart.into_bytes()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
     let library = app.library().unwrap();
     assert_eq!(library.photo_count() as usize, common::samples().count);
     let wrong: i64 = library
@@ -247,6 +265,11 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
     ask(&app, "POST", "/api/library/back", Some(json!({}))).await;
     settled(&app).await;
     assert_eq!(named(&app), (1, 1), "names and favourites are back");
+    assert_eq!(
+        ask(&app, "GET", "/api/albums", None).await["albums"],
+        json!([album]),
+        "and albums, with the chosen cover"
+    );
     check(&ask(&app, "GET", &uri, None).await);
     assert_eq!(
         app.library().unwrap().photo_count() as usize,
