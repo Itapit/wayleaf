@@ -7,7 +7,7 @@
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "node --test --experimental-strip-types \"tests/*.test.ts\"",
-    "e2e": "node --test --experimental-strip-types \"e2e/*.test.ts\""
+    "e2e": "node --experimental-strip-types e2e/prepare.ts && node --test --experimental-strip-types \"e2e/*.test.ts\""
   },
   "devDependencies": {
     "@fontsource-variable/assistant": "^6.0.0",

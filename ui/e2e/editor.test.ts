@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { start, type Running } from "./start.ts";
 
 let app: Running;
-before(async () => void (app = await start()));
+before(async () => void (app = await start({ fresh: true })));
 after(() => app?.stop());
 
 const titles = () => app.page.locator('[data-day="0"] [data-index] img').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).src));

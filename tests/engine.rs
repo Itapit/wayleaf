@@ -1,7 +1,6 @@
 //! Smriti's engine through Wayleaf: scanning, places, trips.
 
-mod common;
-
+use crate::common;
 use std::sync::Arc;
 
 use wayleaf::engine::{folders, Library};
@@ -9,8 +8,8 @@ use wayleaf::jobs::Handle;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn finds_the_two_trips_and_names_their_places() {
-    let before = common::fingerprint(&common::samples().photos);
     let library = common::scanned().await;
+    let before = common::fingerprint(&library.root);
     assert_eq!(library.photo_count() as usize, common::samples().count);
 
     let trips = library.journeys();
@@ -37,7 +36,7 @@ async fn finds_the_two_trips_and_names_their_places() {
 
     // Scanning again finds nothing new, and no original was touched.
     assert_eq!(library.clone().scan(Handle::quiet()).await.unwrap(), 0);
-    assert_eq!(common::fingerprint(&common::samples().photos), before);
+    assert_eq!(common::fingerprint(&library.root), before);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -1,7 +1,6 @@
 //! Who may talk to the app, and what it answers.
 
-mod common;
-
+use crate::common;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;

@@ -1,11 +1,9 @@
 //! Reading photos again, starting fresh, and going back.
 
-mod common;
-
 use std::path::{Path, PathBuf};
 
+use crate::common::{self, ask, send};
 use axum::http::StatusCode;
-use common::{ask, send};
 use serde_json::{json, Value};
 use wayleaf::app::App;
 use wayleaf::jobs::{Handle, JobState};
@@ -15,15 +13,7 @@ use wayleaf::paths::Paths;
 async fn own_app() -> (App, tempfile::TempDir, PathBuf) {
     let home = tempfile::tempdir().unwrap();
     let photos = home.path().join("Photos");
-    let from = common::samples().photos.clone();
-    for entry in walkdir::WalkDir::new(&from).into_iter().flatten() {
-        let rel = entry.path().strip_prefix(&from).unwrap();
-        if entry.file_type().is_file() && !rel.starts_with(".photovault") {
-            let to = photos.join(rel);
-            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-            std::fs::copy(entry.path(), to).unwrap();
-        }
-    }
+    common::scanned_into(&photos).await;
     let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     ask(
         &app,

@@ -1,12 +1,10 @@
 //! Captions: which photos get one, who they name, and what is left alone.
 
-mod common;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use crate::common::{self, ask, send};
 use axum::http::StatusCode;
-use common::{ask, send};
 use rusqlite::params;
 use serde_json::{json, Value};
 use wayleaf::ai::captions::Writer;

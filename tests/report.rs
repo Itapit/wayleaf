@@ -1,7 +1,6 @@
 //! Diagnostic library report: counts only, never leaking paths, dates, places or names.
 
-mod common;
-
+use crate::common;
 use std::sync::Arc;
 
 use wayleaf::app::App;

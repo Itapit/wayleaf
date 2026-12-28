@@ -1,7 +1,6 @@
 //! Photos without a date of their own, found by really scanning files.
 
-mod common;
-
+use crate::common;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -59,7 +58,7 @@ async fn a_file_time_is_no_date() {
     );
 
     let library = Arc::new(Library::open(drive.path(), &[]).unwrap());
-    library.clone().scan(Handle::quiet()).await.unwrap();
+    library.clone().read_new(Handle::quiet()).await.unwrap();
     let count = common::samples().count as i64 + 4;
     assert_eq!(
         (library.stats().photos, library.stats().no_date),

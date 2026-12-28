@@ -1,9 +1,10 @@
 //! Shared by the tests: the sample photos, made once, and an app on them.
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use wayleaf::app::App;
 use wayleaf::engine::Library;
@@ -70,28 +71,65 @@ pub fn copy_dir(from: &Path, to: &Path) {
         if entry.file_type().unwrap().is_dir() {
             copy_dir(&entry.path(), &target);
         } else {
-            std::fs::copy(entry.path(), target).unwrap();
+            copy_file(&entry.path(), &target);
         }
     }
 }
 
-/// The samples scanned once per test program.
-pub async fn scanned() -> Arc<Library> {
-    static LIBRARY: tokio::sync::OnceCell<Arc<Library>> = tokio::sync::OnceCell::const_new();
-    LIBRARY
+/// With its time, or a scan would take it for another file.
+fn copy_file(from: &Path, to: &Path) {
+    std::fs::copy(from, to).unwrap();
+    let time = from.metadata().unwrap().modified().unwrap();
+    let to = std::fs::File::options().write(true).open(to).unwrap();
+    to.set_modified(time).unwrap();
+}
+
+/// A folder with the samples in it, already scanned. Scanned once, however many
+/// tests ask, and copied to each: scanning takes seconds, copying doesn't.
+pub async fn scanned_into(folder: &Path) {
+    static SCANNED: tokio::sync::OnceCell<PathBuf> = tokio::sync::OnceCell::const_new();
+    let from = SCANNED
         .get_or_init(|| async {
-            let root = samples().photos.clone();
-            let library = Arc::new(Library::open(&root, &[]).unwrap());
+            let photos = &samples().photos;
+            let own = photos.with_file_name("Scanned");
+            copy_dir(photos, &own);
+            let library = Arc::new(Library::open(&own, &[]).unwrap());
+            let before = fingerprint(&own);
             library.clone().scan(Handle::quiet()).await.unwrap();
-            library
+            assert_eq!(fingerprint(&own), before, "scanning changed a photo");
+            library.close();
+            own
         })
-        .await
-        .clone()
+        .await;
+    copy_dir(from, folder);
+}
+
+/// The samples scanned, one library for each test file that asks. What a file
+/// changes in it, the others don't see.
+#[track_caller]
+pub fn scanned() -> impl std::future::Future<Output = Arc<Library>> {
+    of_file(std::panic::Location::caller().file())
+}
+
+async fn of_file(file: &'static str) -> Arc<Library> {
+    type Cell = Arc<tokio::sync::OnceCell<Arc<Library>>>;
+    static LIBRARIES: Mutex<BTreeMap<&str, Cell>> = Mutex::new(BTreeMap::new());
+    let cell = LIBRARIES.lock().unwrap().entry(file).or_default().clone();
+    cell.get_or_init(|| async {
+        let name = Path::new(file).file_stem().unwrap();
+        let root = samples().photos.with_file_name(name);
+        scanned_into(&root).await;
+        Arc::new(Library::open(&root, &[]).unwrap())
+    })
+    .await
+    .clone()
 }
 
 /// An app of its own on the scanned samples.
-pub async fn app() -> (App, tempfile::TempDir) {
-    app_on(scanned().await)
+#[track_caller]
+pub fn app() -> impl std::future::Future<Output = (App, tempfile::TempDir)> {
+    let library = scanned();
+    async { app_on(library.await) }
 }
 
 pub fn app_on(library: Arc<Library>) -> (App, tempfile::TempDir) {

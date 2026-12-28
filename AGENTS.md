@@ -40,7 +40,10 @@ Itamar decided on 28 December 2026 that Claude merges by itself, without a yes f
   taste with no clear answer, or something the owner asked for that has to be dropped or done differently.
 - Ask first, always, for anything that would change, move or delete an original photo, send something off the computer, cost
   money, or loosen a rule under "Never".
-- Merge one, wait for the Test run on `main`, bring `main` into the next one, and only then merge that.
+- Open a pull request as a draft and run the tests here while you work on it. Mark it ready when it is done: the Windows and
+  caption model checks wait for that. Push finished work in one go, since each push starts the checks again.
+- A pull request that changes only the notes (TODO.md, DECISIONS.md and so on) has no Test run and needs none.
+- Merge one, wait for the Test run on `main` (under a minute when the merge holds just what the pull request tested), bring `main` into the next one, and only then merge that.
 - After a merge, tell the owner in a line or two what is new in the app.
 
 ## Releases
@@ -83,4 +86,5 @@ have, and twice also big files that several of them changed at once.
   the "No date" list: Smriti gives it the file's time.
 - The photo drive may be exFAT: no hard links, and file times to two seconds. Your disk and the test machine's aren't.
 - Browser tests look for Chrome at `/usr/bin/google-chrome`. Set `CHROME` to its path anywhere else.
-- The Windows workflow takes about 40 minutes and costs double. Run it when packing or Windows code changed, not each time.
+- The Windows workflow takes 10 to 20 minutes. It runs by itself when packing or Windows code changed. On a pull request it
+  leaves out the local models, so run it by hand when a change could stop them working on Windows.

@@ -5,7 +5,7 @@ import { start, type Running } from "./start.ts";
 
 let app: Running;
 before(async () => {
-  app = await start();
+  app = await start({ fresh: true });
 });
 after(() => app?.stop());
 

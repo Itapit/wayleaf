@@ -1,36 +1,74 @@
 name: Test
 on:
   pull_request:
+    paths-ignore: &words [TODO.md, DECISIONS.md, PROGRESS.md, AGENTS.md, CLAUDE.md, README.md, "docs/**"]
   push:
     branches: [main]
+    paths-ignore: *words
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
-  test:
+  # A merge that brings in exactly what its pull request already tested isn't
+  # tested again. One that changes what is cached is: the cache that every new
+  # branch starts from is saved on main.
+  tested:
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      already: ${{ steps.look.outputs.already }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/already_tested.sh >> "$GITHUB_OUTPUT"
+  app:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.already != 'yes' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update && sudo apt-get install -y libheif-dev libdbus-1-dev
+      - uses: dtolnay/rust-toolchain@1.101.0
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - uses: Swatinem/rust-cache@v2
+      - run: ./scripts/get_assets.sh
+      # The pages are packed into the program, and tested in the other job.
+      - run: mkdir -p ui/dist
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+  browser:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.already != 'yes' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - run: sudo apt-get update && sudo apt-get install -y libheif-dev libdbus-1-dev
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - run: ./scripts/get_assets.sh
       - name: Pages
         working-directory: ui
         run: npm ci && npm run check && npm test && npm run build
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: sudo apt-get update && sudo apt-get install -y libheif-dev libdbus-1-dev
+      - uses: dtolnay/rust-toolchain@1.101.0
+      - uses: Swatinem/rust-cache@v2
+      - run: ./scripts/get_assets.sh
+      - run: cargo build
       - name: In a browser
         working-directory: ui
         run: npm run e2e

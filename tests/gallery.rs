@@ -1,8 +1,6 @@
 //! The first page: every photo by day, and one of them.
 
-mod common;
-
-use common::{app, ask, samples, scanned, send};
+use crate::common::{app, ask, samples, scanned, send};
 use serde_json::json;
 use wayleaf::gallery::Which;
 

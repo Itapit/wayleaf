@@ -1,12 +1,10 @@
 //! The finished sites: what is in them, and what must never be.
 
-mod common;
-
 use std::collections::HashSet;
 use std::path::Path;
 
+use crate::common::{self, ask, send};
 use axum::http::StatusCode;
-use common::{ask, send};
 use serde_json::{json, Value};
 use wayleaf::app::App;
 use wayleaf::jobs::Handle;
@@ -68,7 +66,8 @@ fn check_links(dir: &Path) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_trek_becomes_a_site() {
     let (app, _home) = common::app().await;
-    let before = common::fingerprint(&common::samples().photos);
+    let photos = app.library().unwrap().root.clone();
+    let before = common::fingerprint(&photos);
     let trip = trip(&app, "2026-04-03", "2026-04-06").await;
     let gpx = std::fs::read(&common::samples().gpx).unwrap();
     let uri = format!("/api/trips/{}/tracks?name=way.gpx", trip.id);
@@ -177,7 +176,7 @@ async fn a_trek_becomes_a_site() {
     build(&app, &trip.id).await;
     assert_eq!(stamp(&dir), was);
     assert!(!dir.join("old.html").exists());
-    assert_eq!(common::fingerprint(&common::samples().photos), before);
+    assert_eq!(common::fingerprint(&photos), before);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -522,11 +521,17 @@ async fn the_shape_fits_the_trip() {
 fn big_photos(root: &Path, count: u32) {
     let dir = root.join("2026/08");
     std::fs::create_dir_all(&dir).unwrap();
+    // Worked out once a row and once a column, not for each of 12 million dots.
+    let waves = [(0.004, 0.003, 40.0), (0.09, 0.07, 40.0), (0.6, 0.5, 16.0)];
+    let down = waves.map(|(_, b, _)| (0..3000).map(|y| (y as f32 * b).cos()).collect::<Vec<_>>());
     for n in 0..count {
+        let across = waves.map(|(a, _, high)| {
+            let at = |x| (x as f32 * a + n as f32).sin() * high;
+            (0..4000).map(at).collect::<Vec<f32>>()
+        });
         let image = image::RgbImage::from_fn(4000, 3000, |x, y| {
-            let wave =
-                |a: f32, b: f32| ((x as f32 * a + n as f32).sin() * (y as f32 * b).cos()) * 40.0;
-            let v = 120.0 + wave(0.004, 0.003) + wave(0.09, 0.07) + wave(0.6, 0.5) * 0.4;
+            let wave = |i: usize| across[i][x as usize] * down[i][y as usize];
+            let v = 120.0 + wave(0) + wave(1) + wave(2);
             image::Rgb([v as u8, (v * 0.9) as u8, (v * 0.7 + n as f32 * 5.0) as u8])
         });
         let mut jpeg = Vec::new();
@@ -547,7 +552,7 @@ fn big_photos(root: &Path, count: u32) {
 #[tokio::test(flavor = "multi_thread")]
 async fn big_photos_are_sharp_when_there_is_room() {
     let photos = tempfile::tempdir().unwrap();
-    big_photos(photos.path(), 6);
+    big_photos(photos.path(), 3);
     let library = std::sync::Arc::new(wayleaf::engine::Library::open(photos.path(), &[]).unwrap());
     library.clone().scan(Handle::quiet()).await.unwrap();
     let (app, _home) = common::app_on(library);
@@ -577,12 +582,14 @@ async fn big_photos_are_sharp_when_there_is_room() {
     assert!(shown.all(|p| p.split("srcset").next().unwrap().contains("-s.webp\"")));
 
     // Less room: smaller copies, and the middle ones are gone with them.
+    let whole = common::fingerprint(&dir).iter().map(|f| f.1).sum::<u64>();
+    assert!(whole > 3_000_000, "{whole}");
     let (library, trips) = (app.library().unwrap(), app.paths.trips.clone());
     let built = tokio::task::spawn_blocking(move || {
-        site::build(&library, &trips, &made, 2_000_000, &Handle::quiet()).unwrap()
+        site::build(&library, &trips, &made, 1_500_000, &Handle::quiet()).unwrap()
     })
     .await
     .unwrap();
-    assert!(built.bytes <= 2_000_000, "{}", built.bytes);
+    assert!(built.bytes <= 1_500_000, "{}", built.bytes);
     check_links(&dir);
 }
