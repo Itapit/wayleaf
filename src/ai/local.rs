@@ -355,15 +355,20 @@ impl Local {
     /// Ask for one text, in answer to words and maybe a picture (JPEG).
     pub async fn ask(&self, words: &str, jpeg: &[u8], most: u32, warmth: f32) -> Result<String> {
         let data = base64::engine::general_purpose::STANDARD.encode(jpeg);
+        let content = json!([
+            { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{data}") } },
+            { "type": "text", "text": words },
+        ]);
+        self.say(content, most, warmth).await
+    }
+
+    async fn say(&self, content: Value, most: u32, warmth: f32) -> Result<String> {
         let body = json!({
-            "messages": [{ "role": "user", "content": [
-                { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{data}") } },
-                { "type": "text", "text": words },
-            ]}],
+            "messages": [{ "role": "user", "content": content }],
             "max_tokens": most,
             "temperature": warmth,
             "stop": ["\n"],
-            // Without this, Gemma may think aloud where the caption belongs.
+            // Without this, a model may think aloud where the caption belongs.
             "chat_template_kwargs": { "enable_thinking": false },
         });
         let answer = self.post("/v1/chat/completions", &body).await?;
@@ -378,33 +383,24 @@ impl Local {
             .to_string())
     }
 
-    /// An English caption in another language.
-    pub async fn translate(&self, text: &str, language: &str) -> Result<String> {
-        let code = match language {
-            "Hebrew" => "he",
-            _ => bail!("Wayleaf doesn't translate into {language}"),
+    /// An English caption in another language, with names left as they were
+    /// typed.
+    pub async fn translate(&self, text: &str, language: &str, names: &[&str]) -> Result<String> {
+        // Word for word what Hy-MT3 was taught to answer.
+        let terms = if names.is_empty() {
+            String::new()
+        } else {
+            let each: Vec<String> = names
+                .iter()
+                .map(|n| format!("{n} translates to {n}\n"))
+                .collect();
+            format!("Reference the following translations:\n{}\n", each.concat())
         };
-        // Word for word what TranslateGemma was taught to answer.
-        let prompt = format!(
-            "<start_of_turn>user\n\
-             You are a professional English (en) to {language} ({code}) translator. Your goal is to accurately convey \
-             the meaning and nuances of the original English text while adhering to {language} grammar, vocabulary, \
-             and cultural sensitivities.\n\
-             Produce only the {language} translation, without any additional explanations or commentary. Please \
-             translate the following English text into {language}:\n\n\n\
-             {text}<end_of_turn>\n<start_of_turn>model\n"
+        let words = format!(
+            "{terms}Translate the following text into {language}. Note that you should only output the translated \
+             result without any additional explanation:\n\n{text}"
         );
-        let body = json!({
-            "prompt": prompt,
-            "n_predict": 120,
-            "temperature": 0.0,
-            "stop": ["<end_of_turn>", "\n"],
-        });
-        let answer = self.post("/completion", &body).await?;
-        if answer["stop_type"] == "limit" {
-            return Ok(String::new());
-        }
-        Ok(answer["content"].as_str().unwrap_or("").to_string())
+        self.say(json!(words), 120, 0.0).await
     }
 
     async fn post(&self, path: &str, body: &Value) -> Result<Value> {

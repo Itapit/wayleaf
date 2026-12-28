@@ -1,8 +1,11 @@
 //! Models on this computer: what's installed, and who writes captions.
 
 pub mod captions;
+mod choose;
 pub mod files;
 pub mod local;
+mod names;
+mod said;
 
 use anyhow::{anyhow, Result};
 use serde::Serialize;

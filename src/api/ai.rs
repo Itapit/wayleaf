@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{blocking, Answer};
-use crate::ai::captions::{With, Writer};
+use crate::ai::captions::Writer;
 use crate::ai::local::{self, Computer, Local, Size};
 use crate::ai::{self};
 use crate::app::App;
@@ -138,8 +138,15 @@ async fn install(State(app): State<App>, Json(install): Json<Install>) -> Answer
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum With {
+    Local,
+}
+
+#[derive(Deserialize)]
 struct Write {
-    with: With,
+    #[serde(rename = "with")]
+    _with: With,
     /// Target a single photo to write or rewrite its caption.
     #[serde(default)]
     photo: Option<i64>,
@@ -173,7 +180,7 @@ async fn captions(
             .into());
         }
     }
-    if write.with == With::Local && !local::ready(&app.paths, size_here(&app), &settings.language) {
+    if !local::ready(&app.paths, size_here(&app), &settings.language) {
         return Err(anyhow::anyhow!("Install the caption model in Settings first").into());
     }
     let own = app.clone();
@@ -188,29 +195,20 @@ async fn captions(
                 photo: write.photo,
                 rewrite: write.rewrite,
             };
-            let written = match write.with {
-                With::Local => {
-                    let chosen = std::sync::Arc::new(std::sync::Mutex::new(None));
-                    let chosen_pen = chosen.clone();
-                    let pen = async || {
-                        let (pen, size) = local::wake(
-                            &own.paths,
-                            settings.caption_model,
-                            &settings.language,
-                            &job,
-                        )
+            let chosen = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let chosen_pen = chosen.clone();
+            let pen = async || {
+                let (pen, size) =
+                    local::wake(&own.paths, settings.caption_model, &settings.language, &job)
                         .await?;
-                        *chosen_pen.lock().unwrap() = Some(size);
-                        Ok(pen)
-                    };
-                    let tongue = async || {
-                        let size = chosen.lock().unwrap().unwrap_or_else(|| size_here(&own));
-                        Local::tongue(&own.paths, size, &job).await
-                    };
-                    writer.with_local(&library, pen, tongue, &job).await?
-                }
-                With::Facts => blocking(move || writer.with_facts(&library)).await?,
+                *chosen_pen.lock().unwrap() = Some(size);
+                Ok(pen)
             };
+            let tongue = async || {
+                let size = chosen.lock().unwrap().unwrap_or_else(|| size_here(&own));
+                Local::tongue(&own.paths, size, &job).await
+            };
+            let written = writer.with_local(&library, pen, tongue, &job).await?;
             Ok(Some(json!({ "written": written })))
         },
     )))
