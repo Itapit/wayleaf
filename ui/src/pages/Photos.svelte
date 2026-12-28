@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { ask, type Again, type PickResult } from "../lib/api";
+  import { ask, type Again, type FacesState, type PickResult } from "../lib/api";
   import { app, libraryJob, link } from "../lib/app.svelte";
-  import { count, looked, moment } from "../lib/words";
+  import { count, looked, megabytes, moment } from "../lib/words";
   import Dialog from "../parts/Dialog.svelte";
   import Icon from "../parts/Icon.svelte";
   import Working from "../parts/Working.svelte";
@@ -27,8 +27,13 @@
     ask<Again>("library/again").then((now) => (again = now), () => {});
   });
 
-  async function run(path: string) {
-    await app.attempt(() => ask(path, {}));
+  let faces = $state<FacesState | null>(null);
+  $effect(() => {
+    if (!work && lib) void ask<FacesState>("library/faces").then((f) => (faces = f), () => {});
+  });
+
+  async function run(path: string, body: object = {}) {
+    await app.attempt(() => ask(path, body));
   }
 
   async function change(path: string, body: object) {
@@ -164,6 +169,31 @@
             {step("look")?.unfinished ? "Carry on" : "Look at all photos again"}
           </button>
         {/if}
+      </div>
+
+      <div class="item">
+        <div>
+          <h3>Faces</h3>
+          <p class="quiet">
+            Looks for faces and groups them into people you can name, on this computer. Names and answers stay when you look
+            again. It can take hours for a large library.
+            {#if faces && !faces.installed}Needs a download of {megabytes(faces.bytes)}, once.{/if}
+          </p>
+          {#if faces?.looked && faces.left}<p class="quiet">{count(faces.left, "photo")} still to look at.</p>{/if}
+          {@render news("faces")}
+        </div>
+        <div class="folder-actions">
+          {#if !faces?.looked || faces.left || step("faces")?.unfinished}
+            <button class="button" disabled={busy} onclick={() => run("library/faces", { again: false })}>
+              {faces?.looked ? "Carry on" : "Find faces"}
+            </button>
+          {/if}
+          {#if faces?.looked && !step("faces")?.unfinished}
+            <button class="button" disabled={busy} onclick={() => run("library/faces", { again: true })}>
+              Look for faces again
+            </button>
+          {/if}
+        </div>
       </div>
 
       <div class="item">

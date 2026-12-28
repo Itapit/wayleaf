@@ -172,8 +172,10 @@ async fn again(State(app): State<App>) -> Answer<Json<Again>> {
     Ok(Json(
         blocking(move || {
             let kept = crate::again::kept(&library.root);
+            let mut steps = library.steps();
+            steps.push(crate::people::step(&library)?);
             Ok(Again {
-                steps: library.steps(),
+                steps,
                 can_look: crate::ai::eye_ready(),
                 takeout: library.has_takeout(),
                 kept: kept.first().map(|newest| KeptState {

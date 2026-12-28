@@ -91,7 +91,7 @@ class Shared {
 export const app = new Shared();
 
 /** Work on the whole photo folder: one at a time. */
-export const libraryJob = () => app.jobs.find((j) => ["scan", "places", "reread", "look", "import"].includes(j.kind));
+export const libraryJob = () => app.jobs.find((j) => ["scan", "places", "reread", "look", "faces", "import"].includes(j.kind));
 
 /** A photo's picture. The browser keeps it, so its address says which numbering its number is from. */
 export const photo = (id: number, size: "s" | "m" | "full" = "s") =>

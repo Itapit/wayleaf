@@ -31,7 +31,7 @@ are the exception: each computer keeps its own. Before unplugging, choose Settin
 | --- | --- | --- |
 | You publish a trip | The finished site: resized copies without place, camera or time inside, and the words and map on the page | Your Vercel account |
 | You have photos in Israel | A download of Israel's place list from GeoNames, nothing sent about your photos | GeoNames |
-| You install a model in Settings | A download, nothing sent | GitHub, Hugging Face |
+| You install a model in Settings, or find faces the first time | A download, nothing sent | GitHub, Hugging Face |
 
 Nothing else, and never an original. Captions are written on your computer.
 
@@ -43,6 +43,7 @@ Published sites ask search engines to stay away unless you choose otherwise, but
 - **Visual model** (about 790 MB): sees what photos show, for better picks. Runs on your computer.
 - **Caption model** (4.3, 6.1 or 7.2 GB): writes a line under each photo, on your computer. Wayleaf picks
   the size that fits it. Hebrew needs a translator too (2.5 or 7.3 GB). Read what it writes before you publish.
+- **Finding faces** (about 270 MB, from the People page): groups faces into people you can name. Runs on your computer.
 
 Keys are kept in Windows Credential Manager, not on the SSD.
 

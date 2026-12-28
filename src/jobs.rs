@@ -21,7 +21,7 @@ pub enum JobState {
 #[derive(Debug, Clone, Serialize)]
 pub struct Job {
     pub id: u64,
-    /// "scan", "build", "publish", "caption", "models", "home".
+    /// "scan", "faces", "build", "publish", "caption", "models", "home".
     pub kind: &'static str,
     pub trip: Option<String>,
     pub state: JobState,
@@ -47,6 +47,8 @@ pub enum Event {
     Trip {
         id: String,
     },
+    /// Who is in the photos changed.
+    People,
 }
 
 /// Jobs by id, each with the switch that stops it.
@@ -96,7 +98,7 @@ fn normalize_step(raw: &str) -> String {
 }
 
 fn is_library_job(kind: &str) -> bool {
-    matches!(kind, "scan" | "places" | "reread" | "look")
+    matches!(kind, "scan" | "places" | "reread" | "look" | "faces")
 }
 
 #[derive(Clone)]

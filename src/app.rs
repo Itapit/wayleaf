@@ -181,7 +181,10 @@ impl App {
     fn ensure_library_idle(&self) -> Result<()> {
         let busy = self.jobs.list().into_iter().any(|j| {
             j.state == crate::jobs::JobState::Running
-                && matches!(j.kind, "scan" | "places" | "reread" | "look" | "import")
+                && matches!(
+                    j.kind,
+                    "scan" | "places" | "reread" | "look" | "faces" | "import"
+                )
         });
         if busy {
             anyhow::bail!(
@@ -392,6 +395,27 @@ impl App {
         }
         self.jobs.send(Event::Library);
         worked
+    }
+
+    /// Look for faces in the photos not looked at yet, or in every one.
+    pub fn find_faces(&self, again: bool) -> Result<Job> {
+        let library = self.need_library()?;
+        self.ensure_library_idle()?;
+        let events = self.jobs.clone();
+        Ok(self.jobs.start("faces", None, move |job| async move {
+            crate::people::install(&job).await?;
+            let tell = events.clone();
+            let found = tokio::task::spawn_blocking(move || {
+                if again {
+                    crate::people::look_again(&library)?;
+                }
+                crate::people::find(&library, &job, || tell.send(Event::People))
+            })
+            .await?;
+            // Also after a stop: some were found.
+            events.send(Event::People);
+            Ok(Some(serde_json::json!({ "looked": found? })))
+        }))
     }
 
     /// Run place-name backfill in the background when the open library's names

@@ -315,6 +315,19 @@ async fn start_fresh_leaves_a_library_that_is_open_elsewhere() {
         common::samples().count
     );
     drop(smriti);
+
+    // Nor while Wayleaf itself is at work on it.
+    let faces = app.jobs.start("faces", None, |job| async move {
+        while !job.stopped() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        Ok(None)
+    });
+    let (status, _) = send(&app, "POST", "/api/library/fresh", b"{}".to_vec()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(wayleaf::again::kept(&photos).is_empty());
+    app.jobs.stop(faces.id);
+    settled(&app).await;
     ask(&app, "POST", "/api/library/fresh", Some(json!({}))).await;
     settled(&app).await;
 }

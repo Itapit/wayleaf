@@ -111,6 +111,24 @@ search on 27 December 2026; not a trademark search).
 - **The small caption model writes captions only, not the days.** Told more than it could see, it made things up: moonlight
   at noon. It gets one short question a photo; an answer that isn't a caption is asked again, then replaced by place and time.
 
+## People
+
+- **Faces are found on this computer only**, with Smriti's own two models: SCRFD finds them and AdaFace tells people apart.
+  Smriti can also send faces to a graphics card elsewhere. When that is on in its settings, Wayleaf refuses to look for
+  faces and says why.
+- **Both face models are for non-commercial use only** (InsightFace and Michigan State University say so). Fine for a
+  personal app. It must be settled before Wayleaf is ever sold.
+- **Never started unasked.** It takes hours for a large library: on four processor cores, about 1.4 photos with a face
+  a second. Photos without one are quicker. New photos wait for "Carry on".
+- **Looking again keeps every name and answer.** A better model gets a new `FACES_VERSION` in `src/people.rs`, and Wayleaf
+  then offers to look again.
+- **Names and answers are kept in Smriti's index**, so both apps know them. A fresh start clears them.
+- **A birthday is only suggested from dates that the camera or the file name gave.** A photo dated by its file would make
+  the day a folder was copied a birthday. Any birthday can be typed in too. The year isn't kept.
+- **A person seen in only a few photos is folded away**, so passers-by don't fill the page. Nobody is deleted.
+- **"This isn't Dana" also takes out faces of hers that look just like the wrong one**, and says how many. It can be undone.
+- **No name goes on a site** or to any model.
+
 ## The sites
 
 - **Plain files.** HTML, one style sheet, a small script, WebP photos. A site works opened from the folder, from any host,

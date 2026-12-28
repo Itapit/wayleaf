@@ -59,7 +59,7 @@ export interface LibraryStats {
 
 /** What can be read again, and what can be gone back to. */
 export interface Again {
-  steps: { id: "details" | "look"; outdated: boolean; unfinished: boolean }[];
+  steps: { id: "details" | "look" | "faces"; outdated: boolean; unfinished: boolean }[];
   can_look: boolean;
   takeout: boolean;
   kept: { at: string | null; replaced: boolean } | null;
@@ -93,6 +93,50 @@ export interface Found {
   km: number;
   cover: number | null;
   sketch: [number, number][];
+}
+
+export interface FacesState {
+  installed: boolean;
+  bytes: number;
+  looked: boolean;
+  left: number;
+  with_faces: number;
+  better: boolean;
+}
+
+export interface Face {
+  id: number;
+  v: string;
+}
+
+export const face = (f: Face) => `/api/faces/${f.id}?v=${f.v}`;
+
+export interface Person {
+  id: number;
+  name: string | null;
+  photos: number;
+  face: Face | null;
+  you: boolean;
+  /** "MM-DD" */
+  birthday: string | null;
+  close: boolean;
+  aside: boolean;
+}
+
+export type Question =
+  | { kind: "you"; person: Person; faces: Face[] }
+  | { kind: "same"; a: Person; b: Person; a_faces: Face[]; b_faces: Face[] }
+  | { kind: "birthday"; person: Person; faces: Face[]; month_day: string; years: number };
+
+export interface Merged {
+  person: Person;
+  undo: number;
+}
+
+export interface PersonPage {
+  person: Person;
+  photos: (Photo & { at: [number, number, number, number] })[];
+  total: number;
 }
 
 export interface Folders {

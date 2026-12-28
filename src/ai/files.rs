@@ -38,6 +38,15 @@ pub const RUNTIME: File = File {
     what: "Downloading what runs the visual model",
 };
 
+/// What finds faces and tells them apart.
+pub const FACES: File = File {
+    name: "Smriti-Faces.zip",
+    url: "https://github.com/Itapit/photovault/releases/download/assets-v1/Smriti-Faces.zip",
+    sha256: "086ae42a9bfe85a7a280e4495482628803eb4b105c6406cb6fa1a37bc1461853",
+    bytes: 258_798_676,
+    what: "Downloading what finds faces",
+};
+
 /// llama.cpp's server, which runs the caption model.
 #[cfg(windows)]
 pub const SERVER: File = File {
@@ -250,14 +259,21 @@ fn extract(zip: &Path, folder: &Path) -> Result<()> {
             std::fs::create_dir_all(parent)?;
         }
         let mode = entry.unix_mode();
-        std::io::copy(&mut entry, &mut std::fs::File::create(&target)?)?;
+        // Under its own name only once it is whole: half a model looks installed.
+        let part = target.with_file_name(format!(
+            "{}.part",
+            target.file_name().unwrap_or_default().to_string_lossy()
+        ));
+        std::io::copy(&mut entry, &mut std::fs::File::create(&part)?)
+            .context("The file couldn't be written. Is the drive full?")?;
         #[cfg(unix)]
         if let Some(mode) = mode {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))?;
+            std::fs::set_permissions(&part, std::fs::Permissions::from_mode(mode))?;
         }
         #[cfg(not(unix))]
         let _ = mode;
+        std::fs::rename(&part, &target)?;
     }
     Ok(())
 }
