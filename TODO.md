@@ -1,8 +1,10 @@
 # To do
 
-Reordered on 27 December 2026 around Itamar's real-library priorities: Windows first, an English-only app that makes English
-or Hebrew sites, cleaner UI, better trip suggestions that ask instead of declaring, and Smriti's people, face scanning and
-birthday detection. For a coding agent that hasn't seen this project: read [AGENTS.md](AGENTS.md) first.
+Reordered on 28 December 2026 after a review of pull requests 10 to 17. For a coding agent that hasn't seen this project: read
+[AGENTS.md](AGENTS.md) first.
+
+**The order, and why.** First what can go wrong with the owner's own photos, then the dates and trips that the whole app
+rests on, then people, then how special each site feels. Extras for the models come after that.
 
 **How to work through it.** Take the first task that isn't ticked. Read the code it names, check that what it says is still
 true, and make a short plan. Build it with tests, look at the result in a browser yourself, then open one pull request that
@@ -17,114 +19,91 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 cd ui && npm run e2e
 ```
 
-## Wave 1: Immediate UI polish, Windows first, and manual trips
+## Done
 
-### [x] 1. Clearer icons, and no style or page shape pickers
+Icons and no style or shape choices (PR 10), "Your photos" and the Windows folder window (11), Hebrew sites all the way (12),
+place names again and finer ones for Israel (13), the counts-only report (14), making a trip and adding photos (15), captions
+one at a time (16), and a polish of every page (17). What the review found in them is in tasks 1 and 2.
 
-- **Icons:** replaced the sun-like `gear` icon in `ui/src/parts/Icon.svelte` with a real cogwheel, gave Undo and Redo their
-  own icons instead of flipped `refresh`, and audited every other icon at 18 px, 22 px and large size in light and dark mode.
-- **No template pickers:** removed "Style" and "Page shape" from `ui/src/parts/TripPanel.svelte` and the "Page shape"
-  button and previews from `ui/src/pages/Preview.svelte`. Stopped building extra `shapes/` previews in `src/site/mod.rs` and
-  removed `/api/trips/{id}/shapes` and the words "style", "template" and "page shape" from the app UI. Kept automatic
-  choosing (`src/story/style.rs`, `src/story/shape.rs`) and preserved any style or shape already saved in older trips.
+## Part 1: Safe with a real library
 
-### [x] 2. "Your photos" page, way back, plain words, and Windows folder window
+### [ ] 1. "Add photos" on every drive, and after a failure
 
-The photo count at the top opens the first-run folder page, which has no way back at the top, only a Cancel under the list.
-And on Windows, choosing a folder should open Windows' own File Explorer folder picker.
+Found by trying it, not by the tests. All in `src/import.rs` and `ui/src/parts/AddPhotos.svelte`.
 
-- **Your photos page:** make a page called "Your photos" (`App.svelte`, `Home.svelte`, `Setup.svelte`, `src/api/library.rs`).
-  Show the folder, how many photos there are, how many have no date or no place, and when Wayleaf last looked. Buttons: look
-  for new photos, name the places again, read dates and places from all photos again, and choose another folder. Each says
-  what it does and how long it may take, shows progress and can be stopped. Every page gets the same way back in the same
-  corner.
-- **Windows folder picker:** a main "Choose a folder" button that opens the Windows folder window (`IFileOpenDialog` with
-  `FOS_PICKFOLDERS`) in front of the browser. Cancelling changes nothing, and a second click doesn't open a second window.
-  Keep the in-app folder list as a fallback for automated tests.
-- **Say it kindly:** "Already indexed by Smriti" becomes "Ready to open in Wayleaf". No page says "index", "scan" or
-  "Smriti"; check every user-facing string in `ui/src` and job steps in `src/engine.rs`. Licences and the README keep
-  crediting Smriti.
-- **Leave alone:** named people, favourites and trips, whatever is read again. Reading again clears `metadata_extracted` for
-  photos whose files are currently present.
-- **Check:** browser tests opening "Your photos" from the count and returning, reading all again while keeping a favourite
-  and a named person, plus Windows CI run for the native picker (try Hebrew folder names and a whole drive).
+- **It can fail on an external drive.** The last step of a copy is `fs::hard_link`, and drives formatted as exFAT have no hard
+  links. The way around it only runs for `ErrorKind::Unsupported`, but Windows answers "Incorrect function" (error 1), which
+  Rust doesn't map to that, and Linux answers `EPERM`. With links refused, every import stops at its first new photo. Fall back
+  for any error that isn't "already exists" or a full drive, and still never replace a file: claim the name with `create_new`,
+  or on Windows use a move that refuses to replace. `fs::rename` replaces silently, so checking first isn't enough.
+- **A failure or Stop strands photos.** With 40 photos of which the last can't be read, 39 were in the photo folder and none
+  in the trip. Adding the 40 again made 39 second copies. Keep what was copied: scan and attach it even when the job ends
+  early, and say how many are in and how many aren't. Check a file already at its destination by content before numbering it.
+- **A photo without a date gets today's.** Smriti dates it by the file's time, which is when it was copied. The trip shows the
+  chosen day, but the library says today, so it can turn up in a trip found today. Send the browser's `lastModified`, and set
+  the copy's file time to the chosen day (or to `lastModified` when no day was asked for). Only ever on Wayleaf's own new copy.
+- **The wrong reason.** Any error while reading files says "not supported photos", also a full drive or a file over 256 MB.
+  Say what happened.
+- **Check:** a test for each, with links refused (put the claim behind a small function that a test can make fail). Add
+  adding a photo to `ui/e2e/portable.ts` and `src/import.rs` to the paths in `.github/workflows/windows.yml`, so it runs on
+  Windows.
 
-### [x] 3. Place names done again, and the finer ones for Israel
+### [ ] 2. Dates that are only a guess
 
-Itamar's library was indexed by the older Smriti, and still has its wrong countries and big-city names. Wayleaf already pins
-Itamar's fork (`Itapit/photovault`), which fixes them, but two parts live in Smriti's desktop app rather than the library:
+When a photo has no date of its own, Smriti uses the file's time (`date_taken_source` is `mtime`), often the day it was copied
+or backed up. So "No date" is nearly always 0, the "No date" list is empty, and such photos land in whatever trip was going on
+that day. This is a likely cause of the unrelated photos in the owner's trips. The tests missed it because they set
+`date_taken` to NULL by hand, which a real scan hardly ever does.
 
-- naming every photo again when the rules changed (`backfill_if_needed` in `src-tauri/src/commands/geocoding.rs`);
-- fetching the list of villages for Israel (`ensure_detailed_country` in `src-tauri/src/commands/places.rs`). Without it
-  `Library::name_places` leaves Israel to the index, so nothing corrects them.
+- **Do:** treat `mtime` as no date in Wayleaf: in `Library::stats`, `photo_months`, `undated_photos`, `photos_between`, the day
+  question when adding photos, and the photos of a found trip. `file_meta` (a date the camera or an editor wrote last) counts
+  as a date, but a weak one. When the folder says year and month (`2019/07`), show that as a hint and offer it first when
+  asking for a day. If the file's time falls in the folder's month, trust it.
+- **"Read all photos again" must not lose better dates.** It clears every photo, and Smriti then writes over dates and places
+  that came from a Google Takeout (`date_taken_source` is `google_takeout`). Leave those photos out.
+- **The report:** `count_date_sources` in `src/report.rs` counts `exif_digitized`, `file_meta` and `google_takeout` as "none".
+  Give each its own count, and add per trip how many photos only have a file time.
+- **Leave alone:** Smriti's columns. Wayleaf reads them differently, it doesn't rewrite them.
+- **Check:** a library made by a real scan of files without dates, not by editing the database. A Takeout date survives
+  reading again. The two sample trips are still found.
 
-- **Do:** port both to `src/engine.rs` with Smriti's public functions (`GEOCODING_VERSION`, `places::fetch_country`,
-  `GeocodingService::with_places`). Use the same `geocoding.version` key and value in `library_meta`, so both apps agree. Run
-  by itself after a scan, once, with progress, and resume after a stop. Refresh auto-generated place names and titles on
-  existing trips too (including `Library::find` and `relink`), never overwriting words the person wrote.
-- **Leave alone:** dates, coordinates, favourites and people. Back up the index first, as `Library::open` does.
-- **Check:** a test library with wrong names and an old version gets the right ones, once. Add the GeoNames download to the
-  table in `README.md` of what leaves the computer: it asks for a whole country's list and sends nothing about the photos.
+## Part 2: Trips that are really trips
 
-### [x] 4. Make a trip yourself, and add photos to it
+If Itamar has pasted a library report, its numbers are in PROGRESS.md: fit the limits below to them. If not, don't wait.
 
-- **Do:** a "New trip" button on the first page that asks only for a name. Then choose photos already in Wayleaf, or add new
-  ones by dragging them in or picking files. Copied in the background into the photo folder by year and month, matching the
-  library's existing naming (`2026/07` or `2026/July`, asking once with an example if unclear). Days follow from the photos;
-  for photos without a date, ask for a day (and let the picker show a "No date" list so undated photos can be added cleanly).
-  "Trip from dates" becomes one of the ways in here.
-- **Leave alone:** nothing already there is overwritten, moved or changed. A photo already present by content hash is reused
-  and not copied. A half-copied file never keeps its final name. Say "Add photos", not "Upload".
-- **Note in DECISIONS.md:** until now Wayleaf only read the photo folder. Now it may add new files to it, and only this way.
-- **Check:** 500 files at once, an interrupted copy, a full drive, two files with one name, iPhone photos, and undated photos.
+### [ ] 3. Better trips
 
-## Wave 2: Better trip recognition that asks instead of assuming
+After 2. Smriti's `journeys` joins unlocated photos for up to 14 days, bridges 4 to 10 empty days, treats 40 km as home and 80
+km as a day trip, and assumes one traveller's camera.
 
-### [x] 5. Library diagnostic report on "Your photos"
-
-Before tuning trip clustering blindly on a 24,000-photo family library, collect safe counts from the real library.
-
-- **Do:** a "Copy a report" button on the "Your photos" page. Counts only: photos, those without date or place, files that
-  couldn't be opened by type, minutes for each step, and for each found trip its number, days, days without photos, photos
-  with and without a location, and cameras. No names, places, dates, paths or pictures. Itamar pastes it back.
-- **Check:** unit and browser test verifying the copied report contains only counts and never leaks paths, dates, places or
-  names.
-
-### [ ] 6. Trips that are really trips, and asking "Is this a trip?"
-
-In a real family library, found trips hold unrelated photos, span empty days, and miss short outings. Smriti's `journeys`
-module joins unlocated photos for up to 14 days, bridges 4 to 10 empty days, treats 40 km as home and 80 km as a day trip,
-and assumes one traveller's camera.
-
-- **Better detection:** add a Wayleaf layer over Smriti's journeys in a new module. Split a trip at two or more empty days in
-  a row. Leave out unlocated photos unless they come from a camera seen on the trip that day. Find single-day outings closer
-  to home (e.g. 30 km in Israel) when there are enough photos.
-- **Ask instead of declaring:** borrow Smriti's "suggest and ask" approach. Present found candidates clearly as suggestions
-  ("Is this a trip?" with Yes / Not a trip, plus Split and Join), remembering the person's choices so dismissed non-trips stay
-  hidden and uncertain candidates aren't declared as trips prematurely.
-- **Also:** a day without photos, words or tickets doesn't appear on a generated site, in any layout.
+- **Do:** a Wayleaf layer over Smriti's journeys, in a new module that everything reads (`Library::journeys`, `/found`, the
+  report). Split a trip at two or more empty days in a row. Leave out unlocated photos unless they come from a camera seen on
+  the trip that day. Find single days out closer to home (about 30 km in Israel) when there are enough photos.
+- **Also:** a day without photos, words or tickets doesn't appear on a site, in any layout.
 - **Leave alone:** Smriti's code, and trips already made.
-- **Check:** synthetic libraries for each cause (unlocated bleed, empty gaps, 30 km day hike, two relatives in two places at
-  once) plus verifying the two sample trips are still found and empty days stay off sites.
+- **Check:** a made-up library for each cause (unlocated photos, empty days, a hike 30 km away, two relatives in two places at
+  once). Both sample trips are still found.
 
-### [ ] 7. A walk through the whole app
+### [ ] 4. "Is this a trip?", and a home page for many
 
-Go through the app as someone who has never seen it, on the samples and on a synthetic library of 24,000 photos with messy
-dates and places.
+After 3. The first page lists every found trip as if it were certain, with no way to say no.
 
-- **Look for:** pages without a way back, buttons with no visible effect, waits without progress, empty pages that don't say
-  what to do, long lists that need search or year jumps, and technical words.
-- **Do:** write the list in the pull request with screenshots, fix the small ones there, and add any larger ones to this
-  file as tasks.
-- **Check:** from every page, the first page is one click away, and everything works with the keyboard.
+- **Do:** show them as suggestions, with "Make this trip" and "Not a trip", plus split and join. Remember the answers by the
+  photos in them, so a dismissed one stays away after a new scan, and let the person see and bring back dismissed ones. Put
+  the surest first. With years of trips, add search and a jump to a year.
+- **A site feels made for its trip:** the found trip's name should say more than one town when it covers several.
+- **Then look at everything with 24,000 photos:** a script that fills a library with that many messy photos (drawn small, not
+  committed). Time the first page, "By month", the report and a scan with nothing new. Fix what takes over a second without
+  showing progress, list the rest here as tasks.
+- **Check:** an answer survives a new scan and a restart. Every page works with the keyboard and at phone width.
 
-## Wave 3: Smriti's People, Faces, and Birthdays
+## Part 3: People
 
-Smriti's fork (`Itapit/photovault`) already includes face recognition (`FaceProcessor`), close-people scoring (`circle`),
-"Same person?" suggestions (`same_person`), "Is this you?" (`circle::you_candidate`), and birthday detection from photos
-(`circle::birthday_candidates`, stored in `person_marks.birthday`). All shared safely via `<photos>/.photovault`.
+Smriti's fork (`Itapit/photovault`) already has face recognition (`FaceProcessor`), close-people scoring (`circle`), "Same
+person?" (`same_person`), "Is this you?" (`circle::you_candidate`) and birthdays from photos (`circle::birthday_candidates`,
+stored in `person_marks.birthday`), all in the shared `<photos>/.photovault`.
 
-### [ ] 8. People tab, face scanning, and birthdays from photos
+### [ ] 5. People tab, face scanning, and birthdays from photos
 
 Two pull requests:
 
@@ -143,9 +122,9 @@ Two pull requests:
 - **Check:** tests with faces and birthday patterns seeded into the index, verifying confirmations persist in `.photovault`
   and round-trip cleanly through Smriti's own functions.
 
-### [ ] 9. People in trips, and optional names in captions
+### [ ] 6. People in trips, and optional names in captions
 
-After 8. Use recognized people to make better trip stories.
+After 5. Use recognized people to make better trip stories.
 
 - **In trip options:** "This trip is about" (ensure each chosen person appears if there is a good photo) and "Keep off the
   site" (exclude any photo with that person's recognised face, including cover, share image and home site, with a preview note
@@ -156,21 +135,20 @@ After 8. Use recognized people to make better trip stories.
 - **Check:** tests that a kept-off person never appears anywhere in the trip or home site, and with the name switch off no
   name appears in any site file.
 
-## Wave 4: Hebrew sites, steerable captions, and visual/hardware upgrades
+## Part 4: Sites that feel made for one trip
 
-### [x] 10. Hebrew sites, all the way
+### [ ] 7. Colours from the cover
 
-A trip with a Hebrew title gets Hebrew dates and labels, but these are still English or backwards:
+Derive a site's accent colour from its cover photo automatically, maintaining at least 4.5:1 text contrast. Test with very
+light, very dark, grey and saturated covers.
 
-- the photo viewer's button names in `src/site/look/site.js` ("Previous photo", "Next photo", "Close");
-- its arrows, arrow keys and swipes, which go left to right on a Hebrew page too;
-- the home site (`src/site/look/home.html`): always `lang="en"`, with "trips", "photos" and "Where" in English. Make it
-  Hebrew when `home_title` in Settings is Hebrew.
+### [ ] 8. Two new page layouts: magazine and diary
 
-**Check:** extend `a_hebrew_trip_speaks_hebrew` in `tests/sites.rs`, and add a browser test that Left arrow goes to the next
-photo on a Hebrew page and to the previous one on an English page.
+Two pull requests adding **Magazine** (large openings, pull quotes from day texts, uneven columns) and **Diary** (quiet,
+word-led, few photos per page) to `src/site/look/`, `Shape`, `build_of`, and `src/story/shape.rs`. Check with 3 and 70
+photos, all upright, no captions, long titles, Hebrew, and phone width.
 
-### [ ] 11. A language for each trip
+### [ ] 9. A language for each trip
 
 Give each trip a language setting in the editor (defaulting to the global setting for new trips, or following the title when
 unset). Use it for the generated site, captions, auto-generated titles/day texts (`src/story/words.rs`), and "Fill in places
@@ -179,64 +157,47 @@ alone.
 
 **Check:** tests for a Hebrew trip with an English title and vice versa, and backward compatibility with older `trip.json`.
 
-### [x] 12. Captions you can steer
+## Part 5: Smarter, when the rest is right
 
-- **Do:** let one photo's caption be written again from the photo panel. Skip photos that already have a model-written
-  caption unless asked. Keep finished work when a Hebrew caption job is stopped (`with_local` in `src/ai/captions.rs`
-  currently holds all English captions in memory until the end).
-- **Leave alone:** only one model in memory at a time, and the person's own captions.
-- **Check:** tests in `tests/ai.rs` for stopping halfway, a second run, and regenerating one photo.
-
-### [ ] 13. Two new page layouts: magazine and diary
-
-Two pull requests adding **Magazine** (large openings, pull quotes from day texts, uneven columns) and **Diary** (quiet,
-word-led, few photos per page) to `src/site/look/`, `Shape`, `build_of`, and `src/story/shape.rs`. Check with 3 and 70
-photos, all upright, no captions, long titles, Hebrew, and phone width.
-
-### [ ] 14. Colours from the cover
-
-Derive a site's accent colour from its cover photo automatically, maintaining at least 4.5:1 text contrast. Test with very
-light, very dark, grey and saturated covers.
-
-### [ ] 15. Learn the owner's taste
-
-Call Smriti's `taste::learn` after the visual model runs, then (second PR) learn from photos swapped in and out in the editor
-with a Settings switch and reset button. Only affects new picks.
-
-### [ ] 16. A cover suggested by the large model
-
-Offer a cover suggestion only with the large model (Gemma 4 12B), querying in three photo orders and suggesting only when at
-least two agree. Never change the cover automatically.
-
-### [ ] 17. Cameras with the wrong clock
+### [ ] 10. Cameras with the wrong clock
 
 For each camera in a trip, add a per-trip time shift with a preview, without touching photo files or Smriti's dates. Test
 shifting across midnight and undoing it.
 
-### [ ] 18. Use the graphics card when there is one
+### [ ] 11. Learn the owner's taste
+
+Call Smriti's `taste::learn` after the visual model runs, then (second PR) learn from photos swapped in and out in the editor
+with a Settings switch and reset button. Only affects new picks.
+
+### [ ] 12. Use the graphics card when there is one
 
 Offer llama.cpp's Windows Vulkan build as an optional, pinned and checked download. Detect GPU and VRAM, pick the model size
 to match (`Computer` in `src/ai/local.rs`), and fall back cleanly to CPU if GPU start fails.
 
-### [ ] 19. Try the medium and large caption models
+### [ ] 13. Try the medium and large caption models
 
 Add Hebrew to `ui/e2e/portable.ts` and let `tests/real_models.rs` take a size. **Ask first** before downloading the 4.3 to
 7.2 GB models and translators to the owner's computer. Record timing and quality in `PROGRESS.md`.
 
-## Part 5: Parked, don't start
+### [ ] 14. A cover suggested by the large model
+
+Offer a cover suggestion only with the large model (Gemma 4 12B), querying in three photo orders and suggesting only when at
+least two agree. Never change the cover automatically.
+
+## Part 6: Parked, don't start
 
 Keep Wayleaf local and Windows-first until the app itself is right. Start these only when Itamar says so.
 
-### [ ] 20. The real Vercel
+### [ ] 15. The real Vercel
 
 Write a five-step walkthrough to publish a sample trip, verify against real Vercel, fix any differences from `tests/publish.rs`,
 and never log or copy the token.
 
-### [ ] 21. Version 1.0
+### [ ] 16. Version 1.0
 
 Set the version, write plain release notes, check `README.md`, and **ask first** before pushing the `v1.0.0` tag.
 
-### [ ] 22. Linux and macOS support
+### [ ] 17. Linux and macOS support
 
 Deferred while focusing on Windows. Revisit native folder dialogs, packaging and local-dev PowerShell/Linux instructions
 once the Windows app is ready.

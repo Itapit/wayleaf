@@ -16,6 +16,7 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
 - Replace words the person wrote.
 - Merge a pull request, publish a site, push a `v*` tag, or spend money. Those are the owner's to do.
 - Weaken, skip or delete a test to get it green.
+- Leave `main` red. After a merge, look at its Test run, and if it failed, fix that before the next task.
 
 ## How the owner works
 
@@ -36,5 +37,8 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
   through Smriti's own functions.
 - A new field in `trip.json` needs `#[serde(default)]`, or older trips stop opening. What the editor may change is listed
   separately, in `src/trips/edit.rs`.
+- Make test data the way the app would, by scanning files. Rows edited by hand hid that a photo without a date never reaches
+  the "No date" list: Smriti gives it the file's time.
+- The photo drive may be exFAT: no hard links, and file times to two seconds. Your disk and the test machine's aren't.
 - Browser tests look for Chrome at `/usr/bin/google-chrome`. Set `CHROME` to its path anywhere else.
 - The Windows workflow takes about 40 minutes and costs double. Run it when packing or Windows code changed, not each time.
