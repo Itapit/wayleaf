@@ -21,13 +21,11 @@
   });
 
   async function openFolder(path: string) {
+    const from = app.path;
     opening = true;
     const ok = await app.attempt(() => ask("library", { path }));
     opening = false;
-    if (ok) {
-      await app.refresh();
-      app.go("/");
-    }
+    if (ok) await finish(from);
   }
 
   async function choose() {
@@ -43,14 +41,18 @@
     if (res?.path) await openFolder(res.path);
   }
 
+  /** On to the photos, unless another page was opened meanwhile. */
+  async function finish(from: string) {
+    await app.refresh();
+    if (app.path === from) app.go("/");
+  }
+
   async function samples() {
+    const from = app.path;
     drawing = true;
     const ok = await app.attempt(() => ask("library/samples", {}));
     drawing = false;
-    if (ok) {
-      await app.refresh();
-      app.go("/");
-    }
+    if (ok) await finish(from);
   }
   const last = $derived(here?.path.split(/[\\/]/).filter(Boolean).at(-1) ?? here?.path);
 </script>

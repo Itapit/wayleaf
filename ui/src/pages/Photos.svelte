@@ -68,6 +68,7 @@
 
   async function chooseNative() {
     if (picking || opening) return;
+    const from = app.path;
     picking = true;
     const res = await app.attempt(() => ask<PickResult>("folders/pick", {}));
     picking = false;
@@ -77,7 +78,8 @@
     opening = false;
     if (ok) {
       await app.refresh();
-      app.go("/");
+      // Unless another page was opened meanwhile.
+      if (app.path === from) app.go("/");
     }
   }
 </script>
