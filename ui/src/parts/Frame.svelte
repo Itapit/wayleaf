@@ -14,7 +14,7 @@
     { name: "Settings", href: "/settings", icon: "gear", of: /^\/(settings|photos|folder)$/ },
   ] as const;
 
-  /** Already there: back to the top, as people expect of it. */
+  /** Already there: back to the top. Asked before the link itself goes. */
   const again = (href: string) => app.path === href && scrollTo({ top: 0 });
 </script>
 
@@ -22,7 +22,7 @@
   <nav aria-label="Wayleaf">
     <span class="brand"><img src="/leaf.svg" alt="" width="30" height="30" /><span>Wayleaf</span></span>
     {#each places as { name, href, icon, of } (name)}
-      <a {href} title={narrow ? name : undefined} aria-current={of.test(app.path) ? "page" : undefined} onclick={() => again(href)} {@attach link}>
+      <a {href} title={narrow ? name : undefined} aria-current={of.test(app.path) ? "page" : undefined} onclickcapture={() => again(href)} {@attach link}>
         <span class="icon"><Icon name={icon} /></span><span class="name">{name}</span>
       </a>
     {/each}

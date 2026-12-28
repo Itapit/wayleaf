@@ -5,9 +5,9 @@ it.
 
 ![The trip editor: a cover, the first day and its photos, and the walk's route](docs/editor.jpg)
 
-Wayleaf reads your photo folder, finds the trips in it, and picks each day's best photos. You change what you like and look at
-the finished site right on your computer. A trek with a GPX file gets a route map and stages by day; a beach week gets a
-calmer page.
+Wayleaf opens on all your photos, by day, month or year. It also finds the trips in them, and picks each day's best photos.
+You change what you like and look at the finished site right on your computer. A trek with a GPX file gets a route map and
+stages by day; a beach week gets a calmer page.
 
 ![Two finished sites on a phone: a trek and a beach week](docs/sites.jpg)
 

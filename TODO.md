@@ -54,7 +54,7 @@ Itamar, 28 December 2026, after using the app on the real library: the direction
 app should be mainly a place to look at photos, with trips beside it, and a trip should make itself. These come before
 everything below. The numbers go on from the old list so that nothing that points at a task breaks. The table above has the order.
 
-### [ ] 21. Photos first, in the whole window
+### [x] 21. Photos first, in the whole window
 
 The app opens on all photos in the folder, much like Google Photos (Itamar). Everything after this lives inside the frame it
 makes, so it is first. Favourites and albums (28) and search (29) follow as pull requests of their own.
