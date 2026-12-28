@@ -19,6 +19,7 @@ smriti = { git = "https://github.com/Itapit/photovault", rev = "3b7ff970dc08bb7f
 
 anthropic = { version = "0.5", features = ["schemars"] }
 anyhow = "1"
+async-channel = "2"
 axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }

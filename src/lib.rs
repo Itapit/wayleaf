@@ -11,6 +11,7 @@ pub mod gpx;
 pub mod import;
 pub mod jobs;
 pub mod paths;
+pub mod people;
 pub mod picker;
 pub mod publish;
 pub mod report;

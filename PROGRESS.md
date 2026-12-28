@@ -20,6 +20,7 @@
 | Make a trip, add photos (PR 15) | done |
 | Captions one at a time (PR 16) | done |
 | Polish of every page (PR 17) | done |
+| Task 7. People: finding faces, names, same person, birthdays | done |
 | "Add photos" on every drive (exFAT too), and safe after a failure or a stop | done |
 | Light only, and Claude put away: local models only (PR 19) | done |
 | Better trips: each camera followed on its own, one-day trips, split at two empty days | done |

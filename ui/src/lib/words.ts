@@ -16,6 +16,10 @@ export function dates(start: string, end: string): string {
 export const weekday = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(day(iso));
 
+/** "03-14" as "14 March". */
+export const birthday = (monthDay: string) =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" }).format(day(`2000-${monthDay}`));
+
 export const clock = (iso: string | null) => (iso ? iso.slice(11, 16) : "");
 
 export function count(n: number, one: string, many = `${one}s`): string {
