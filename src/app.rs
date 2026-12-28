@@ -151,6 +151,7 @@ impl App {
 
     pub fn open_library(&self, root: &Path) -> Result<Arc<Library>> {
         let library = Arc::new(Library::open(root, &self.not_photos(root))?);
+        library.answers.keep_in(self.paths.answers());
         self.jobs.stop_all();
         if let Some(old) = self
             .library
@@ -172,6 +173,7 @@ impl App {
         };
         match Library::open(&root, &self.not_photos(&root)) {
             Ok(library) => {
+                library.answers.keep_in(self.paths.answers());
                 *self.library.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(library))
             }
             Err(e) => tracing::warn!("last time's photo folder isn't open: {e:#}"),
@@ -386,6 +388,7 @@ impl App {
         }
         let worked = work(&root);
         let library = Arc::new(Library::open(&root, &self.not_photos(&root))?);
+        library.answers.keep_in(self.paths.answers());
         library.count_on_from(revision)?;
         *open = Some(library.clone());
         drop(open);

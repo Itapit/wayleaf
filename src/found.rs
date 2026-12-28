@@ -63,12 +63,18 @@ impl Shot {
 
 /// Every photo and video with a date to believe, in time order.
 fn shots(conn: &Connection) -> rusqlite::Result<Vec<Shot>> {
-    let mut stmt = conn.prepare(
+    let mut out = read(conn, "TRUE", &[])?;
+    out.sort_by_key(|s| (s.taken, s.id));
+    Ok(out)
+}
+
+fn read(conn: &Connection, which: &str, ids: &[i64]) -> rusqlite::Result<Vec<Shot>> {
+    let mut stmt = conn.prepare(&format!(
         "SELECT id, strftime('%Y-%m-%dT%H:%M:%S', date_taken), gps_latitude, gps_longitude,
                 LOWER(TRIM(COALESCE(camera_make, '')) || ' ' || TRIM(COALESCE(camera_model, '')))
-         FROM photos WHERE is_trashed = FALSE AND date_taken IS NOT NULL",
-    )?;
-    let rows = stmt.query_map([], |r| {
+         FROM photos WHERE is_trashed = FALSE AND date_taken IS NOT NULL AND {which}"
+    ))?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(ids), |r| {
         let taken: Option<String> = r.get(1)?;
         let place: (Option<f64>, Option<f64>) = (r.get(2)?, r.get(3)?);
         let camera: String = r.get(4)?;
@@ -81,13 +87,11 @@ fn shots(conn: &Connection) -> rusqlite::Result<Vec<Shot>> {
             camera: Some(camera.trim().to_string()).filter(|c| !c.is_empty()),
         }))
     })?;
-    let mut out: Vec<Shot> = rows
+    Ok(rows
         .collect::<rusqlite::Result<Vec<_>>>()?
         .into_iter()
         .flatten()
-        .collect();
-    out.sort_by_key(|s| (s.taken, s.id));
-    Ok(out)
+        .collect())
 }
 
 /// Not the zeros some cameras write when they don't know.
@@ -344,15 +348,23 @@ fn add_unlocated(shots: &[Shot], groups: &mut Groups, members: &mut HashMap<usiz
     }
 }
 
-/// As Smriti would have it, to draw and to name.
 fn journey(shots: &[Shot], own: &[usize], homes: &mut Homes) -> Option<Journey> {
-    let (first, last) = (&shots[*own.first()?], &shots[*own.last()?]);
-    let places: Vec<At> = own.iter().filter_map(|&i| shots[i].at).collect();
-    let (home, _) = homes.nearest(first.day(), *places.first()?)?;
+    let own: Vec<&Shot> = own.iter().map(|&i| &shots[i]).collect();
+    let first = own.first()?;
+    let (home, _) = homes.nearest(first.day(), own.iter().find_map(|s| s.at)?)?;
+    told(&own, Some(home))
+}
+
+/// As Smriti would have it, to draw and to name.
+fn told(own: &[&Shot], home: Option<At>) -> Option<Journey> {
+    let (first, last) = (own.first()?, own.last()?);
+    let places: Vec<At> = own.iter().filter_map(|s| s.at).collect();
+    let from = home.or(places.first().copied()).unwrap_or_default();
     let farthest = places
         .iter()
         .copied()
-        .max_by(|a, b| geo::km(home, *a).total_cmp(&geo::km(home, *b)))?;
+        .max_by(|a, b| geo::km(from, *a).total_cmp(&geo::km(from, *b)))
+        .unwrap_or(from);
     Some(Journey {
         // Made the way Smriti does, so trips made before keep theirs.
         id: format!("j{}-{}", first.taken.and_utc().timestamp(), first.id),
@@ -361,12 +373,12 @@ fn journey(shots: &[Shot], own: &[usize], homes: &mut Homes) -> Option<Journey> 
         end: last.taken,
         left: None,
         returned: None,
-        photo_ids: own.iter().map(|&i| shots[i].id).collect(),
+        photo_ids: own.iter().map(|s| s.id).collect(),
         located: places.len(),
-        origin: Some(home),
-        destination: Some(home),
+        origin: home,
+        destination: home,
         farthest,
-        farthest_km: geo::km(home, farthest),
+        farthest_km: geo::km(from, farthest),
         days: last.day() - first.day() + 1,
     })
 }
@@ -388,4 +400,40 @@ pub fn state(conn: &Connection) -> rusqlite::Result<State> {
         [],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )
+}
+
+/// When each of a trip's photos was taken, in its own order.
+pub fn taken(conn: &Connection, trip: &Journey) -> rusqlite::Result<Vec<NaiveDateTime>> {
+    Ok(own(conn, trip)?.into_iter().map(|s| s.taken).collect())
+}
+
+fn own(conn: &Connection, trip: &Journey) -> rusqlite::Result<Vec<Shot>> {
+    let ids: HashMap<i64, usize> = trip.photo_ids.iter().copied().zip(0..).collect();
+    let mut out: Vec<Shot> = Vec::with_capacity(ids.len());
+    for chunk in trip.photo_ids.chunks(900) {
+        let marks = vec!["?"; chunk.len()].join(",");
+        out.extend(read(conn, &format!("id IN ({marks})"), chunk)?);
+    }
+    out.sort_by_key(|s| ids[&s.id]);
+    Ok(out)
+}
+
+/// Two found trips as one.
+pub fn join(conn: &Connection, a: &Journey, b: &Journey) -> rusqlite::Result<Journey> {
+    let mut shots = own(conn, a)?;
+    shots.extend(own(conn, b)?);
+    shots.sort_by_key(|s| (s.taken, s.id));
+    let home = a.origin.or(b.origin);
+    Ok(told(&shots.iter().collect::<Vec<_>>(), home).unwrap_or_else(|| a.clone()))
+}
+
+/// A found trip as two, the second from this photo on. A part without a single
+/// place is still a part.
+pub fn split(conn: &Connection, trip: &Journey, at: usize) -> rusqlite::Result<Vec<Journey>> {
+    let shots = own(conn, trip)?;
+    let (a, b) = shots.split_at(at.min(shots.len()));
+    Ok([a, b]
+        .into_iter()
+        .filter_map(|part| told(&part.iter().collect::<Vec<_>>(), trip.origin))
+        .collect())
 }

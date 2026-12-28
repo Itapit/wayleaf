@@ -5,11 +5,16 @@ mod common;
 use std::sync::Arc;
 
 use chrono::{Duration, NaiveDate, NaiveDateTime};
+use common::ask;
 use image::{ImageBuffer, Rgb};
+use serde_json::{json, Value};
 use smriti::services::journeys::Journey;
+use wayleaf::app::App;
 use wayleaf::engine::Library;
 use wayleaf::jobs::Handle;
+use wayleaf::paths::Paths;
 use wayleaf::samples::with_camera;
+use wayleaf::secrets::Secrets;
 
 type At = (f64, f64);
 
@@ -249,6 +254,146 @@ async fn a_family_on_the_road_has_one_trip() {
     let found = f.scan().await;
     assert_eq!(found.spans(), [span("05-12", "05-15", 24)]);
     assert_eq!(found.cameras_of(&found.trips[0]), [DAD, MUM]);
+}
+
+/// The trips on the first page: first and last day, and whether they are
+/// "Not a trip", newest first.
+async fn listed(app: &App) -> Vec<(String, String, bool)> {
+    let found = ask(app, "GET", "/api/found", None).await;
+    let day = |f: &Value, key: &str| f[key].as_str().unwrap()[5..10].to_string();
+    found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (day(f, "start"), day(f, "end"), f["not"].as_bool().unwrap()))
+        .collect()
+}
+
+async fn say(app: &App, nth: usize, what: &str, body: Value) {
+    let found = ask(app, "GET", "/api/found", None).await;
+    let uri = format!("/api/found/{}/{what}", found[nth]["id"].as_str().unwrap());
+    ask(app, "POST", &uri, Some(body)).await;
+}
+
+fn trip(from: &str, to: &str, not: bool) -> (String, String, bool) {
+    (from.into(), to.into(), not)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_outlives_a_scan_a_restart_and_a_fresh_index() {
+    let mut f = Folder::with_home(&[]);
+    f.photos(12, DAD, on(4, 9, 8), Some(LATRUN));
+    f.photos(6, MUM, on(5, 7, 8), Some(HAIFA));
+    let found = f.scan().await;
+    let folder = found._dir.path().to_path_buf();
+    let home = tempfile::tempdir().unwrap();
+    let start = || {
+        let paths = Paths::under(home.path());
+        App::new(paths, "test-key".into(), Secrets::in_memory()).unwrap()
+    };
+    drop(found.library);
+
+    let app = start();
+    app.open_library(&folder).unwrap();
+    say(&app, 1, "not", json!({})).await;
+    let said = [trip("05-07", "05-07", false), trip("04-09", "04-09", true)];
+    assert_eq!(listed(&app).await, said);
+
+    // Two more photos of that day, and the app started again.
+    let mut more = Folder {
+        dir: tempfile::tempdir().unwrap(),
+        count: 5000,
+    };
+    more.photos(2, DAD, on(4, 9, 14), Some(LATRUN));
+    common::copy_dir(more.dir.path(), &folder);
+    drop(app);
+    let app = start();
+    let library = app.open_library(&folder).unwrap();
+    assert_eq!(library.clone().scan(Handle::quiet()).await.unwrap(), 2);
+    assert_eq!(listed(&app).await, said);
+    drop(library);
+
+    // Everything read from the start.
+    tokio::task::block_in_place(|| app.start_fresh(false)).unwrap();
+    for _ in 0..600 {
+        if !app.jobs.busy() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(listed(&app).await, said);
+
+    say(&app, 1, "yes", json!({})).await;
+    assert!(listed(&app).await.iter().all(|f| !f.2));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trip_is_split_and_put_together_again() {
+    let gone = on(4, 7, 0)..=on(4, 20, 23);
+    let mut f = Folder::with_home(&[(DAD, gone.clone()), (MUM, gone)]);
+    for day in [7, 8, 9, 13, 14] {
+        f.photos(4, DAD, on(4, day, 10), Some(CHANIA));
+    }
+    let found = f.scan().await;
+    let (app, _home) = common::app_on(found.library.clone());
+    let (first, second) = (trip("04-07", "04-09", false), trip("04-13", "04-14", false));
+    assert_eq!(listed(&app).await, [second.clone(), first.clone()]);
+
+    let all = ask(&app, "GET", "/api/found", None).await;
+    let with = json!({ "with": all[1]["id"] });
+    assert_eq!(all[0]["near"], json!([all[1]["id"]]));
+    say(&app, 0, "join", with).await;
+    assert_eq!(listed(&app).await, [trip("04-07", "04-14", false)]);
+    let one = ask(&app, "GET", "/api/found", None).await;
+    assert_eq!(one[0]["photos"], 20);
+
+    let uri = format!("/api/found/{}/days", one[0]["id"].as_str().unwrap());
+    let days = ask(&app, "GET", &uri, None).await;
+    assert_eq!(days.as_array().unwrap().len(), 5);
+    assert_eq!(
+        (&days[3]["date"], &days[3]["photos"]),
+        (&json!("2025-04-13"), &json!(4))
+    );
+
+    // Split in another place, which leaves the rest together.
+    say(&app, 0, "split", json!({ "day": "2025-04-09" })).await;
+    let other = [trip("04-09", "04-14", false), trip("04-07", "04-08", false)];
+    assert_eq!(listed(&app).await, other);
+    ask(&app, "POST", "/api/found/undo", Some(json!({}))).await;
+    assert_eq!(listed(&app).await, [trip("04-07", "04-14", false)]);
+    let (status, _) = common::send(&app, "POST", "/api/found/undo", b"{}".to_vec()).await;
+    assert_eq!(status, 400, "only the last answer can be undone");
+
+    // Where they first came apart, and together once more.
+    say(&app, 0, "split", json!({ "day": "2025-04-13" })).await;
+    assert_eq!(listed(&app).await, [second, first]);
+    let all = ask(&app, "GET", "/api/found", None).await;
+    say(&app, 1, "join", json!({ "with": all[0]["id"] })).await;
+    assert_eq!(listed(&app).await, [trip("04-07", "04-14", false)]);
+
+    // A trip is made of what is shown.
+    let one = ask(&app, "GET", "/api/found", None).await;
+    let made = json!({ "journey": one[0]["id"] });
+    let made = ask(&app, "POST", "/api/trips", Some(made)).await;
+    assert_eq!(made["end"], "2025-04-14");
+
+    let first_day = json!({ "day": "2025-04-07" }).to_string().into_bytes();
+    let uri = format!("/api/found/{}/split", one[0]["id"].as_str().unwrap());
+    let (status, _) = common::send(&app, "POST", &uri, first_day).await;
+    assert_eq!(status, 400);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_found_trip_is_named_after_the_towns_it_covers() {
+    let gone = on(5, 12, 0)..=on(5, 13, 23);
+    let mut f = Folder::with_home(&[(DAD, gone.clone()), (MUM, gone)]);
+    f.photos(5, DAD, on(5, 12, 9), Some(CHANIA));
+    f.photos(5, DAD, on(5, 13, 9), Some((35.37, 24.47)));
+    let found = f.scan().await;
+    let (app, _home) = common::app_on(found.library.clone());
+    let all = ask(&app, "GET", "/api/found", None).await;
+    let title = all[0]["title"].as_str().unwrap();
+    assert!(title.contains("Chania and "), "{title}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

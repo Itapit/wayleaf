@@ -24,9 +24,19 @@ use smriti::services::semantic::{SemanticImageRunner, SemanticSearchService, SEM
 use smriti::services::thumbnail::{ThumbnailService, ThumbnailSize};
 
 use crate::again::Step;
+use crate::answers::Answers;
 use crate::dates;
 use crate::found;
 use crate::jobs::Handle;
+
+/// The trips found last, and what they were found from.
+struct FoundTrips {
+    photos: found::State,
+    answers: u64,
+    found: Arc<Vec<Journey>>,
+    /// Split and joined.
+    trips: Arc<Vec<Journey>>,
+}
 
 pub struct Library {
     pub root: PathBuf,
@@ -39,9 +49,10 @@ pub struct Library {
     /// everything that has to do with when photos were taken.
     dated: Mutex<Connection>,
     places: Option<Mutex<Places>>,
-    /// The trips found last, and the state of the photos they are from. Here and
-    /// not for the whole program: a new index can be in the same state.
-    trips: Mutex<Option<(found::State, Vec<Journey>)>>,
+    /// What the person said about the trips found.
+    pub answers: Answers,
+    /// Here and not for the whole program: a new index can be in the same state.
+    trips: Mutex<Option<FoundTrips>>,
     pub thumbs: Arc<ThumbnailService>,
 }
 
@@ -238,6 +249,7 @@ impl Library {
             read: Mutex::new(read),
             dated: Mutex::new(dated),
             places: Places::open().map(Mutex::new),
+            answers: Answers::default(),
             trips: Mutex::new(None),
             thumbs,
         })
@@ -609,23 +621,34 @@ impl Library {
         None
     }
 
-    /// The trips in the photos, newest first ([`found`]).
+    /// The trips in the photos, newest first ([`found`]), split and joined as
+    /// the person said. Those that are "Not a trip" are still among them.
     pub fn journeys(&self) -> Vec<Journey> {
-        self.look_for_trips().unwrap_or_else(|e| {
-            tracing::warn!("couldn't look for trips: {e}");
-            Vec::new()
-        })
+        self.look_for_trips()
+            .map(|all| all.to_vec())
+            .unwrap_or_else(|e| {
+                tracing::warn!("couldn't look for trips: {e}");
+                Vec::new()
+            })
     }
 
-    fn look_for_trips(&self) -> rusqlite::Result<Vec<Journey>> {
+    fn look_for_trips(&self) -> rusqlite::Result<Arc<Vec<Journey>>> {
         let conn = self.dated();
         let photos = found::state(&conn)?;
+        let answers = self.answers.version();
         let mut kept = self.trips.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, trips)) = kept.as_ref().filter(|(of, _)| *of == photos) {
-            return Ok(trips.clone());
-        }
-        let trips = found::all(&conn)?;
-        *kept = Some((photos, trips.clone()));
+        let found = match kept.as_ref().filter(|k| k.photos == photos) {
+            Some(k) if k.answers == answers => return Ok(k.trips.clone()),
+            Some(k) => k.found.clone(),
+            None => Arc::new(found::all(&conn)?),
+        };
+        let trips = Arc::new(self.answers.apply(&conn, found.to_vec())?);
+        *kept = Some(FoundTrips {
+            photos,
+            answers,
+            found,
+            trips: trips.clone(),
+        });
         Ok(trips)
     }
 

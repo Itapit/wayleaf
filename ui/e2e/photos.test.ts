@@ -37,7 +37,7 @@ test("open Your photos from the count, inspect stats, visit folder picker, and c
 
   // Back to Trips in one click.
   await page.getByRole("link", { name: "Trips" }).click();
-  await page.getByRole("heading", { name: /Trips in your photos/ }).waitFor();
+  await page.getByRole("heading", { name: /Are these trips/ }).waitFor();
 });
 
 test("read all photos again and keep a favourite and a named person", async () => {

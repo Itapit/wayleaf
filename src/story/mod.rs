@@ -493,6 +493,28 @@ fn words_for(
     (title, subtitle)
 }
 
+/// What a found trip is called before it is made: where it went, as many towns
+/// as that takes.
+pub fn found_title(library: &Library, ids: &[i64], home: Option<&str>) -> Option<String> {
+    let photos = library.photos(ids).ok()?;
+    let mut days: Vec<DayFacts> = Vec::new();
+    for photo in &photos {
+        let (Some(taken), Some(city)) = (photo.taken, &photo.city) else {
+            continue;
+        };
+        if days.last().is_none_or(|d| d.date != taken.date()) {
+            days.push(DayFacts {
+                date: taken.date(),
+                ..Default::default()
+            });
+        }
+        days.last_mut()?.places.push(city.clone());
+    }
+    let places = counted(photos.iter().filter_map(|p| p.city.as_deref()));
+    let countries = counted(photos.iter().filter_map(|p| p.country.as_deref()));
+    (!places.is_empty()).then(|| words::title(Style::Classic, &days, &places, &countries, home))
+}
+
 /// Move the trip's first or last day. Days that fall off lose their place;
 /// new ones get photos of their own.
 pub fn change_dates(

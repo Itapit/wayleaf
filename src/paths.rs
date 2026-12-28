@@ -51,6 +51,11 @@ impl Paths {
         self.data.join("settings.json")
     }
 
+    /// What the person said about the trips found.
+    pub fn answers(&self) -> PathBuf {
+        self.data.join("found.json")
+    }
+
     pub fn ai(&self) -> PathBuf {
         self.data.join("ai")
     }
