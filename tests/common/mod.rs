@@ -91,7 +91,10 @@ pub async fn scanned() -> Arc<Library> {
 
 /// An app of its own on the scanned samples.
 pub async fn app() -> (App, tempfile::TempDir) {
-    let library = scanned().await;
+    app_on(scanned().await)
+}
+
+pub fn app_on(library: Arc<Library>) -> (App, tempfile::TempDir) {
     let home = tempfile::tempdir().unwrap();
     let app = App::new(
         Paths::under(home.path()),

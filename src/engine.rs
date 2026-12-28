@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use smriti::db::{Database, ExcludedFolderRepo};
 use smriti::services::geocoding::{GeocodingService, DETAILED_COUNTRY, GEOCODING_VERSION};
-use smriti::services::journeys::{self, Journey};
+use smriti::services::journeys::Journey;
 use smriti::services::path_util::safe_join_relative;
 use smriti::services::places::{self, DownloadError, PlacesIndex};
 use smriti::services::semantic::{SemanticImageRunner, SemanticSearchService, SEMANTIC_MODEL_KEY};
@@ -25,6 +25,7 @@ use smriti::services::thumbnail::{ThumbnailService, ThumbnailSize};
 
 use crate::again::Step;
 use crate::dates;
+use crate::found;
 use crate::jobs::Handle;
 
 pub struct Library {
@@ -38,6 +39,9 @@ pub struct Library {
     /// everything that has to do with when photos were taken.
     dated: Mutex<Connection>,
     places: Option<Mutex<Places>>,
+    /// The trips found last, and the state of the photos they are from. Here and
+    /// not for the whole program: a new index can be in the same state.
+    trips: Mutex<Option<(found::State, Vec<Journey>)>>,
     pub thumbs: Arc<ThumbnailService>,
 }
 
@@ -234,6 +238,7 @@ impl Library {
             read: Mutex::new(read),
             dated: Mutex::new(dated),
             places: Places::open().map(Mutex::new),
+            trips: Mutex::new(None),
             thumbs,
         })
     }
@@ -604,13 +609,24 @@ impl Library {
         None
     }
 
-    /// The trips in the photos, newest first: the times away from home that
-    /// Smriti's engine finds.
+    /// The trips in the photos, newest first ([`found`]).
     pub fn journeys(&self) -> Vec<Journey> {
+        self.look_for_trips().unwrap_or_else(|e| {
+            tracing::warn!("couldn't look for trips: {e}");
+            Vec::new()
+        })
+    }
+
+    fn look_for_trips(&self) -> rusqlite::Result<Vec<Journey>> {
         let conn = self.dated();
-        let mut all: Vec<Journey> = journeys::all(&conn).iter().cloned().collect();
-        all.sort_by_key(|j| std::cmp::Reverse(j.start));
-        all
+        let photos = found::state(&conn)?;
+        let mut kept = self.trips.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, trips)) = kept.as_ref().filter(|(of, _)| *of == photos) {
+            return Ok(trips.clone());
+        }
+        let trips = found::all(&conn)?;
+        *kept = Some((photos, trips.clone()));
+        Ok(trips)
     }
 
     pub fn journey(&self, id: &str) -> Option<Journey> {

@@ -63,6 +63,21 @@ search on 27 December 2026; not a trademark search).
 - **The folder's month is a hint, not a date.** It shows on the photo and is offered first when asking for a day.
 - **Details from a Google Takeout stay** when all photos are read again: they aren't in the files.
 
+## Which trips are found
+
+- **Wayleaf finds the trips itself** (`src/found.rs`); Smriti still draws and names them. Smriti reads all photos as one
+  traveller's, so in a family's folder a photo taken at home ended someone else's trip, and two trips at once became one. That
+  can't be taken apart afterwards, so this isn't a layer over its trips, as first planned.
+- **Each camera is followed on its own**, then cameras in the same place at the same time are put on one trip. Two phones of
+  one kind are told apart when nobody could have travelled that fast.
+- **Home is found by Smriti's rule**, copied since Smriti keeps it to itself: where the photos keep coming back to. A second
+  home is home too, so weeks at the grandparents' are no trip.
+- **A trip ends** at that camera's photo back home, or at two empty days in a row. One empty day doesn't end it.
+- **One day is a trip** from 80 km out with 5 photos with a place. In Israel it can be from 30 km out, with 10.
+- **A photo without a place is left out** unless its camera took one with a place on the trip that same day. So a camera that
+  never knows where it is stays out. "Choose photos for this day" still shows its photos.
+- **Days with nothing on them aren't on the site**: no photos, words, ticket or recorded walk. The others keep their numbers.
+
 ## The editor
 
 - **Light only.** Itamar decided on 28 December 2026 that the app needs no dark mode as of now. Sites were always light.
