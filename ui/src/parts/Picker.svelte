@@ -4,7 +4,7 @@
   import { ask, type Photo, type PhotoMonths, type PhotoPage, type Trip } from "../lib/api";
   import { added, type Editing } from "../lib/editing.svelte";
   import { app, photo } from "../lib/app.svelte";
-  import { clock, count, weekday } from "../lib/words";
+  import { clock, count, likelyDay, weekday } from "../lib/words";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
 
@@ -32,6 +32,8 @@
     // svelte-ignore state_referenced_locally
     editing.trip.days[0]?.date ?? new Date().toISOString().slice(0, 10),
   );
+  /** The person chose the day, so it isn't suggested any more. */
+  let dayChosen = false;
   let saving = $state(false);
 
   const used = $derived(editing.used);
@@ -119,14 +121,15 @@
       next.set(p.id, p);
     }
     picked = next;
-    // Suggest the earliest chosen photo's date as default for any undated ones.
-    if (!editing.trip.days.length) {
-      const earliest = [...next.values()]
-        .map((x) => x.taken?.slice(0, 10))
-        .filter((d): d is string => !!d)
-        .sort()[0];
-      if (earliest) undatedDay = earliest;
-    }
+    // For the undated ones, suggest their folder's month, or else a day near the others.
+    if (dayChosen) return;
+    const undated = [...next.values()].filter((x) => !x.taken);
+    const tripDays = editing.trip.days.map((d) => d.date);
+    const earliest = [...next.values()]
+      .map((x) => x.taken?.slice(0, 10))
+      .filter((d): d is string => !!d)
+      .sort()[0];
+    undatedDay = likelyDay(undated.map((x) => x.folder_month), tripDays) ?? tripDays[0] ?? earliest ?? undatedDay;
   }
 
   async function addSelectedToTrip() {
@@ -145,8 +148,11 @@
   }
 
   const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  function badge(taken: string | null): string {
-    if (!taken) return "No date";
+  function badge({ taken, folder_month: folder }: Photo): string {
+    if (!taken) {
+      const [y, m] = (folder ?? "").split("-").map(Number);
+      return y && m ? `Maybe ${SHORT_MONTHS[m - 1]} ${y}` : "No date";
+    }
     if (tab === "day") return clock(taken);
     const [, m, d] = taken.slice(0, 10).split("-").map(Number);
     const dayStr = d && m ? `${d} ${SHORT_MONTHS[m - 1] ?? ""}` : "";
@@ -218,13 +224,13 @@
       <button
         type="button"
         aria-pressed={day !== null ? used.has(p.id) : used.has(p.id) || picked.has(p.id)}
-        aria-label="Photo{p.taken ? ` from ${badge(p.taken)}` : ' without a date'}{p.city ? `, ${p.city}` : ''}"
+        aria-label="Photo{p.taken ? ` from ${badge(p)}` : ' without a date'}{p.city ? `, ${p.city}` : ''}"
         class={{ used: day !== null ? used.has(p.id) : used.has(p.id) || picked.has(p.id), locked: day === null && used.has(p.id) }}
         onclick={() => (day !== null ? toggleDayPhoto(p) : toggleTripPhoto(p))}
       >
         <img src={photo(p.id)} alt="" loading="lazy" />
         <span class="mark"><Icon name="check" size={18} /></span>
-        <span class="time">{badge(p.taken)}</span>
+        <span class="time">{badge(p)}</span>
       </button>
     {:else}
       {#if !loading && (tab !== "day" || dayPhotos !== null)}
@@ -249,7 +255,7 @@
         <span class="label">
           {pickedUndated === 1 ? "Which day is this undated photo from?" : `Which day are these ${pickedUndated} undated photos from?`}
         </span>
-        <input class="field" type="date" bind:value={undatedDay} />
+        <input class="field" type="date" bind:value={undatedDay} oninput={() => (dayChosen = true)} />
       </label>
     </div>
   {/if}

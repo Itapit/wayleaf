@@ -334,7 +334,7 @@ fn found_in(library: &Library, after: Option<u64>) -> Vec<Found> {
         .collect();
     // Not held any longer: choosing covers needs it too.
     let all = smriti::services::journeys::route::summaries(
-        &library.conn(),
+        &library.dated(),
         &journeys,
         &Default::default(),
     );

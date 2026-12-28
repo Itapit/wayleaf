@@ -30,7 +30,7 @@ one at a time (16), and a polish of every page (17). What the review found in th
 
 ## Part 1: Safe with a real library
 
-### [ ] 1. "Add photos" on every drive, and after a failure
+### [x] 1. "Add photos" on every drive, and after a failure
 
 Found by trying it, not by the tests. All in `src/import.rs` and `ui/src/parts/AddPhotos.svelte`.
 
@@ -51,7 +51,7 @@ Found by trying it, not by the tests. All in `src/import.rs` and `ui/src/parts/A
   adding a photo to `ui/e2e/portable.ts` and `src/import.rs` to the paths in `.github/workflows/windows.yml`, so it runs on
   Windows.
 
-### [ ] 2. Light only, and Claude put away
+### [x] 2. Light only, and Claude put away
 
 - **No dark mode in the app.** Take out both `prefers-color-scheme: dark` blocks in `ui/src/app.css`, and set `color-scheme`
   to `light` there and in `ui/index.html`. Look for colours that only made sense in the dark. The trip sites are light already.
@@ -68,7 +68,7 @@ Done: "Read photos again" on "Your photos", in `src/again.rs`. When a step gets 
 (`DETAILS_VERSION`, `LOOK_VERSION`): the page then says "Wayleaf has learned to do this better" beside it. A new step, such as
 faces, is a `Step` there and an item on the page. **Captions again** exists per trip.
 
-### [ ] 4. Dates that are only a guess
+### [x] 4. Dates that are only a guess
 
 When a photo has no date of its own, Smriti uses the file's time (`date_taken_source` is `mtime`), often the day it was copied
 or backed up. So "No date" is nearly always 0, the "No date" list is empty, and such photos land in whatever trip was going on

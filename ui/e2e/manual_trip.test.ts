@@ -1,7 +1,7 @@
 // Make a trip yourself, choose existing photos (including from "No date"), and
 // add new photos safely into the library without ever saying "Upload".
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
@@ -88,4 +88,35 @@ test("create a named trip, pick an undated photo, and add new + duplicate files"
   // Only the 1 new photo was copied into the photo folder; the duplicate was NOT copied.
   assert.equal(countAll(photos), beforeFiles + 1);
   assert.deepEqual(app.errors, []);
+});
+
+test("says why a file is left out, and keeps the photos that work", async () => {
+  const { page, photos, home } = app;
+  const some = readdirSync(join(photos, "2026", "04")).find((f) => f.endsWith(".jpg"))!;
+  const good = join(home, "IMG_20260405_101500.jpg");
+  writeFileSync(good, Buffer.concat([readFileSync(join(photos, "2026", "04", some)), Buffer.from("wayleaf-test-new-2")]));
+  const lost = join(home, "IMG_20260405_101600.jpg");
+  writeFileSync(lost, Buffer.concat([readFileSync(good), Buffer.from("3")]));
+  const [notes, empty] = [join(home, "notes.txt"), join(home, "empty.jpg")];
+  writeFileSync(notes, "words");
+  writeFileSync(empty, "");
+
+  const before = await page.locator("section.day .photo").count();
+  await page.getByRole("button", { name: "Add photos" }).click();
+  const dialog = page.locator("dialog[open]");
+  await dialog.locator("input[type='file']").setInputFiles([good, lost, notes, empty]);
+  await dialog.getByText("2 files left out:").waitFor();
+  await dialog.getByText("notes.txt is not a supported photo file").waitFor();
+  await dialog.getByText("empty.jpg is empty").waitFor();
+
+  // One of the two goes missing before it is copied.
+  const staging = join(home, "WayleafData", "staging");
+  const kept = readdirSync(staging, { recursive: true }).map(String).find((f) => f.endsWith("101600.jpg"))!;
+  rmSync(join(staging, kept));
+  await dialog.getByRole("button", { name: "Add 2 photos" }).click();
+  await page.getByText("1 photo added, 1 left out. IMG_20260405_101600.jpg could not be copied.").waitFor();
+  await page.waitForFunction((n) => document.querySelectorAll("section.day .photo").length === n, before + 1);
+  assert.ok(existsSync(join(photos, "2026", "04", "IMG_20260405_101500.jpg")));
+  // The refused files answer with an error, and the browser notes each one.
+  assert.deepEqual(app.errors.filter((e) => !e.includes("400 (Bad Request)")), []);
 });

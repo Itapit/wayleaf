@@ -1,13 +1,15 @@
 <script lang="ts">
   // Add new photo files into the photo folder (by year and month) and attach
   // them to this trip. Never says "Upload": files stay on this drive.
-  import { ask, type FolderLayout, type Job, type LayoutInfo, type StagedFile } from "../lib/api";
+  import { ask, Refused, type FolderLayout, type Job, type LayoutInfo, type StagedFile } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import { count } from "../lib/words";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
 
   const PHOTO_ACCEPT = "image/*,.heic,.heif,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf";
+  /** The most the app takes for one photo. */
+  const MOST_BYTES = 256 * 1024 * 1024;
 
   let {
     tripId,
@@ -27,7 +29,7 @@
   // svelte-ignore state_referenced_locally
   let undatedDay = $state<string>(defaultDay);
   let staged = $state<StagedFile[]>([]);
-  let skipped = $state<string[]>([]);
+  let skipped = $state<string[]>([]); // why, one for each file
   let reading = $state(false);
   let readDone = $state(0);
   let readTotal = $state(0);
@@ -40,6 +42,7 @@
   const newFiles = $derived(staged.filter((f) => f.duplicate_photo_id === null));
   const reusedFiles = $derived(staged.filter((f) => f.duplicate_photo_id !== null));
   const undatedFiles = $derived(staged.filter((f) => f.date === null));
+  const reasons = $derived([...new Set(skipped)]);
   const needsLayoutChoice = $derived(newFiles.length > 0 && layoutInfo !== null && layoutInfo.effective === null);
 
   async function ensureBatch(): Promise<string | null> {
@@ -68,8 +71,9 @@
       while (queue.length && !cancelled) {
         const next = queue.shift()!;
         try {
+          if (next.file.size > MOST_BYTES) throw new Refused(413, `${next.file.name} is larger than 256 MB`);
           const entry = await ask<StagedFile>(
-            `trips/${tripId}/import/${id}/file?seq=${next.seq}&name=${encodeURIComponent(next.file.name)}`,
+            `trips/${tripId}/import/${id}/file?seq=${next.seq}&name=${encodeURIComponent(next.file.name)}&modified=${next.file.lastModified}`,
             next.file,
             "PUT",
           );
@@ -77,8 +81,10 @@
           if (entry.date && !defaultDay) {
             undatedDay = entry.date;
           }
-        } catch {
-          skipped = [...skipped, next.file.name];
+        } catch (e) {
+          // Without an answer, the browser couldn't read the file.
+          const why = e instanceof Refused && e.status ? e.message : `${next.file.name} could not be read`;
+          skipped = [...skipped, why];
         } finally {
           readDone += 1;
         }
@@ -181,12 +187,16 @@
       {#if reusedFiles.length > 0}
         <p class="quiet">{count(reusedFiles.length, "photo")} already in your folder will be reused without copying.</p>
       {/if}
-      {#if skipped.length > 0}
-        <p class="quiet">{count(skipped.length, "file")} skipped because they are not supported photos.</p>
-      {/if}
     </div>
-  {:else if skipped.length > 0}
-    <p class="summary quiet">{count(skipped.length, "file")} skipped because they are not supported photos.</p>
+  {/if}
+  {#if skipped.length > 0}
+    <div class="summary quiet">
+      <p>{count(skipped.length, "file")} left out:</p>
+      <ul>
+        {#each reasons.slice(0, 4) as why (why)}<li><bdi>{why}</bdi></li>{/each}
+        {#if reasons.length > 4}<li>and {reasons.length - 4} more</li>{/if}
+      </ul>
+    </div>
   {/if}
 
   {#if needsLayoutChoice && layoutInfo}
@@ -266,6 +276,11 @@
     margin-top: 1rem;
     display: grid;
     gap: 0.3rem;
+  }
+  .summary ul {
+    margin: 0;
+    padding-inline-start: 1.2rem;
+    overflow-wrap: anywhere;
   }
   .choice {
     margin-top: 1rem;

@@ -1,8 +1,8 @@
 //! Models: what's installed, and who writes captions.
 //!
-//! Everything here runs on this computer except [`claude`], which is off
-//! until the person turns it on for one trip, and then sees only the photos
-//! they approved.
+//! Everything here runs on this computer except [`claude`], which is put away
+//! for now (`App::claude_on`). When it's back, it is off until the person turns
+//! it on for one trip, and then sees only the photos they approved.
 
 pub mod captions;
 pub mod claude;

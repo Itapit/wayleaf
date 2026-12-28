@@ -6,7 +6,7 @@
 // --models also downloads both local models and uses them, about 2.3 GB.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
 
@@ -122,6 +122,33 @@ async function first(page: Page, ask: Ask) {
   await page.getByRole("button", { name: "Preview" }).click();
   await page.frameLocator("iframe").getByRole("heading", { name: "On the drive" }).waitFor();
   say(`made a trip and its site in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  await addPhotos(page, ask);
+}
+
+/** Two new photos with one name: on a drive like this one there may be no hard links. */
+async function addPhotos(page: Page, ask: Ask) {
+  const july = join(disk, "Wayleaf", "Wayleaf samples", "Photos", "2026", "07");
+  const some = readdirSync(july).filter((f) => f.endsWith(".jpg")).sort();
+  const name = "IMG_20260713_120000.jpg";
+  assert.ok(!some.includes(name));
+  const added = async (copies: number, extra: string) => {
+    const photos = (await ask("state")).library.photos;
+    const file = join(disk, name);
+    writeFileSync(file, Buffer.concat([readFileSync(join(july, some[0]!)), Buffer.from(extra)]));
+    await page.goto(new URL(`/trip/${trip}`, page.url()).href);
+    await page.getByRole("button", { name: "Add photos" }).click();
+    await page.locator("dialog[open] input[type='file']").setInputFiles([file]);
+    await page.locator("dialog[open]").getByRole("button", { name: "Add 1 photo" }).click();
+    await wait("the new photo", 60, async () => (await ask("state")).library.photos === photos + 1);
+    const { result } = await done(ask, "import", 120);
+    assert.deepEqual([result.copied, result.left_out], [1, 0]);
+    assert.equal(readdirSync(july).filter((f) => f.startsWith("IMG_20260713_120000")).length, copies);
+    rmSync(file);
+  };
+  await added(1, "one");
+  await added(2, "two");
+  assert.ok(!readdirSync(july).some((f) => f.endsWith(".part")));
+  say("added two photos with the same name, and kept both");
 }
 
 async function again(page: Page, ask: Ask) {

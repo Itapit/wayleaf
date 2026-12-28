@@ -300,6 +300,8 @@ async fn import_start(State(app): State<App>, Path(id): Path<String>) -> Answer<
 struct ImportFileQuery {
     seq: u64,
     name: String,
+    /// The file's own time, as the browser gives it.
+    modified: Option<i64>,
 }
 
 async fn import_file(
@@ -320,6 +322,7 @@ async fn import_file(
         batch,
         q.seq,
         q.name,
+        q.modified,
         body.into_data_stream(),
         library,
     )

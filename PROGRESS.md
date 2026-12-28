@@ -15,10 +15,13 @@
 | Your photos page, Windows folder window (PR 11) | done |
 | Hebrew sites all the way (PR 12) | done |
 | Place names again, finer ones for Israel (PR 13) | done |
+| Dates that are only a file time no longer count | done |
 | Counts-only library report (PR 14) | done |
-| Make a trip, add photos (PR 15) | works, with faults on some drives and after a failure: TODO.md, task 1 |
+| Make a trip, add photos (PR 15) | done |
 | Captions one at a time (PR 16) | done |
 | Polish of every page (PR 17) | done |
+| "Add photos" on every drive (exFAT too), and safe after a failure or a stop | done |
+| Light only, and Claude put away: local models only (PR 19) | done |
 | Read photos again in part, Start fresh and Go back | done |
 
 ## Picking this up
@@ -34,8 +37,8 @@
 - Publishing is tested against a stand-in (`tests/publish.rs`, `ui/e2e/publish.test.ts`). `WAYLEAF_VERCEL_API` points the
   app at one, on 127.0.0.1 only. The real Vercel hasn't been tried: that needs a person's token.
 - The Windows zip is built and used from two drive letters by `.github/workflows/windows.yml`, on changes to the packing,
-  by hand, and for a `v*` tag (which drafts a release). The same test on Linux: put a release build with `--features heic`
-  in `<folder>/Wayleaf/` with `data/geonames.db` and `portable.txt`, then `node --experimental-strip-types
+  by hand, and for a `v*` tag (which drafts a release). It runs from an exFAT drive, which
+  has no hard links. The same test on Linux: put a release build with `--features heic` in `<folder>/Wayleaf/` with `data/geonames.db` and `portable.txt`, then `node --experimental-strip-types
   e2e/portable.ts <folder>` in `ui/`. HEIC needs libheif's HEVC decoder plugin there.
 - Before asking Itamar to merge: a demo that opens on a phone, with nothing to install. The page and its files are in the
   project files under `demo/`.

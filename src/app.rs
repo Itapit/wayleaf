@@ -1,17 +1,18 @@
 //! What the running app holds.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 
 use crate::again::{self, Kept};
+use crate::ai::claude::Claude;
 use crate::engine::Library;
 use crate::jobs::{Event, Job, Jobs};
 use crate::paths::Paths;
-use crate::secrets::Secrets;
+use crate::secrets::{Secret, Secrets};
 use crate::settings::Settings;
 use crate::trips::{Store, Trip};
 
@@ -26,6 +27,8 @@ pub struct Inner {
     pub secrets: Secrets,
     pub jobs: Jobs,
     pub vercel_api: String,
+    /// Whether Claude can be used at all. Put away for now: see `claude_on`.
+    pub claude_on: AtomicBool,
     /// Pages open now, and when the last one closed.
     pub pages: AtomicUsize,
     pub last_page: Mutex<Instant>,
@@ -60,6 +63,12 @@ fn vercel_api() -> String {
         .unwrap_or_else(|| crate::vercel::API.into())
 }
 
+/// Claude is put away until its time comes: only local models write captions.
+/// Tests keep it working, so a test build can switch it on. A release can't.
+fn claude_on() -> bool {
+    cfg!(debug_assertions) && std::env::var("WAYLEAF_CLAUDE").is_ok_and(|v| v == "on")
+}
+
 impl App {
     pub fn new(paths: Paths, key: String, secrets: Secrets) -> Result<Self> {
         paths.create()?;
@@ -74,6 +83,7 @@ impl App {
             library: RwLock::new(None),
             jobs: Jobs::default(),
             vercel_api: vercel_api(),
+            claude_on: AtomicBool::new(claude_on()),
             pages: AtomicUsize::new(0),
             last_page: Mutex::new(Instant::now()),
             seen_a_page: AtomicU64::new(0),
@@ -93,6 +103,27 @@ impl App {
         change(&mut settings);
         settings.save(&self.paths)?;
         Ok(settings.clone())
+    }
+
+    pub fn claude_on(&self) -> bool {
+        self.claude_on.load(Ordering::Relaxed)
+    }
+
+    pub fn need_claude_on(&self) -> Result<()> {
+        if !self.claude_on() {
+            bail!("Captions are written on this computer only");
+        }
+        Ok(())
+    }
+
+    /// The only way to a Claude that can send anything.
+    pub fn claude(&self) -> Result<Claude> {
+        self.need_claude_on()?;
+        let key = self
+            .secrets
+            .get(Secret::Claude)
+            .ok_or_else(|| anyhow!("Add your Claude key in Settings first"))?;
+        Claude::new(&key, &self.settings().external_model)
     }
 
     pub fn library(&self) -> Option<Arc<Library>> {

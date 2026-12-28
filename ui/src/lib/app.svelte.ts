@@ -42,6 +42,8 @@ class Shared {
     const others = this.jobs.filter((j) => j.id !== job.id);
     this.jobs = job.state === "running" ? [...others, job] : others;
     if (job.state === "failed") this.say(job.error ?? "That didn't work.", true);
+    // Photos that were left out: it ended, but not with everything.
+    if (job.state === "done" && job.kind === "import" && job.result?.message) this.say(job.result.message, true);
   }
 
   running(kind: string, trip: string | null = null) {
