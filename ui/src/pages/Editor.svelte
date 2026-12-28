@@ -51,7 +51,10 @@
 
   function key(e: KeyboardEvent) {
     const typing = (e.target as HTMLElement).matches?.("input, textarea, select");
-    if (e.key === "Escape" && !document.querySelector("dialog[open]")) selected = null;
+    if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
+      selected = null;
+      panel = false;
+    }
     if (typing || !(e.ctrlKey || e.metaKey) || !editing) return;
     if (e.key === "z" && !e.shiftKey) { e.preventDefault(); editing.undo(); }
     if (e.key === "y" || (e.key === "z" && e.shiftKey) || e.key === "Z") { e.preventDefault(); editing.redo(); }
@@ -107,13 +110,13 @@
 <svelte:head><title>{trip ? `${trip.title} | Wayleaf` : "Wayleaf"}</title></svelte:head>
 
 <header>
-  <a class="button bare" href="/" aria-label="Trips" {@attach link}><Icon name="back" size={18} /><span class="wide">Trips</span></a>
+  <a class="button bare back-link" href="/" aria-label="Trips" {@attach link}><Icon name="back" size={18} /><span>Trips</span></a>
   {#if editing}
     <span class={["said", editing.saving]} role="status">{said[editing.saving]}</span>
     <span class="space"></span>
     <button class="round" aria-label="Undo" title="Undo" disabled={!editing.undoable} onclick={() => editing?.undo()}><Icon name="undo" /></button>
     <button class="round" aria-label="Redo" title="Redo" disabled={!editing.redoable} onclick={() => editing?.redo()}><Icon name="redo" /></button>
-    <button class="button options" aria-label="Options" aria-expanded={panel} onclick={() => { panel = !panel; selected = null; }}><Icon name="gear" size={18} /><span class="wide">Options</span></button>
+    <button class="button options" aria-label="Options" title="Options" aria-expanded={panel} onclick={() => { panel = !panel; selected = null; }}><Icon name="sliders" size={18} /><span class="wide">Options</span></button>
     <button class="button main" disabled={busy} onclick={preview}><Icon name="eye" size={18} />Preview</button>
   {/if}
 </header>
@@ -124,6 +127,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="page" ondragenter={onDragEnter} ondragover={onDragOver} ondragleave={onDragLeave} ondrop={onDrop}>
     <main inert={busy} class={{ busy }}>
+      <h1 class="hidden">{trip.title || "Trip"}</h1>
       {#if importing}
         <div class="import-job"><Working job={importing} /></div>
       {/if}
@@ -173,11 +177,17 @@
         {/each}
       {/if}
     </main>
+    {#if panel}
+      <button type="button" class="scrim" aria-label="Close panel" onclick={() => { panel = false; selected = null; }}></button>
+    {/if}
     <aside class={{ open: panel }} aria-label={selected ? "Photo" : "Trip options"}>
-      <button class="round shut" aria-label="Close" onclick={() => { panel = false; selected = null; }}><Icon name="close" /></button>
       {#if selected !== null}
-        <PhotoPanel {editing} id={selected} select={(p) => (selected = p)} />
+        <PhotoPanel {editing} id={selected} select={(p) => (selected = p)} close={() => { panel = false; selected = null; }} />
       {:else}
+        <div class="sheet-bar">
+          <span class="sheet-title">Trip options</span>
+          <button class="round shut" aria-label="Close" onclick={() => { panel = false; selected = null; }}><Icon name="close" /></button>
+        </div>
         <TripPanel {editing} />
       {/if}
     </aside>
@@ -267,7 +277,7 @@
     position: relative;
     display: flex;
     align-items: flex-end;
-    min-height: clamp(16rem, 44vh, 30rem);
+    min-height: clamp(18rem, 48vh, 32rem);
     overflow: hidden;
     border-radius: 18px;
     background: var(--panel);
@@ -331,6 +341,7 @@
   }
   .subtitle {
     margin-top: 0.3rem;
+    min-height: 2.5rem;
     font-size: 1.15rem;
   }
   .starter {
@@ -421,6 +432,9 @@
   .day :global(.photos) {
     margin-top: 0.75rem;
   }
+  .scrim {
+    display: none;
+  }
   aside {
     position: sticky;
     top: 3.6rem;
@@ -431,7 +445,7 @@
     border-left: 1px solid var(--line);
     background: var(--page);
   }
-  .shut {
+  .sheet-bar {
     display: none;
   }
   .dates {
@@ -440,15 +454,36 @@
     gap: 1rem;
     margin-bottom: 0.9rem;
   }
+  .dates label {
+    min-width: 0;
+  }
   .warn {
     color: var(--warn);
   }
   @media (max-width: 34rem) {
+    header {
+      gap: 0.2rem;
+      padding-inline: 0.45rem 0.65rem;
+    }
     header .wide {
       display: none;
     }
+    header .back-link {
+      gap: 0.2rem;
+      padding-inline: 0.45rem 0.55rem;
+    }
+    header .said {
+      font-size: 0.8125rem;
+    }
     header :global(.button) {
-      padding-inline: 0.8rem;
+      padding-inline: 0.65rem;
+    }
+    header :global(.round) {
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+    .dates {
+      grid-template-columns: 1fr;
     }
   }
   @media (max-width: 62rem) {
@@ -458,24 +493,48 @@
     .page {
       display: block;
     }
+    .scrim {
+      position: fixed;
+      z-index: 29;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: rgb(10 20 15 / 0.45);
+    }
     aside {
       position: fixed;
       z-index: 30;
       inset: auto 0 0;
       display: none;
       height: auto;
-      max-height: 72dvh;
-      padding-top: 1rem;
+      max-height: 78dvh;
+      padding: 0 1.25rem calc(1.75rem + env(safe-area-inset-bottom, 0px));
       border: 0;
       border-radius: 20px 20px 0 0;
-      box-shadow: 0 0 40px rgb(0 0 0 / 0.35);
+      box-shadow: 0 -8px 36px rgb(0 0 0 / 0.32);
     }
     aside.open {
       display: block;
     }
-    .shut {
-      display: inline-grid;
-      float: right;
+    .sheet-bar {
+      position: sticky;
+      z-index: 2;
+      top: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 -1.25rem 0.75rem;
+      padding: 0.65rem 0.75rem 0.5rem 1.25rem;
+      border-bottom: 1px solid var(--line);
+      background: var(--page);
+    }
+    .sheet-title {
+      font-weight: 500;
+      color: var(--quiet);
+      font-size: 0.9375rem;
     }
   }
 </style>

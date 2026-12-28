@@ -67,6 +67,7 @@
   footer {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-end;
     gap: 0.5rem;
     padding: 0.9rem 1.5rem;

@@ -78,12 +78,16 @@
     <ul class="made">
       {#each made as trip (trip.id)}
         <li>
-          <a href="/trip/{trip.id}" {@attach link}>
+          <a href="/trip/{trip.id}" class={{ blank: !trip.cover }} {@attach link}>
             {#if trip.cover}<img src={photo(trip.cover, "m")} alt="" />{/if}
             <span class="words">
-              <span class="sketch"><Sketch line={trip.sketch} size={56} /></span>
+              {#if trip.cover}
+                <span class="sketch"><Sketch line={trip.sketch} size={56} /></span>
+              {:else}
+                <span class="blank-icon"><Icon name="photo" size={22} /></span>
+              {/if}
               <strong><bdi>{trip.title}</bdi></strong>
-              <span>{trip.photos ? dates(trip.start, trip.end) : "No photos yet"}</span>
+              <span class={{ quiet: !trip.cover }}>{trip.photos ? dates(trip.start, trip.end) : "No photos yet. Open to add photos."}</span>
               {#if trip.published}<span class="tag">{trip.changed_since_published ? "Published, changed since" : "Published"}</span>{/if}
             </span>
           </a>
@@ -163,6 +167,8 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
+    max-width: 78rem;
+    margin: 0 auto;
     padding: 0.8rem var(--gap);
   }
   .brand {
@@ -171,6 +177,7 @@
     gap: 0.55rem;
     font-size: 1.25rem;
     font-weight: 500;
+    white-space: nowrap;
   }
   .space {
     flex: 1;
@@ -182,11 +189,14 @@
     padding: 0.5rem 0.8rem;
     border-radius: 999px;
     text-decoration: none;
+    white-space: nowrap;
   }
   .library:hover {
     background: var(--panel);
   }
   main {
+    max-width: 78rem;
+    margin: 0 auto;
     padding: 0.5rem var(--gap) 5rem;
   }
   section {
@@ -234,12 +244,26 @@
     text-decoration: none;
   }
   .made li:first-child a {
-    height: clamp(19rem, 48vh, 30rem);
+    height: clamp(20rem, 52vh, 32rem);
+  }
+  .made a.blank,
+  .made li:first-child a.blank {
+    display: flex;
+    align-items: center;
+    height: auto;
+    min-height: 9rem;
+    border: 1.5px dashed var(--line);
+    background: var(--panel);
+    color: var(--ink);
+  }
+  .made a.blank:hover {
+    border-color: var(--leaf);
   }
   .made img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: 50% 60%;
     transition: transform 0.5s;
   }
   .made a:hover img {
@@ -252,6 +276,18 @@
     padding: 5rem 5.5rem 1.2rem 1.4rem;
     background: linear-gradient(transparent, rgb(0 0 0 / 0.68));
   }
+  .made a.blank .words {
+    position: static;
+    gap: 0.25rem;
+    width: 100%;
+    padding: 1.4rem 1.5rem;
+    background: none;
+  }
+  .blank-icon {
+    display: inline-flex;
+    color: var(--quiet);
+    margin-bottom: 0.2rem;
+  }
   .words strong {
     font-size: 1.5rem;
     font-weight: 600;
@@ -260,6 +296,9 @@
   }
   .made li:first-child strong {
     font-size: clamp(1.8rem, 4vw, 3rem);
+  }
+  .made li:first-child a.blank strong {
+    font-size: clamp(1.45rem, 3vw, 2rem);
   }
   .tag {
     justify-self: start;
@@ -274,6 +313,9 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1rem;
+  }
+  .dates label {
+    min-width: 0;
   }
   .year {
     display: grid;
@@ -351,17 +393,19 @@
     background: var(--panel);
   }
   .mode {
+    min-height: 2.5rem;
     padding: 0.35rem 0.9rem;
-    border: 0;
+    border: 1px solid transparent;
     border-radius: 999px;
     background: none;
     color: var(--quiet);
     font-weight: 500;
   }
   .mode.on {
-    background: var(--page);
+    border-color: var(--line);
+    background: var(--raised);
     color: var(--ink);
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
   }
   .name-field {
     display: block;
@@ -394,6 +438,28 @@
     }
     .year h2 {
       position: static;
+    }
+  }
+  @media (max-width: 34rem) {
+    header {
+      gap: 0.2rem;
+      padding-inline: 0.75rem;
+    }
+    .brand {
+      gap: 0.4rem;
+      font-size: 1.1rem;
+    }
+    .brand img {
+      width: 26px;
+      height: 26px;
+    }
+    .library {
+      min-height: 2.5rem;
+      padding: 0.45rem 0.6rem;
+      font-size: 0.9rem;
+    }
+    .dates {
+      grid-template-columns: 1fr;
     }
   }
 </style>

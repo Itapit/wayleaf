@@ -29,6 +29,7 @@
     out: "M14 5h5v5M19 5l-8 8M17 14v5H5V7h5",
     left: "M19 12H6M11.500 6L5.500 12l6 6",
     right: "M5 12h13M12.500 6l6 6-6 6",
+    sliders: "M4 7h6M14 7h6M10 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 17h10M18 17h2M14 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
   };
   let { name, size = 22 }: { name: keyof typeof paths; size?: number } = $props();
 </script>

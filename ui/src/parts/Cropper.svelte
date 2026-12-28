@@ -94,21 +94,23 @@
   .frame {
     position: absolute;
     border: 2px solid #fff;
-    box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.35), 0 0 0 200vmax rgb(0 0 0 / 0.55);
     cursor: move;
   }
   .corner {
     position: absolute;
-    width: 2.4rem;
-    height: 2.4rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
     border: 0 solid #fff;
     border-radius: 0;
     background: none;
+    filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.85));
   }
-  .nw { top: -5px; left: -5px; border-width: 5px 0 0 5px; cursor: nwse-resize; }
-  .ne { top: -5px; right: -5px; border-width: 5px 5px 0 0; cursor: nesw-resize; }
-  .sw { bottom: -5px; left: -5px; border-width: 0 0 5px 5px; cursor: nesw-resize; }
-  .se { right: -5px; bottom: -5px; border-width: 0 5px 5px 0; cursor: nwse-resize; }
+  .nw { top: 0; left: 0; border-width: 4px 0 0 4px; cursor: nwse-resize; }
+  .ne { top: 0; right: 0; border-width: 4px 4px 0 0; cursor: nesw-resize; }
+  .sw { bottom: 0; left: 0; border-width: 0 0 4px 4px; cursor: nesw-resize; }
+  .se { right: 0; bottom: 0; border-width: 0 4px 4px 0; cursor: nwse-resize; }
   .note {
     text-align: center;
   }
@@ -116,5 +118,12 @@
     display: flex;
     flex: 1;
     flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  @media (max-width: 34rem) {
+    .shapes {
+      flex-basis: 100%;
+    }
   }
 </style>

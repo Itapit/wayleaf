@@ -175,7 +175,7 @@
 
 <style>
   header {
-    padding: 0.6rem 0.5rem;
+    padding: 0.7rem var(--gap);
   }
   main {
     max-width: 44rem;
@@ -194,7 +194,7 @@
   }
   .stats {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.55fr);
     gap: 0.75rem;
     margin-top: 1.5rem;
   }
@@ -209,8 +209,9 @@
   }
   dd {
     margin: 0.25rem 0 0;
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     font-weight: 500;
+    white-space: nowrap;
   }
   .progress {
     margin-top: 1.25rem;

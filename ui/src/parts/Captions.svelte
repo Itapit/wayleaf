@@ -59,7 +59,9 @@
   {#if job}
     <Working {job} />
   {:else}
-    {#if !rewritable}
+    {#if !photos.length}
+      <p class="quiet">Add photos first, then Wayleaf can help with captions.</p>
+    {:else if !rewritable}
       <p class="quiet">Every photo has words of yours.</p>
     {:else if settings?.models.pen.installed}
       <p class="quiet">
@@ -131,7 +133,7 @@
       <span class="tally">{approved.size ? `${count(approved.size, "photo")} approved` : "Nothing approved yet"}</span>
       <button class="button" onclick={() => (choosing = false)}>Close</button>
       <button class="button main" disabled={!claudePending} onclick={() => write("claude", rewriteClaude)}>
-        Send {claudePending || ""} and write captions
+        Send {claudePending ? `${claudePending} ` : ""}and write captions
       </button>
     {/snippet}
   </Dialog>

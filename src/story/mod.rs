@@ -475,10 +475,12 @@ fn words_for(
     let title = words::title(style, days, &places, &countries, home.as_deref());
     // "Greece: five days in Greece" says it twice.
     let country = country.filter(|c| *c != title);
-    (
-        title,
-        words::subtitle(style, trip.start, trip.end, days, country),
-    )
+    let subtitle = if days.is_empty() {
+        String::new()
+    } else {
+        words::subtitle(style, trip.start, trip.end, days, country)
+    };
+    (title, subtitle)
 }
 
 /// Move the trip's first or last day. Days that fall off lose their place;

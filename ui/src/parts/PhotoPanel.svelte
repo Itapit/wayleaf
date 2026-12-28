@@ -8,10 +8,14 @@
   import Framed from "./Framed.svelte";
   import Icon from "./Icon.svelte";
   import Working from "./Working.svelte";
-  let { editing, id, select }: { editing: Editing; id: number; select: (id: number | null) => void } = $props();
+  let { editing, id, select, close }: { editing: Editing; id: number; select: (id: number | null) => void; close?: () => void } = $props();
 
   const spot = $derived(find(editing.trip.days, id));
   const p = $derived(spot && editing.trip.days[spot.day]!.photos[spot.index]!);
+  const allPhotos = $derived(editing.trip.days.flatMap((d) => d.photos));
+  const pos = $derived(allPhotos.findIndex((x) => x.id === id));
+  const canPrev = $derived(pos > 0);
+  const canNext = $derived(pos >= 0 && pos < allPhotos.length - 1);
   const job = $derived(app.running("captions", editing.trip.id));
   let settings = $state<Settings | null>(null);
   let cropping = $state(false);
@@ -32,8 +36,7 @@
   }
 
   function go(by: number) {
-    const all = editing.trip.days.flatMap((d) => d.photos);
-    const next = all[all.findIndex((x) => x.id === id) + by];
+    const next = allPhotos[pos + by];
     if (next) select(next.id);
   }
   function shift(by: number) {
@@ -65,9 +68,12 @@
 {#if p && spot}
   <div class="top">
     <button class="button bare" onclick={() => select(null)}><Icon name="back" size={18} />Trip</button>
-    <span>
-      <button class="round" aria-label="Photo before" onclick={() => go(-1)}><Icon name="back" /></button>
-      <button class="round" aria-label="Photo after" onclick={() => go(1)}><Icon name="next" /></button>
+    <span class="nav">
+      <button class="round" aria-label="Photo before" disabled={!canPrev} onclick={() => go(-1)}><Icon name="back" /></button>
+      <button class="round" aria-label="Photo after" disabled={!canNext} onclick={() => go(1)}><Icon name="next" /></button>
+      {#if close}
+        <button class="round close-sheet" aria-label="Close" onclick={close}><Icon name="close" /></button>
+      {/if}
     </span>
   </div>
   <div class="view" style:aspect-ratio={aspect(p)}><Framed {p} size="m" /></div>
@@ -126,8 +132,8 @@
     <button class="button" disabled={editing.trip.cover === id} onclick={() => { editing.trip.cover = id; editing.changed(); }}>
       <Icon name="photo" size={18} />{editing.trip.cover === id ? "This is the cover" : "Make cover"}
     </button>
-    <button class="button" onclick={() => shift(-1)}><Icon name="left" size={18} />Earlier</button>
-    <button class="button" onclick={() => shift(1)}>Later<Icon name="right" size={18} /></button>
+    <button class="button" disabled={!canPrev} onclick={() => shift(-1)}><Icon name="left" size={18} />Earlier</button>
+    <button class="button" disabled={!canNext} onclick={() => shift(1)}>Later<Icon name="right" size={18} /></button>
     <button class="button bad" onclick={remove}><Icon name="close" size={18} />Take out</button>
   </div>
 
@@ -141,7 +147,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 0 -0.6rem 0.5rem;
+    margin: 0 -0.4rem 0.5rem;
+  }
+  .nav {
+    display: inline-flex;
+    align-items: center;
+  }
+  .close-sheet {
+    display: none;
   }
   .view {
     position: relative;
@@ -151,6 +164,23 @@
     overflow: hidden;
     border-radius: 8px;
     background: var(--panel);
+  }
+  @media (max-width: 62rem) {
+    .top {
+      position: sticky;
+      z-index: 2;
+      top: 0;
+      margin: 0 -1.25rem 0.65rem;
+      padding: 0.55rem 0.75rem 0.45rem 0.85rem;
+      border-bottom: 1px solid var(--line);
+      background: var(--page);
+    }
+    .close-sheet {
+      display: inline-grid;
+    }
+    .view {
+      max-height: 24vh;
+    }
   }
   .facts {
     margin: 0.6rem 0 1.1rem;

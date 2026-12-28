@@ -15,9 +15,18 @@
     return () => void stop();
   });
 
-  async function change(to: Partial<Omit<Settings, "caption_model">> & { caption_model?: ModelSize | "automatic" }) {
+  let siteSaved = $state(false);
+  let savedTimer: ReturnType<typeof setTimeout> | null = null;
+  async function change(to: Partial<Omit<Settings, "caption_model">> & { caption_model?: ModelSize | "automatic" }, showSaved = false) {
     const now = await app.attempt(() => ask<Settings>("settings", to, "PUT"));
-    if (now) s = now;
+    if (now) {
+      s = now;
+      if (showSaved) {
+        siteSaved = true;
+        if (savedTimer) clearTimeout(savedTimer);
+        savedTimer = setTimeout(() => (siteSaved = false), 2500);
+      }
+    }
   }
   let given = $state({ claude: "", vercel: "" });
   async function keep(which: "claude" | "vercel") {
@@ -119,7 +128,7 @@
         <div class="item">
           <div>
             <h3>{k.name}</h3>
-            <p class="quiet">{k.why} <a href={k.where} target="_blank" rel="noopener noreferrer">Get one</a></p>
+            <p class="quiet">{k.why} <a class="get-link" href={k.where} target="_blank" rel="noopener noreferrer">Get one</a></p>
           </div>
           {#if s[k.id]}
             <span class="have"><Icon name="check" size={18} />Added</span>
@@ -136,32 +145,37 @@
     </section>
 
     <section>
-      <h2>Sites</h2>
+      <div class="sec-head">
+        <h2>Sites</h2>
+        {#if siteSaved}<span class="have" role="status"><Icon name="check" size={16} />Saved</span>{/if}
+      </div>
       <label class="line">
         <span>Name of the site with all trips</span>
-        <input class="field" dir="auto" maxlength="80" value={s.home_title} onchange={(e) => change({ home_title: e.currentTarget.value })} />
+        <input class="field" dir="auto" maxlength="80" value={s.home_title} onchange={(e) => change({ home_title: e.currentTarget.value }, true)} />
       </label>
       <label class="line">
         <span>Biggest size of a trip's site, in MB</span>
-        <input class="field" type="number" min="5" max="100" value={s.site_budget_mb} onchange={(e) => change({ site_budget_mb: Number(e.currentTarget.value) || 20 })} />
+        <input class="field num" type="number" min="5" max="100" value={s.site_budget_mb} onchange={(e) => change({ site_budget_mb: Number(e.currentTarget.value) || 20 }, true)} />
       </label>
       <label class="line">
         <span>Vercel team<small class="quiet">Empty for your own account</small></span>
-        <input class="field" value={s.vercel_team} onchange={(e) => change({ vercel_team: e.currentTarget.value })} />
+        <input class="field" value={s.vercel_team} onchange={(e) => change({ vercel_team: e.currentTarget.value }, true)} />
       </label>
     </section>
 
     <section class="end">
-      <p class="quiet">Wayleaf {app.state?.version}</p>
-      <button class="button" onclick={() => app.attempt(() => ask("quit", {}))}>Close Wayleaf</button>
-      <p class="quiet">Do this before unplugging the drive.</p>
+      <div class="quit">
+        <button class="button" onclick={() => app.attempt(() => ask("quit", {}))}>Close Wayleaf</button>
+        <p class="quiet">Do this before unplugging the drive.</p>
+      </div>
+      <p class="quiet version">Wayleaf {app.state?.version}</p>
     </section>
   </main>
 {/if}
 
 <style>
   header {
-    padding: 0.6rem 0.5rem;
+    padding: 0.7rem var(--gap);
   }
   main {
     max-width: 44rem;
@@ -173,6 +187,11 @@
   }
   section {
     margin-top: 2.5rem;
+  }
+  .sec-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
   }
   h2 {
     font-size: 1.3rem;
@@ -190,6 +209,9 @@
   .item div {
     flex: 1 1 18rem;
   }
+  .get-link {
+    white-space: nowrap;
+  }
   .more {
     display: flex;
     flex-wrap: wrap;
@@ -203,6 +225,7 @@
     align-items: center;
     gap: 0.35rem;
     color: var(--leaf);
+    font-size: 0.9375rem;
   }
   form {
     display: flex;
@@ -216,6 +239,10 @@
     gap: 1rem;
     margin-top: 1.1rem;
   }
+  .num {
+    max-width: 7rem;
+    justify-self: start;
+  }
   small {
     display: block;
   }
@@ -224,13 +251,26 @@
       grid-template-columns: 1fr;
       gap: 0.35rem;
     }
+    .num {
+      justify-self: start;
+    }
   }
   .end {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: 1rem;
     padding-top: 1.5rem;
     border-top: 1px solid var(--line);
+  }
+  .quit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.9rem;
+  }
+  .version {
+    font-size: 0.9rem;
   }
 </style>
