@@ -32,6 +32,28 @@ test("fill in places and times", async () => {
   await page.locator(".caption").filter({ hasText: "Chania" }).first().waitFor();
 });
 
+test("steer one photo's caption from the photo panel without overwriting your own words", async () => {
+  const { page } = app;
+  // Click the first photo to open the photo panel.
+  await page.locator('[data-day="0"] [data-index]').first().click();
+  const box = page.getByLabel("Caption");
+  await box.waitFor();
+
+  // Clear any existing caption so the single-photo button offers to fill it in.
+  await box.fill("");
+  await page.getByRole("button", { name: "Fill in place and time" }).click();
+  await page.getByRole("button", { name: "Fill in again" }).waitFor();
+  const filled = await box.inputValue();
+  assert.ok(filled.includes("Chania"), `expected Chania in "${filled}"`);
+
+  // Writing your own words hides the regenerate button so they stay safe.
+  await box.fill("Our morning coffee");
+  await page.getByRole("button", { name: /Fill in/ }).waitFor({ state: "hidden" });
+
+  // Return to the trip panel for subsequent tests.
+  await page.getByRole("button", { name: "Trip" }).click();
+});
+
 test("Claude is off, and then sees nothing that wasn't approved", async () => {
   const { page } = app;
   const box = page.getByLabel(/Let Claude help with this trip/);

@@ -191,6 +191,12 @@ async fn install(State(app): State<App>, Json(install): Json<Install>) -> Answer
 #[derive(Deserialize)]
 struct Write {
     with: With,
+    /// Target a single photo to write or rewrite its caption.
+    #[serde(default)]
+    photo: Option<i64>,
+    /// Also rewrite photos that already have a model-written caption.
+    #[serde(default)]
+    rewrite: bool,
 }
 
 async fn captions(
@@ -198,14 +204,36 @@ async fn captions(
     Path(id): Path<String>,
     Json(write): Json<Write>,
 ) -> Answer<Json<Job>> {
+    if app.jobs.running("captions") {
+        return Err(anyhow::anyhow!("Wait for captions to finish first").into());
+    }
     let library = app.need_library()?;
     let trip = app.trips.load(&id)?;
     let settings = app.settings();
+    if let Some(photo_id) = write.photo {
+        let Some(p) = trip.photo(photo_id) else {
+            return Err(anyhow::anyhow!("That photo isn't in this trip").into());
+        };
+        if p.missing {
+            return Err(anyhow::anyhow!("That photo isn't in the photo folder right now").into());
+        }
+        if !p.caption.is_empty() && p.caption_by == Some(crate::trips::By::You) {
+            return Err(anyhow::anyhow!(
+                "Clear your own caption first to let Wayleaf write a new one"
+            )
+            .into());
+        }
+    }
     // Said now rather than as a failed job.
     let claude = match write.with {
         With::Claude => {
             if !trip.external.allowed {
                 return Err(anyhow::anyhow!("Claude is off for this trip").into());
+            }
+            if let Some(photo_id) = write.photo {
+                if !trip.external.approved.contains(&photo_id) {
+                    return Err(anyhow::anyhow!("Approve this photo for Claude first").into());
+                }
             }
             let Some(key) = app.secrets.get(Secret::Claude) else {
                 return Err(anyhow::anyhow!("Add your Claude key in Settings first").into());
@@ -226,14 +254,29 @@ async fn captions(
                 language: settings.language.clone(),
                 app: own.clone(),
                 trip: id,
+                photo: write.photo,
+                rewrite: write.rewrite,
             };
             let written = match (write.with, claude) {
                 (With::Claude, Some(claude)) => writer.with_claude(&library, &claude, &job).await?,
                 (With::Local, _) => {
-                    let (pen, size) =
-                        local::wake(&own.paths, settings.caption_model, &settings.language, &job)
-                            .await?;
-                    let tongue = async || Local::tongue(&own.paths, size, &job).await;
+                    let chosen = std::sync::Arc::new(std::sync::Mutex::new(None));
+                    let chosen_pen = chosen.clone();
+                    let pen = async || {
+                        let (pen, size) = local::wake(
+                            &own.paths,
+                            settings.caption_model,
+                            &settings.language,
+                            &job,
+                        )
+                        .await?;
+                        *chosen_pen.lock().unwrap() = Some(size);
+                        Ok(pen)
+                    };
+                    let tongue = async || {
+                        let size = chosen.lock().unwrap().unwrap_or_else(|| size_here(&own));
+                        Local::tongue(&own.paths, size, &job).await
+                    };
                     writer.with_local(&library, pen, tongue, &job).await?
                 }
                 _ => blocking(move || writer.with_facts(&library)).await?,

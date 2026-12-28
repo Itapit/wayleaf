@@ -13,17 +13,35 @@
   const job = $derived(app.running("captions", trip.id));
   let settings = $state<Settings | null>(null);
   let choosing = $state(false);
+  let rewriteClaude = $state(false);
   void app.attempt(async () => (settings = await ask<Settings>("settings")));
 
   const photos = $derived(trip.days.flatMap((d) => d.photos));
-  const open = $derived(photos.filter((p) => !p.caption || p.caption_by !== "you").length);
+  const rewritable = $derived(photos.filter((p) => !p.missing && (!p.caption || p.caption_by !== "you")).length);
+  const modelWritten = $derived(
+    photos.filter((p) => !p.missing && !!p.caption && (p.caption_by === "local" || p.caption_by === "claude")).length,
+  );
+  const needingLocal = $derived(photos.filter((p) => !p.missing && (!p.caption || p.caption_by === "facts")).length);
+  const needingFacts = $derived(photos.filter((p) => !p.missing && !p.caption).length);
   const approved = $derived(new Set(trip.external.approved));
+  const claudeAlready = $derived(
+    photos.filter((p) => approved.has(p.id) && !!p.caption && p.caption_by === "claude").length,
+  );
+  const claudePending = $derived(
+    photos.filter(
+      (p) =>
+        approved.has(p.id) &&
+        !p.missing &&
+        (!p.caption || p.caption_by !== "you") &&
+        (rewriteClaude || p.caption_by !== "claude"),
+    ).length,
+  );
 
-  async function write(kind: "local" | "claude" | "facts") {
+  async function write(kind: "local" | "claude" | "facts", rewrite = false) {
     await editing.save();
     if (editing.saving !== "saved") return;
     choosing = false;
-    await app.attempt(() => ask(`trips/${trip.id}/captions`, { with: kind }));
+    await app.attempt(() => ask(`trips/${trip.id}/captions`, { with: kind, rewrite }));
   }
   async function leave(allowed: boolean, ids: number[]) {
     const now = await app.attempt(() => ask<Trip>(`trips/${trip.id}/external`, { allowed, approved: ids }, "PUT"));
@@ -41,12 +59,37 @@
   {#if job}
     <Working {job} />
   {:else}
-    <p class="quiet">{open ? `${count(open, "photo")} without words of yours. Yours are never replaced.` : "Every photo has words of yours."}</p>
+    {#if !rewritable}
+      <p class="quiet">Every photo has words of yours.</p>
+    {:else if settings?.models.pen.installed}
+      <p class="quiet">
+        {#if needingLocal && modelWritten}
+          {count(needingLocal, "photo")} still need a caption. Yours and existing ones stay as they are.
+        {:else if needingLocal}
+          {count(needingLocal, "photo")} without words of yours. Yours are never replaced.
+        {:else}
+          Every remaining photo already has a caption. Yours are never replaced.
+        {/if}
+      </p>
+    {:else}
+      <p class="quiet">
+        {needingFacts ? `${count(needingFacts, "photo")} without a caption. Yours are never replaced.` : "Every photo has a caption."}
+      </p>
+    {/if}
     {#if settings}
       {#if settings.models.pen.installed}
-        <button class="button" disabled={!open} onclick={() => write("local")}><Icon name="wand" size={18} />Write them on this computer</button>
+        <div class="stack">
+          <button class="button" disabled={!needingLocal} onclick={() => write("local", false)}>
+            <Icon name="wand" size={18} />Write them on this computer
+          </button>
+          {#if modelWritten}
+            <button class="button" onclick={() => write("local", true)}>Write all captions again</button>
+          {/if}
+        </div>
       {:else}
-        <button class="button" disabled={!open} onclick={() => write("facts")}><Icon name="wand" size={18} />Fill in places and times</button>
+        <button class="button" disabled={!needingFacts} onclick={() => write("facts", false)}>
+          <Icon name="wand" size={18} />Fill in places and times
+        </button>
         <p class="note quiet">For real sentences, <a href="/settings" {@attach link}>install the caption model</a>. It runs on this computer.</p>
       {/if}
     {/if}
@@ -56,7 +99,7 @@
     </label>
     {#if trip.external.allowed}
       {#if settings?.claude}
-        <button class="button" onclick={() => (choosing = true)}>Choose what Claude may see</button>
+        <button class="button" onclick={() => { rewriteClaude = false; choosing = true; }}>Choose what Claude may see</button>
       {:else}
         <p class="note"><a href="/settings" {@attach link}>Add your Claude key</a> first.</p>
       {/if}
@@ -78,10 +121,18 @@
         </button>
       {/each}
     </div>
+    {#if claudeAlready}
+      <label class="switch">
+        <input type="checkbox" bind:checked={rewriteClaude} />
+        <span>Write captions again for photos Claude already captioned</span>
+      </label>
+    {/if}
     {#snippet foot()}
       <span class="tally">{approved.size ? `${count(approved.size, "photo")} approved` : "Nothing approved yet"}</span>
       <button class="button" onclick={() => (choosing = false)}>Close</button>
-      <button class="button main" disabled={!approved.size} onclick={() => write("claude")}>Send {approved.size || ""} and write captions</button>
+      <button class="button main" disabled={!claudePending} onclick={() => write("claude", rewriteClaude)}>
+        Send {claudePending || ""} and write captions
+      </button>
     {/snippet}
   </Dialog>
 {/if}
@@ -91,8 +142,15 @@
     margin-bottom: 0.5rem;
     font-size: 1.1rem;
   }
-  section > .button {
+  section > .button,
+  .stack {
     margin-top: 0.7rem;
+  }
+  .stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
   }
   .note {
     margin-top: 0.5rem;
