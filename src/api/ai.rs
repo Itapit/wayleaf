@@ -7,12 +7,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{blocking, Answer};
-use crate::ai::captions::Writer;
 use crate::ai::card;
-use crate::ai::local::{self, Computer, Local, Size};
+use crate::ai::local::{self, Computer, Size};
+use crate::ai::run::{ready, size_here};
 use crate::ai::{self};
 use crate::app::App;
 use crate::jobs::{Event, Job};
+use crate::making::Status;
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -31,6 +32,7 @@ async fn settings(State(app): State<App>) -> Answer<Json<Value>> {
             "language": s.language,
             "models": ai::models(&app.paths, &s),
             "caption_model": s.caption_model,
+            "offer_captions": s.offer_captions,
         }))
     })
     .await?;
@@ -45,6 +47,7 @@ struct Change {
     site_budget_mb: Option<u32>,
     language: Option<String>,
     caption_model: Option<Choice>,
+    offer_captions: Option<bool>,
 }
 
 /// Which caption model: one size on every computer, or what fits.
@@ -72,6 +75,9 @@ async fn change(State(app): State<App>, Json(to): Json<Change>) -> Answer<Json<V
         if let Some(language) = to.language.map(|l| plain(l, 30)).filter(|l| !l.is_empty()) {
             s.language = language;
         }
+        if let Some(offer) = to.offer_captions {
+            s.offer_captions = offer;
+        }
         match to.caption_model {
             Some(Choice::Automatic) => s.caption_model = None,
             Some(Choice::Size(size)) => s.caption_model = Some(size),
@@ -95,16 +101,6 @@ struct Install {
     what: What,
     /// Of the caption model; without it, the one in use here.
     size: Option<Size>,
-}
-
-fn size_here(app: &App) -> Size {
-    let s = app.settings();
-    local::size(
-        &app.paths,
-        &Computer::here(&app.paths),
-        s.caption_model,
-        &s.language,
-    )
 }
 
 /// Remove the caption models this computer doesn't use.
@@ -166,17 +162,15 @@ struct Write {
     rewrite: bool,
 }
 
+/// Put a trip or a photo in the line to have captions written.
 async fn captions(
     State(app): State<App>,
     Path(id): Path<String>,
     Json(write): Json<Write>,
-) -> Answer<Json<Job>> {
-    if app.jobs.running("captions") {
-        return Err(anyhow::anyhow!("Wait for captions to finish first").into());
-    }
-    let library = app.need_library()?;
+) -> Answer<Json<Status>> {
+    app.need_library()?;
     let trip = app.trips.load(&id)?;
-    let settings = app.settings();
+    let mut one = None;
     if let Some(photo_id) = write.photo {
         let Some(p) = trip.photo(photo_id) else {
             return Err(anyhow::anyhow!("That photo isn't in this trip").into());
@@ -190,49 +184,14 @@ async fn captions(
             )
             .into());
         }
+        one = Some(p.photo.hash.clone());
     }
-    if !local::ready(&app.paths, size_here(&app), &settings.language) {
+    if !ready(&app) {
         return Err(anyhow::anyhow!("Install the caption model in Settings first").into());
     }
-    let own = app.clone();
-    Ok(Json(app.jobs.start(
-        "captions",
-        Some(id.clone()),
-        move |job| async move {
-            let writer = Writer {
-                language: settings.language.clone(),
-                app: own.clone(),
-                trip: id,
-                photo: write.photo,
-                rewrite: write.rewrite,
-            };
-            let write = async || {
-                let chosen = std::sync::Mutex::new(None);
-                let pen = async || {
-                    let (pen, size) =
-                        local::wake(&own.paths, settings.caption_model, &settings.language, &job)
-                            .await?;
-                    *chosen.lock().unwrap() = Some(size);
-                    Ok(pen)
-                };
-                let tongue = async || {
-                    let size = *chosen.lock().unwrap();
-                    let size = size.unwrap_or_else(|| size_here(&own));
-                    Local::tongue(&own.paths, size, &job).await
-                };
-                writer.with_local(&library, pen, tongue, &job).await
-            };
-            let written = match write().await {
-                // The graphics card gave up halfway. What is written stays, and
-                // the processor does the rest.
-                Err(e) if card::has_stopped() => {
-                    job.check()?;
-                    tracing::warn!("the graphics card stopped, so the processor goes on: {e:#}");
-                    write().await?
-                }
-                written => written?,
-            };
-            Ok(Some(json!({ "written": written })))
-        },
-    )))
+    match one {
+        Some(photo) => app.write_caption(&id, &photo),
+        None => app.write_captions(&id, write.rewrite),
+    }
+    Ok(Json(app.making.status()))
 }

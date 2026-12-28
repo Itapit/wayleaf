@@ -47,6 +47,14 @@ export interface Job {
   result: any;
 }
 
+/** Trips that are being made by themselves, one after the other. */
+export interface Making {
+  now: { trip: string; title: string; stage: "site" | "captions" | "finish"; photo: string | null; job: number; stopping: boolean } | null;
+  /** `photo` is the hash of the one a caption was asked for. */
+  waiting: { trip: string; photo: string | null }[];
+  stopped: string[];
+}
+
 export interface LibraryStats {
   /** Another one after a fresh start, when photos have new numbers. */
   id: string;
@@ -73,6 +81,7 @@ export interface State {
   missing: string | null;
   places: boolean;
   jobs: Job[];
+  making: Making;
 }
 
 export interface PickResult {
@@ -345,6 +354,8 @@ export interface Settings {
   language: string;
   /** null: whatever fits the computer. */
   caption_model: ModelSize | null;
+  /** Nobody said "not now" to the caption model yet. */
+  offer_captions: boolean;
   models: {
     eye: Model;
     pen: Model;

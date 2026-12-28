@@ -66,6 +66,7 @@ async fn state(State(app): State<App>) -> Answer<Json<Value>> {
         "missing": settings.library_root().filter(|_| app.library().is_none()),
         "places": smriti::db::geonames::geonames_db_exists(),
         "jobs": app.jobs.list(),
+        "making": app.making.status(),
     })))
 }
 
@@ -519,7 +520,7 @@ async fn join(
 }
 
 async fn stop(State(app): State<App>, Path(id): Path<u64>) -> Answer<Json<Value>> {
-    Ok(Json(json!({ "stopping": app.jobs.stop(id) })))
+    Ok(Json(json!({ "stopping": app.stop_job(id) })))
 }
 
 async fn quit(State(app): State<App>) -> Json<Value> {

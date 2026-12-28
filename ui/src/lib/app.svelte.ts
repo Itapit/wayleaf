@@ -1,11 +1,13 @@
 // What every page shares: the app's state, running work, and where we are.
-import { ask, type Card, type Found, type Job, type State } from "./api";
+import { ask, type Card, type Found, type Job, type Making, type State } from "./api";
 
 class Shared {
   state = $state<State | null>(null);
   found = $state<Found[] | null>(null);
   trips = $state<Card[] | null>(null);
   jobs = $state<Job[]>([]);
+  /** Trips that are being made by themselves. */
+  making = $state.raw<Making>({ now: null, waiting: [], stopped: [] });
   /** The app was closed, or its drive unplugged. */
   gone = $state(false);
   path = $state(location.pathname);
@@ -26,6 +28,7 @@ class Shared {
     events.onmessage = (message) => {
       const event = JSON.parse(message.data);
       if (event.type === "job") this.#job(event.job);
+      if (event.type === "making") this.#making(event.making);
       if (event.type === "library") void this.refresh();
       if (event.type === "trip" && this.path === "/trips") void this.attempt(() => this.lists());
       for (const watcher of this.#watchers) watcher(event);
@@ -46,6 +49,17 @@ class Shared {
     if (job.state === "done" && job.kind === "import" && job.result?.message) this.say(job.result.message, true);
   }
 
+  #making(making: Making) {
+    // Between two steps there is nothing for a moment: the last one stays in view.
+    this.making = !making.now && making.waiting.length ? { ...making, now: this.making.now } : making;
+  }
+
+  /** Whether this trip is being made, or waits for its turn. */
+  inLine(trip: string) {
+    const { now, waiting } = this.making;
+    return (now?.trip === trip && !now.stopping) || waiting.some((w) => w.trip === trip);
+  }
+
   running(kind: string, trip: string | null = null) {
     return this.jobs.find((j) => j.kind === kind && (trip === null || j.trip === trip));
   }
@@ -54,6 +68,7 @@ class Shared {
     try {
       const state = await ask<State>("state");
       this.state = state;
+      this.#making(state.making);
       this.jobs = state.jobs.filter((j) => j.state === "running");
       await this.lists();
     } catch (e) {

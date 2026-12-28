@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import { app, link } from "../lib/app.svelte";
   import Icon from "./Icon.svelte";
+  import MakingLine from "./MakingLine.svelte";
 
   /** `narrow` leaves more room for the page: icons only. */
   let { narrow = false, children }: { narrow?: boolean; children: Snippet } = $props();
@@ -31,6 +32,7 @@
     {/each}
   </nav>
   <div class="content">{@render children()}</div>
+  <MakingLine />
 </div>
 
 <style>
@@ -38,6 +40,10 @@
     --side: 13rem;
     display: grid;
     grid-template-columns: var(--side) minmax(0, 1fr);
+    padding-bottom: var(--making, 0px);
+  }
+  :global(:root) {
+    --foot: calc(var(--nav, 0px) + var(--making, 0px));
   }
   nav {
     position: sticky;
@@ -124,7 +130,7 @@
   /* A phone: along the bottom, in reach of the thumb. */
   @media (max-width: 40rem) {
     :global(:root) {
-      --foot: calc(3.9rem + env(safe-area-inset-bottom, 0px));
+      --nav: calc(3.9rem + env(safe-area-inset-bottom, 0px));
     }
     .frame {
       display: block;
@@ -134,7 +140,7 @@
       position: fixed;
       inset: auto 0 0;
       flex-direction: row;
-      height: var(--foot);
+      height: var(--nav);
       gap: 0;
       padding: 0 0.25rem env(safe-area-inset-bottom, 0px);
       border-top: 1px solid var(--line);

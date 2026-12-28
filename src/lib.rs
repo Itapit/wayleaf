@@ -14,6 +14,7 @@ pub mod geo;
 pub mod gpx;
 pub mod import;
 pub mod jobs;
+pub mod making;
 pub mod paths;
 pub mod people;
 pub mod picker;

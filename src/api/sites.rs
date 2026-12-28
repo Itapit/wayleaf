@@ -6,15 +6,18 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use serde::Deserialize;
 
 use super::Answer;
 use crate::app::App;
-use crate::jobs::{Event, Job};
+use crate::jobs::Job;
+use crate::making::Status;
 use crate::server::content_type;
 use crate::site;
 
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/making/stop", post(stop_making))
         .route("/trips/{id}/site", post(build))
         .route("/home", get(home_state))
         .route("/home/preview", post(home))
@@ -23,20 +26,19 @@ pub fn routes() -> Router<App> {
 async fn build(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Job>> {
     app.need_library()?;
     app.trips.load(&id)?;
-    let own = app.clone();
-    Ok(Json(app.jobs.start(
-        "build",
-        Some(id.clone()),
-        move |job| async move {
-            let trip = tokio::task::spawn_blocking({
-                let (own, id) = (own.clone(), id.clone());
-                move || site::build_and_note(&own, &id, &job)
-            })
-            .await??;
-            own.jobs.send(Event::Trip { id });
-            Ok(Some(serde_json::to_value(trip.built)?))
-        },
-    )))
+    Ok(Json(site::start(&app, &id)))
+}
+
+#[derive(Deserialize)]
+struct Stop {
+    /// Also the trips that wait.
+    #[serde(default)]
+    all: bool,
+}
+
+async fn stop_making(State(app): State<App>, Json(stop): Json<Stop>) -> Json<Status> {
+    app.stop_making(stop.all);
+    Json(app.making.status())
 }
 
 /// The home site with every trip that has a site, for looking at here.

@@ -1,13 +1,13 @@
 //! Writing a trip's captions with the model on this computer: a few a day,
 //! with the names of the people in them.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
-use super::choose::{choose, stays, Known};
+use super::choose::{bare, choose, stays, Known};
 use super::local::{translated, Local};
 use super::names::{self, Faces};
 use super::said::Rules;
@@ -27,6 +27,10 @@ struct Drafts {
     /// What names are called in them.
     #[serde(default)]
     called: Called,
+    /// While everything is written again: the photos that are done, so that
+    /// it goes on from there after a stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    again: Option<BTreeSet<String>>,
 }
 
 impl Drafts {
@@ -37,8 +41,14 @@ impl Drafts {
             .unwrap_or_default()
     }
 
+    fn note(&mut self, done: &TripPhoto) {
+        self.again
+            .get_or_insert_default()
+            .insert(done.photo.hash.clone());
+    }
+
     fn save(&self, path: &std::path::Path) -> Result<()> {
-        if self.english.is_empty() {
+        if self.english.is_empty() && self.again.is_none() {
             let _ = std::fs::remove_file(path);
             return Ok(());
         }
@@ -207,8 +217,18 @@ impl Writer {
     fn may_write(&self, p: &TripPhoto) -> bool {
         match self.photo {
             Some(_) => p.caption.is_empty() || p.caption_by != Some(By::You),
-            None => !stays(p),
+            None => !stays(p) && !bare(p),
         }
+    }
+
+    /// Whether everything is being written again, and this one is done.
+    fn done(&self, drafts: &Drafts, p: &TripPhoto) -> bool {
+        let again = drafts.again.as_ref().filter(|_| self.everything_again());
+        again.is_some_and(|done| done.contains(&p.photo.hash))
+    }
+
+    fn everything_again(&self) -> bool {
+        self.rewrite && self.photo.is_none()
     }
 
     /// The photos to write for, in the order of the trip.
@@ -218,7 +238,7 @@ impl Writer {
             None => {
                 let begun = trip
                     .photos()
-                    .filter(|p| drafts.english.contains_key(&p.photo.hash))
+                    .filter(|p| drafts.english.contains_key(&p.photo.hash) || self.done(drafts, p))
                     .map(|p| p.photo.id)
                     .collect();
                 choose(trip, known, &begun, self.rewrite)
@@ -226,6 +246,7 @@ impl Writer {
         };
         trip.photos()
             .filter(|p| ids.contains(&p.photo.id) && !p.missing && self.may_write(p))
+            .filter(|p| !self.done(drafts, p))
             .collect()
     }
 
@@ -275,15 +296,20 @@ impl Writer {
             self.language.as_str()
         };
         let drafts_path = self.drafts_path()?;
-        let mut drafts = if by_way_of_english {
-            Drafts::load(&drafts_path)
-        } else {
-            Drafts::default()
-        };
+        let mut drafts = Drafts::load(&drafts_path);
+        if !by_way_of_english {
+            drafts.english.clear();
+        }
+        // Everything again, from the start and not after a stop.
+        let anew = self.everything_again() && drafts.again.is_none();
+        if anew {
+            drafts.again = Some(BTreeSet::new());
+            drafts.save(&drafts_path)?;
+        }
         if by_way_of_english {
             // Writing again asks the vision model anew rather than reusing an
             // older draft.
-            if self.rewrite {
+            if anew {
                 drafts.english.clear();
             }
             if let Some(p) = self.photo.and_then(|id| trip.photo(id)) {
@@ -321,7 +347,7 @@ impl Writer {
                 .filter(|p| {
                     !p.caption.is_empty() && !photos.iter().any(|c| c.photo.id == p.photo.id)
                 })
-                .filter(|p| !self.rewrite || stays(p))
+                .filter(|p| !self.rewrite || stays(p) || self.done(&drafts, p))
                 .filter(|p| !by_way_of_english || is_caption(&p.caption, language, &[]))
                 .map(|p| (p.photo.id, p.caption.clone()))
                 .collect();
@@ -405,6 +431,10 @@ impl Writer {
                 } else {
                     self.caption(p.photo.id, spell::as_typed(&text, faces, &drafts.called))?;
                     written.insert(p.photo.id);
+                    if self.everything_again() {
+                        drafts.note(p);
+                        drafts.save(&drafts_path)?;
+                    }
                 }
             }
             drop(pen);
@@ -439,14 +469,25 @@ impl Writer {
                 if is_caption(&new, &self.language, &names) {
                     self.caption(p.photo.id, new)?;
                     written.insert(p.photo.id);
+                    if self.everything_again() {
+                        drafts.note(p);
+                    }
                 } else {
                     tracing::info!("an answer that is no translation");
                 }
                 drafts.save(&drafts_path)?;
             }
         }
-        if self.rewrite && self.photo.is_none() {
-            self.clear_others(&written)?;
+        if self.everything_again() {
+            let mut kept = written.clone();
+            kept.extend(
+                trip.photos()
+                    .filter(|p| self.done(&drafts, p))
+                    .map(|p| p.photo.id),
+            );
+            self.clear_others(&kept)?;
+            drafts.again = None;
+            drafts.save(&drafts_path)?;
         }
         if self.photo.is_some() && written.is_empty() {
             bail!("Wayleaf found no good caption for this photo. Try again, or write your own");

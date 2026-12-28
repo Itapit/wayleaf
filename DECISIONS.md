@@ -131,6 +131,25 @@ search on 27 December 2026; not a trademark search).
 - **Deleting a trip puts its folder in `Trips/.deleted`**, so it can come back.
 - **Videos stay out of the sites for now.** One phone clip is bigger than a whole site should be.
 
+## Trips that make themselves
+
+- **Nobody asks for a site or for captions** (Itamar, 28 December 2026). A trip that is confirmed, made by hand or given new
+  photos gets its site, then its captions, then the site again with them.
+- **One line, one step at a time** (`src/making.rs`). Few computers can run two models. A photo someone asked about goes first,
+  then a site for every trip, then captions, because a site takes seconds and captions take minutes.
+- **The line is a file** (`WayleafData/line.json`), so closing the app or pulling out the drive loses nothing. Captions that are
+  written are never written twice, also when everything is being written again.
+- **Stopping is remembered.** A stopped trip stays stopped after a restart, and "Go on writing" takes it from there. Older trips
+  aren't put in the line by themselves: they have "Write captions".
+- **Stopping doesn't wait for the answer.** One can take a minute, so the model is let go at once.
+- **A trip waits while its photos are away**, or a site would be made without them. Start fresh stops the line, and it goes on
+  when the photos are read.
+- **Without the caption model** the site is still made. The trip's page offers the model until someone says "Not now", which
+  counts for every trip. Trips made meanwhile get their captions when it comes.
+- **What the person types wins.** When a caption was written while the page had changes of its own, the page puts the two
+  together. Undo takes back only what the person did.
+- **A caption the person took away stays away**, until they ask for that photo.
+
 ## The story engine
 
 - **The story chooses its own design.** Wayleaf picks both the look and the page layout from tracks, places, dates and what

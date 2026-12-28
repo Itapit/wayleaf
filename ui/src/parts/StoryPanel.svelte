@@ -8,8 +8,6 @@
 
   interface Props {
     editing: Editing;
-    /** Captions are being written: the words belong to the model until then. */
-    busy: boolean;
     importing: boolean;
     /** How big the site is, once there is one. */
     bytes: number | null;
@@ -19,7 +17,7 @@
     add: () => void;
     redate: () => void;
   }
-  let { editing, busy, importing, bytes, select, choose, add, redate }: Props = $props();
+  let { editing, importing, bytes, select, choose, add, redate }: Props = $props();
   const trip = $derived(editing.trip);
   const photos = $derived(trip.days.reduce((n, d) => n + d.photos.length, 0));
 
@@ -31,7 +29,7 @@
   };
 </script>
 
-<div class="words" inert={busy}>
+<div class="words">
   <label>
     <span class="label">Title</span>
     <textarea class="field title" rows="1" dir="auto" maxlength="120" data-word="title" bind:value={trip.title} oninput={() => editing.changed()} onkeydown={(e) => e.key === "Enter" && e.preventDefault()} {@attach grow(trip.title)}></textarea>
@@ -56,7 +54,7 @@
 
 {#if photos}<div class="captions"><Captions {editing} /></div>{/if}
 
-<div inert={busy}>
+<div>
   {#each trip.days as day, i (day.date)}
     <section class="day">
       <h2>{weekday(day.date)}</h2>

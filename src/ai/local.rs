@@ -710,7 +710,7 @@ mod tests {
             let program = paths.ai().join(folder).join(PROGRAM);
             let script = format!(
                 "#!/bin/sh\n[ \"$1\" = --list-devices ] && {{ echo '  Vulkan0: A card (8176 MiB, 8000 MiB free)'; exit; }}\n\
-                 echo \"{name} $(echo \"$*\" | grep -o 'device .*0')\" >> '{}'\nexit 1\n",
+                 echo \"{name} $(echo \"$*\" | grep -o 'device [^ ]*')\" >> '{}'\nexit 1\n",
                 log.display()
             );
             std::fs::write(&program, script).unwrap();

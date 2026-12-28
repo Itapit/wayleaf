@@ -65,8 +65,8 @@
   });
   const trip = $derived(editing?.trip);
   const photos = $derived(trip?.days.flatMap((d) => d.photos) ?? []);
-  /** Captions are being written: the words belong to the model until then. */
-  const busy = $derived(!!app.running("captions", id));
+  /** Wayleaf is making the trip, and makes the site again when its captions are in. */
+  const byItself = $derived(app.inLine(id));
   const importing = $derived(app.jobs.find((j) => j.kind === "import" && j.trip === id && j.state === "running"));
   const making = $derived(app.running("build", id));
   /** Another folder is open, or the photos were moved: the site as it is beats one without photos. */
@@ -78,7 +78,7 @@
     if (!editing || editing.saving !== "saved" || making || asking) return;
     if (!outdated || away || !editing.trip.days.length || halted === editing.trip.rev) return;
     // Many changes in a row: one new site after them is enough.
-    if (built && (busy || importing)) return;
+    if (built && (importing || (byItself && editing.own <= built.rev))) return;
     // Making another one takes away files that this one may still be loading.
     if (built && arrived !== address) return;
     void make();
@@ -246,7 +246,6 @@
           {#if tab === "story"}
             <StoryPanel
               {editing}
-              {busy}
               importing={!!importing}
               bytes={built?.bytes ?? null}
               {select}

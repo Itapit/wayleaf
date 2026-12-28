@@ -410,6 +410,73 @@ async fn one_photo_is_written_when_asked() {
     assert_eq!(captions(&load(&app, &trip))[&bare], "My own line");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn writing_everything_again_goes_on_after_a_stop() {
+    use std::sync::atomic::Ordering;
+    let (app, _home) = common::app().await;
+    let trip = beach(&app).await;
+    let (pen, _) = model(line, |_, _| unreachable!()).await;
+    let total = write(&writer(&app, &trip), pen).await.unwrap();
+    let first = captions(&load(&app, &trip));
+
+    let mut again = writer(&app, &trip);
+    again.rewrite = true;
+    let job = Handle::quiet();
+    let cancel = job.cancel.clone();
+    let stop_after_two = move |q: &str, n| {
+        if n == 2 {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        line(q, n + 4)
+    };
+    let (pen, _) = model(stop_after_two, |_, _| unreachable!()).await;
+    let library = app.library().unwrap();
+    let ended = again
+        .with_local(&library, async || Ok(pen), async || panic!(), &job)
+        .await;
+    assert!(ended.is_err());
+    let half = captions(&load(&app, &trip));
+    let new = |now: &BTreeMap<i64, String>| now.iter().filter(|(id, c)| first[id] != **c).count();
+    assert_eq!((half.len(), new(&half)), (total, 2));
+
+    let (pen, asked) = model(|q, n| line(q, n + 6), |_, _| unreachable!()).await;
+    write(&again, pen).await.unwrap();
+    let after = captions(&load(&app, &trip));
+    assert_eq!(asked.photos(), total - 2);
+    assert_eq!(after.len(), total);
+    for (id, caption) in half.iter().filter(|(id, c)| first[id] != **c) {
+        assert_eq!(&after[id], caption, "written again twice");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_caption_taken_away_stays_away() {
+    let (app, _home) = common::app().await;
+    let trip = beach(&app).await;
+    let (pen, _) = model(line, |_, _| unreachable!()).await;
+    write(&writer(&app, &trip), pen).await.unwrap();
+    let id = trip["id"].as_str().unwrap();
+    let uri = format!("/api/trips/{id}");
+    let mut edit = ask(&app, "GET", &uri, None).await;
+    let target = *captions(&load(&app, &trip)).keys().next().unwrap();
+    for day in edit["days"].as_array_mut().unwrap() {
+        for photo in day["photos"].as_array_mut().unwrap() {
+            if photo["id"] == target {
+                photo["caption"] = "".into();
+                photo["caption_by"] = "you".into();
+            }
+        }
+    }
+    ask(&app, "PUT", &uri, Some(edit)).await;
+    for rewrite in [false, true] {
+        let mut writer = writer(&app, &trip);
+        writer.rewrite = rewrite;
+        let (pen, _) = model(|q, n| line(q, n + 5), |_, _| unreachable!()).await;
+        write(&writer, pen).await.unwrap();
+        assert!(!captions(&load(&app, &trip)).contains_key(&target));
+    }
+}
+
 /// Hebrew for a caption, with the name in Hebrew letters as a translator does.
 fn hebrew(prompt: &str, n: usize) -> String {
     let name = ["Dana", "Tal"]
@@ -637,6 +704,8 @@ async fn older_trip_with_legacy_fields_still_opens() {
     let (app, home) = common::app().await;
     let trip = beach(&app).await;
     let id = trip["id"].as_str().unwrap();
+    // Its site is being made, and that is noted in the same file.
+    common::until("the site", || !app.making.working()).await;
     let file = home.path().join(format!("Trips/{id}/trip.json"));
     let mut saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     saved["external"] = json!({ "allowed": true, "approved": [1] });

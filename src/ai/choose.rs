@@ -25,6 +25,12 @@ pub fn stays(p: &TripPhoto) -> bool {
     !p.caption.is_empty() && !matches!(p.caption_by, Some(By::Local | By::Facts))
 }
 
+/// A photo whose caption the person took away. Only asking for that one brings
+/// it another.
+pub fn bare(p: &TripPhoto) -> bool {
+    p.caption.is_empty() && p.caption_by == Some(By::You)
+}
+
 /// What is known about a trip's photos without looking at them again.
 pub struct Known {
     pub faces: HashMap<i64, Faces>,
@@ -105,7 +111,7 @@ fn from_day(
             .photos
             .iter()
             .enumerate()
-            .filter(|(_, p)| !p.missing && !written(p) && !chosen.contains(&p.photo.id))
+            .filter(|(_, p)| !p.missing && !bare(p) && !written(p) && !chosen.contains(&p.photo.id))
             .filter(|(_, p)| !told.iter().any(|t| known.alike(t, p)))
             .map(|(i, p)| {
                 let mut worth = known.worth(p, ends.contains(&Some(p.photo.id)));

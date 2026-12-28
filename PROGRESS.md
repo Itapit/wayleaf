@@ -10,6 +10,8 @@ What is done and what comes next is in [TODO.md](TODO.md), and only there. This 
 - A new test file in `tests/` gets a line in `tests/all.rs`. Ask `common::app()` or `common::scanned()` for the samples already
   read; read a folder yourself only when reading is what you test. In `ui/e2e/`, `start()` gives them read and
   `start({ fresh: true })` unread.
+- `tests/data/llama-server` plays the caption model, started like the real one: `tests/making.rs` and `installModel` in
+  `ui/e2e/start.ts` put it in place.
 - The real models: `cargo test --test all real_models -- --ignored --nocapture`. The caption one needs huggingface.co, so
   `.github/workflows/models.yml` runs it.
 - Vercel publishing and the Claude API connection were removed on 28 December 2026. Wayleaf runs local models only and

@@ -27,9 +27,15 @@ after(() => app?.stop());
 
 test("nothing offers places and times as captions, only the model", async () => {
   const { page } = app;
-  await page.getByRole("link", { name: "add the caption model" }).waitFor();
+  await page.getByText(/It downloads \d/).waitFor();
   assert.equal(await page.getByText(/fill in/i).count(), 0);
   assert.equal(await page.getByRole("button", { name: /Write/ }).count(), 0);
+  // Offered once, for all trips.
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByText("Click a photo to write one.").waitFor();
+  await page.reload();
+  await page.getByText("Click a photo to write one.").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Download" }).count(), 0);
 });
 
 test("your own words are on the site, and what Wayleaf wrote becomes yours when edited", async () => {

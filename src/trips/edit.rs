@@ -89,7 +89,11 @@ impl Edit {
                 }
                 let caption = cut(&edit.caption, 400);
                 photos.push(TripPhoto {
-                    caption_by: (!caption.is_empty()).then(|| edit.caption_by.unwrap_or(By::You)),
+                    caption_by: match edit.caption_by {
+                        // Taken away by the person: left bare from then on.
+                        Some(By::You) => Some(By::You),
+                        by => (!caption.is_empty()).then(|| by.unwrap_or(By::You)),
+                    },
                     caption,
                     crop: edit.crop.and_then(Crop::tidy),
                     size: edit.size,

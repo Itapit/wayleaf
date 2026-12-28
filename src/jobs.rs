@@ -51,6 +51,15 @@ pub enum Event {
     People,
     /// Favourites or albums changed.
     Albums,
+    /// What trips are being made, and which wait.
+    Making {
+        making: crate::making::Status,
+    },
+    /// A trip's site is ready, with all it gets.
+    Made {
+        trip: String,
+        title: String,
+    },
 }
 
 /// Jobs by id, each with the switch that stops it.

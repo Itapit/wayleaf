@@ -1,15 +1,21 @@
 // A trip being edited: every change is kept by itself, and can be undone.
 import { ask, Refused, type Photo, type Trip, type TripPhoto } from "./api";
 import { app } from "./app.svelte";
+import { takeCaptions } from "./merge";
 
 const FIELDS = ["title", "subtitle", "intro", "cover", "days", "tickets", "map", "searchable"] as const;
 type Draft = Pick<Trip, (typeof FIELDS)[number]>;
 
 const draft = (trip: Trip) => JSON.stringify(Object.fromEntries(FIELDS.map((f) => [f, trip[f]])));
 
+/** Something else changed the trip since it was read. */
+const outdated = (e: unknown) => e instanceof Refused && e.status === 409;
+
 export class Editing {
   trip = $state() as Trip;
   saving = $state<"saved" | "waiting" | "saving" | "failed" | "behind">("saved");
+  /** The trip as this page last changed it. What Wayleaf wrote since is newer. */
+  own = $state(-1);
   #past = $state<string[]>([]);
   #next = $state<string[]>([]);
   /** The draft as last put on the undo list, and as last saved. */
@@ -76,11 +82,9 @@ export class Editing {
     this.saving = "saving";
     this.#busy = (async () => {
       try {
-        const trip = await ask<Trip>(`trips/${this.trip.id}`, { rev: this.trip.rev, ...JSON.parse(now) }, "PUT");
-        this.#saved = now;
-        this.#take(trip, now);
+        await this.#send();
       } catch (e) {
-        const behind = e instanceof Refused && e.status === 409;
+        const behind = outdated(e);
         this.saving = behind ? "behind" : "failed";
         app.say((e as Error).message, true, behind ? { label: "Load again", run: () => location.reload() } : { label: "Try again", run: () => void this.save() });
       }
@@ -89,11 +93,50 @@ export class Editing {
     this.#busy = null;
   }
 
+  async #send(): Promise<void> {
+    for (let tries = 1; ; tries++) {
+      const now = draft(this.trip);
+      try {
+        return this.#take(await ask<Trip>(`trips/${this.trip.id}`, { rev: this.trip.rev, ...JSON.parse(now) }, "PUT"), now);
+      } catch (e) {
+        // Wayleaf wrote a caption meanwhile: that and the changes here go together.
+        if (!outdated(e) || tries > 5 || !this.#join(await ask<Trip>(`trips/${this.trip.id}`))) throw e;
+      }
+    }
+  }
+
+  /** Bring in captions written meanwhile. False when something else changed too. */
+  #join(trip: Trip): boolean {
+    const base = JSON.parse(this.#saved) as Draft;
+    const before = JSON.parse(this.#saved) as Draft;
+    takeCaptions(base.days, trip.days, before.days);
+    if (JSON.stringify(before) !== draft(trip)) return false;
+    takeCaptions(base.days, trip.days, this.trip.days);
+    this.#written(base, trip);
+    this.trip.rev = trip.rev;
+    this.#saved = draft(trip);
+    this.#known = draft(this.trip);
+    return true;
+  }
+
+  /** Undo takes back what the person did, not what Wayleaf wrote since. */
+  #written(base: Draft, trip: Trip) {
+    const into = (state: string) => {
+      const old = JSON.parse(state) as Draft;
+      takeCaptions(base.days, trip.days, old.days);
+      return JSON.stringify(old);
+    };
+    this.#past = this.#past.map(into);
+    this.#next = this.#next.map(into);
+  }
+
   /** What the app made of it, unless there are newer changes here. */
   #take(trip: Trip, sent: string) {
+    this.own = trip.rev;
+    this.#saved = draft(trip);
     if (draft(this.trip) === sent) {
       this.trip = trip;
-      this.#known = this.#saved = draft(trip);
+      this.#known = this.#saved;
       this.saving = "saved";
     } else {
       this.trip.rev = trip.rev;
@@ -106,8 +149,15 @@ export class Editing {
     await this.save();
     if (this.saving !== "saved") return false;
     const before = this.#saved;
-    const trip = await app.attempt(() => work(this.trip.rev));
+    const trip = await app.attempt(() =>
+      work(this.trip.rev).catch(async (e) => {
+        if (!outdated(e)) throw e;
+        this.replace(await ask<Trip>(`trips/${this.trip.id}`));
+        return work(this.trip.rev);
+      }),
+    );
     if (!trip) return false;
+    this.own = trip.rev;
     this.#past = [...this.#past, before];
     this.#next = [];
     this.trip = trip;
@@ -124,6 +174,7 @@ export class Editing {
     // before would bring back the old ones.
     const before = this.used;
     if (!trip.days.every((d) => d.photos.every((p) => before.has(p.id)))) this.#past = this.#next = [];
+    else this.#written(JSON.parse(this.#saved) as Draft, trip);
     this.trip = trip;
     this.#known = this.#saved = draft(trip);
   }

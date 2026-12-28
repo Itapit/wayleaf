@@ -10,6 +10,7 @@ mod engine;
 mod found;
 mod gallery;
 mod import;
+mod making;
 mod people;
 mod real_models;
 mod report;
