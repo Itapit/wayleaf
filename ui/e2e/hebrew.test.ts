@@ -73,7 +73,7 @@ test("ArrowLeft goes to next photo on a Hebrew page and previous on an English p
   // Hebrew trip: ArrowLeft advances, ArrowRight goes back, labels and positions are RTL.
   await page.goto(`${app.address}/trip/${hebrewTrip}`);
   await page.getByRole("button", { name: "Full screen", exact: true }).click();
-  const heSite = page.frameLocator("main iframe");
+  const heSite = page.frameLocator("main iframe:not(.behind)");
   await heSite.getByRole("heading", { name: "חופשה בים" }).waitFor();
   const heLinks = heSite.locator("a.ph");
   const heFirstHref = await heLinks.nth(0).getAttribute("href");
@@ -105,7 +105,7 @@ test("ArrowLeft goes to next photo on a Hebrew page and previous on an English p
   // English trip: ArrowLeft goes to previous photo, ArrowRight goes to next.
   await page.goto(`${app.address}/trip/${englishTrip}`);
   await page.getByRole("button", { name: "Full screen", exact: true }).click();
-  const enSite = page.frameLocator("main iframe");
+  const enSite = page.frameLocator("main iframe:not(.behind)");
   await enSite.getByRole("heading", { name: "Spring walk" }).waitFor();
   const enLinks = enSite.locator("a.ph");
   const enFirstHref = await enLinks.nth(0).getAttribute("href");
@@ -129,7 +129,7 @@ test("home site speaks Hebrew when home_title is Hebrew", async () => {
   const { page } = app;
   await api("settings", { home_title: "הטיולים שלנו" }, "PUT");
   await page.goto(`${app.address}/trips/site`);
-  const home = page.frameLocator("main iframe");
+  const home = page.frameLocator("main iframe:not(.behind)");
   await home.getByRole("heading", { name: "הטיולים שלנו" }).waitFor();
   assert.equal(await home.locator("html").getAttribute("lang"), "he");
   assert.equal(await home.locator("html").getAttribute("dir"), "rtl");

@@ -37,7 +37,7 @@ test("your own words are on the site, and what Wayleaf wrote becomes yours when 
   await page.locator('[data-day="0"] [data-index]').first().click();
   await page.getByLabel("Caption").fill("Our morning coffee");
   await page.getByText("Saved", { exact: true }).waitFor();
-  await page.frameLocator("main iframe").getByText("Our morning coffee").waitFor();
+  await page.frameLocator("main iframe:not(.behind)").getByText("Our morning coffee").waitFor();
   await page.getByRole("button", { name: "Trip", exact: true }).click();
 
   // As the model leaves it.
