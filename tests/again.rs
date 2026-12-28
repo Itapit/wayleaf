@@ -84,6 +84,34 @@ fn named(app: &App) -> (i64, i64) {
     )
 }
 
+/// Every photo gets the number after its own, so that reading them anew
+/// gives numbers that overlap: 2 is 1 again, and 3 is 2.
+fn move_numbers_along(app: &App) {
+    let library = app.library().unwrap();
+    let conn = library.conn();
+    let tables: Vec<String> = conn
+        .prepare(
+            "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
+             WHERE m.type = 'table' AND c.name = 'photo_id'",
+        )
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .flatten()
+        .collect();
+    let mut sql = String::from("PRAGMA foreign_keys = OFF; BEGIN;");
+    for (table, id) in tables
+        .iter()
+        .map(|t| (t.as_str(), "photo_id"))
+        .chain([("photos", "id")])
+    {
+        // By way of numbers nobody has, or two would be the same on the way.
+        sql += &format!("UPDATE {table} SET {id} = -({id} + 1); UPDATE {table} SET {id} = -{id};");
+    }
+    sql += "COMMIT; PRAGMA foreign_keys = ON;";
+    conn.execute_batch(&sql).unwrap();
+}
+
 fn originals(photos: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
     common::fingerprint(photos)
 }
@@ -91,6 +119,7 @@ fn originals(photos: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
 #[tokio::test(flavor = "multi_thread")]
 async fn start_fresh_reads_everything_anew_and_can_be_undone() {
     let (app, home, photos) = own_app().await;
+    move_numbers_along(&app);
     let found = ask(&app, "GET", "/api/found", None).await;
     assert_eq!(found.as_array().unwrap().len(), 2);
     let trek = found
@@ -141,19 +170,6 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
         )
         .unwrap();
     }
-    // One more photo at the front moves every number along by one or so.
-    let first = photos.join("2026/04");
-    let copy = std::fs::read_dir(&first)
-        .unwrap()
-        .flatten()
-        .next()
-        .unwrap()
-        .path();
-    std::fs::create_dir_all(photos.join("2020/01")).unwrap();
-    let mut other = std::fs::read(&copy).unwrap();
-    other.extend_from_slice(b"another");
-    std::fs::write(photos.join("2020/01/a.jpg"), other).unwrap();
-
     let before = ask(&app, "GET", &uri, None).await;
     let cover = path_of(&before, &before["cover"]);
     let approved: Vec<String> = before["external"]["approved"]
@@ -179,7 +195,7 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
     assert_eq!(originals(&photos), files, "no photo was touched");
     assert_eq!(named(&app), (0, 0));
     let library = app.library().unwrap();
-    assert_eq!(library.photo_count() as usize, common::samples().count + 1);
+    assert_eq!(library.photo_count() as usize, common::samples().count);
     let wrong: i64 = library
         .conn()
         .query_row(
@@ -251,6 +267,13 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
     // A second time removes what was kept, so that has to be agreed to.
     let (status, _) = send(&app, "POST", "/api/library/fresh", b"{}".to_vec()).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // A photo that came in between.
+    let mut other = std::fs::read(photos.join(&cover)).unwrap();
+    other.extend_from_slice(b"another");
+    std::fs::create_dir_all(photos.join("2020/01")).unwrap();
+    std::fs::write(photos.join("2020/01/a.jpg"), other).unwrap();
+    let files = originals(&photos);
 
     ask(&app, "POST", "/api/library/back", Some(json!({}))).await;
     settled(&app).await;
