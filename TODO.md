@@ -10,6 +10,9 @@ rests on, then people, then how special each site feels. Extras for the models c
 again, all or in part (task 3). Write nothing that repairs or carries over what an older Smriti tagged. **Local models only for
 now:** Claude and Vercel wait in part 6.
 
+**Paused** (Itamar, 28 December 2026). After tasks 3, 5 and 6, don't start another one: Itamar tests the app first. Start again
+when Itamar says so, with what the testing brought up in front.
+
 **How to work through it.** Take the first task that isn't ticked and has no open pull request or thread working on it. Read
 the code it names, check that what it says is still true, and make a short plan. Build it with tests, look at the result in a
 browser yourself, then open one pull request that also ticks the task here.

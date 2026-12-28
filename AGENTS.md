@@ -14,7 +14,8 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
   set to a scratch folder.
 - Add an outside service, tracker, map server or web font, to the app or to the sites it makes.
 - Replace words the person wrote.
-- Merge a pull request, publish a site, push a `v*` tag, or spend money. Those are the owner's to do.
+- Publish a site, push a `v*` tag, or spend money. Those are the owner's to do.
+- Merge a pull request the owner hasn't said yes to (see below).
 - Weaken, skip or delete a test to get it green.
 - Leave `main` red. After a merge, look at its Test run, and if it failed, fix that before the next task.
 
@@ -27,6 +28,16 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
   desktop width, and say in plain words what changed.
 - Words in the app and on the sites are short and plain: sentences, no dashes, no exclamation marks. Hebrew is read right to
   left, so look at every visual change in both languages.
+
+## Merging
+
+Itamar decided on 28 December 2026 that Claude merges, after a yes.
+
+- Show one pull request at a time, up to date with `main` and with its checks passed: screenshots or a demo that opens on a
+  phone, and what changed in plain words. Merge only after the owner says yes to that pull request, in their own words.
+- A yes covers what was shown. Bringing in `main` and fixing a conflict is fine after it. If what the owner would see or what
+  happens to their photos changes, show it again.
+- Merge one, wait for the Test run on `main`, bring `main` into the next one, and only then show or merge that.
 
 ## Keeping pull requests from clashing
 
