@@ -1,8 +1,7 @@
 //! Manual trip creation, library photo browsing (including "No date"), and
 //! safe background copying of new photos into the library folder.
 
-mod common;
-
+use crate::common;
 use std::io::Cursor;
 use std::sync::Arc;
 
@@ -52,11 +51,10 @@ async fn wait_job(app: &App, id: u64) -> wayleaf::jobs::Job {
 #[tokio::test(flavor = "multi_thread")]
 async fn manual_named_trip_and_existing_photos_with_undated() {
     let drive = tempfile::tempdir().unwrap();
-    common::copy_dir(&common::samples().photos, drive.path());
+    common::scanned_into(drive.path()).await;
     let home = tempfile::tempdir().unwrap();
     let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     let library = app.open_library(drive.path()).unwrap();
-    library.clone().scan(Handle::quiet()).await.unwrap();
 
     // Create a named trip with only a name.
     let made: Trip = serde_json::from_value(

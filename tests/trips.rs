@@ -1,10 +1,8 @@
 //! Making a trip from the samples and editing it, through the app's own
 //! web address.
 
-mod common;
-
+use crate::common::{self, ask, send};
 use axum::http::StatusCode;
-use common::{ask, send};
 use serde_json::{json, Value};
 
 /// What the editor sends back for a trip.

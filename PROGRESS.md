@@ -7,7 +7,10 @@ What is done and what comes next is in [TODO.md](TODO.md), and only there. This 
 - Try it: `cargo run -- samples /tmp/samples`, then `WAYLEAF_HOME=/tmp/wayleaf cargo run` and choose `/tmp/samples/Photos`.
 - Tests: `cargo test`; in `ui/`, `npm run check`, `npm test`, and `npm run e2e` (real browser; needs `cargo build` and
   `npm run build` first; `CHROME` says where Chrome is).
-- The real models: `cargo test --test real_models -- --ignored --nocapture`. The caption one needs huggingface.co, so
+- A new test file in `tests/` gets a line in `tests/all.rs`. Ask `common::app()` or `common::scanned()` for the samples already
+  read; read a folder yourself only when reading is what you test. In `ui/e2e/`, `start()` gives them read and
+  `start({ fresh: true })` unread.
+- The real models: `cargo test --test all real_models -- --ignored --nocapture`. The caption one needs huggingface.co, so
   `.github/workflows/models.yml` runs it.
 - Vercel publishing and the Claude API connection were removed on 28 December 2026. Wayleaf runs local models only and
   builds sites locally; a trip and its site are tested by `ui/e2e/trip_site.test.ts`.

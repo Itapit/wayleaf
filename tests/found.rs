@@ -1,11 +1,9 @@
 //! Which trips are found, in made-up family folders that are really scanned.
 
-mod common;
-
 use std::sync::Arc;
 
+use crate::common::{self, ask};
 use chrono::{Duration, NaiveDate, NaiveDateTime};
-use common::ask;
 use image::{ImageBuffer, Rgb};
 use serde_json::{json, Value};
 use smriti::services::journeys::Journey;
@@ -93,7 +91,8 @@ impl Folder {
 
     async fn scan(self) -> Found {
         let library = Arc::new(Library::open(self.dir.path(), &[]).unwrap());
-        library.clone().scan(Handle::quiet()).await.unwrap();
+        // Without the small copies of the photos, which no trip needs.
+        library.clone().read_new(Handle::quiet()).await.unwrap();
         assert_eq!(library.photo_count(), i64::from(self.count));
         Found {
             trips: library.journeys(),
@@ -308,7 +307,7 @@ async fn an_answer_outlives_a_scan_a_restart_and_a_fresh_index() {
     drop(app);
     let app = start();
     let library = app.open_library(&folder).unwrap();
-    assert_eq!(library.clone().scan(Handle::quiet()).await.unwrap(), 2);
+    assert_eq!(library.clone().read_new(Handle::quiet()).await.unwrap(), 2);
     assert_eq!(listed(&app).await, said);
     drop(library);
 
@@ -410,7 +409,7 @@ async fn a_new_index_in_the_same_folder_is_looked_through_anew() {
     std::fs::rename(here.join(".photovault"), here.join(".photovault-old")).unwrap();
     common::copy_dir(folder(4).dir.path(), here);
     let library = Arc::new(Library::open(here, &[]).unwrap());
-    library.clone().scan(Handle::quiet()).await.unwrap();
+    library.clone().read_new(Handle::quiet()).await.unwrap();
     let trips = library.journeys();
     assert_eq!(trips.len(), 1);
     assert_eq!(trips[0].start, on(4, 7, 8));

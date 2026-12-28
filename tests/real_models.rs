@@ -1,8 +1,7 @@
 //! The real models, downloaded and run. Left out of the usual tests for
 //! their size: `cargo test --test real_models -- --ignored --nocapture`.
 
-mod common;
-
+use crate::common;
 use wayleaf::ai;
 use wayleaf::ai::captions::Writer;
 use wayleaf::ai::local::{self, Local, Size};

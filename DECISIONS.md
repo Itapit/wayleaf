@@ -237,7 +237,7 @@ search on 27 December 2026; not a trademark search).
   tests on Linux for fast CI.
 - **A zip, not an installer**, built by GitHub. Models stay optional downloads, so the zip stays small.
 - **iPhone photos are read by libheif without its encoder**, which is under the GPL.
-- **Not built on every pull request.** Windows minutes count double against a private repo's free ones.
+- **Not built on every pull request.** It takes 10 to 20 minutes, so only when the packing or Windows code changed.
 - **Betas of 1.0, not 0.x.** The number says where it is going, and only the last digit moves. The app shows "1.0 beta 1" in
   Settings and in the report, so what Itamar finds can be tied to a version.
 - **A release starts as a draft.** GitHub builds and tests the zip and writes the draft, a person publishes it, and only then
@@ -245,6 +245,19 @@ search on 27 December 2026; not a trademark search).
 - **What's new is written once per version**, not in every pull request, because a shared list is what kept clashing.
 - **No check for updates in the app.** The repo is private, and Wayleaf doesn't call out by itself.
 - **Not signed.** A certificate costs money every year; Windows asks once instead.
+
+## Testing
+
+- **The samples are read once.** Reading them takes seconds, and nearly every test file used to do it again. Now one test
+  reads them and the others get a copy, so what one file changes the others don't see. The browser tests do the same, and
+  only the ones about the first start read a new folder.
+- **The app tests are one program**, `tests/all.rs`, not one for each file: linking each took longer than many of them ran.
+  `tests/places.rs` changes the environment, so it stays on its own.
+- **The app and the browser are tested side by side** on GitHub.
+- **A merge isn't tested twice.** When `main` holds exactly the files that passed on the pull request, its Test run says so
+  and stops (`scripts/already_tested.sh`). When in doubt it tests.
+- **One Rust version, written in the workflows.** A new one threw away what was cached, and its checker could fail a pull
+  request that had nothing to do with it. Raise it in all three workflows at once.
 
 ## Speed with a big library
 

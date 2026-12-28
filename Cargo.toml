@@ -7,6 +7,9 @@ license = "Apache-2.0"
 description = "Turns photo trips into small, beautiful websites. Runs from the drive the photos are on."
 repository = "https://github.com/Itapit/wayleaf"
 publish = false
+# The tests are one program (tests/all.rs), so they are linked once and the
+# sample photos are read once.
+autotests = false
 
 [features]
 # HEIC (iPhone) photos. Needs libheif when building; release builds have it.
@@ -51,6 +54,15 @@ windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com"
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+# On its own, because it changes the environment of the whole program.
+[[test]]
+name = "places"
+path = "tests/places.rs"
 
 [dev-dependencies]
 tempfile = "3"

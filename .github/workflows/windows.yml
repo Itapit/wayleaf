@@ -1,6 +1,6 @@
 # The portable Windows version: built, then used from two drive letters.
 # Runs for changes to how it is packed, and by hand, which can also draft a
-# release. Not on every pull request: Windows minutes count double.
+# release. Not on every pull request, and not on a draft: it takes 10 to 20 minutes.
 name: Windows
 on:
   workflow_dispatch:
@@ -10,6 +10,7 @@ on:
         type: boolean
         default: false
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs, src/picker.rs, src/import.rs, src/again.rs]
 concurrency:
   group: windows-${{ github.ref }}
@@ -18,6 +19,7 @@ permissions:
   contents: read
 jobs:
   portable:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -32,7 +34,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
@@ -93,12 +95,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $kind = (Get-Volume -DriveLetter X).FileSystem
           if ($kind -ne "exFAT") { throw "X: is $kind" }
+      # The local models take five minutes of it, so they are left for the run by
+      # hand, which every release goes through.
       - name: Use it from two drive letters
         shell: bash
         timeout-minutes: 45
         run: |
           7z x -bso0 -o'X:/portable-test' Wayleaf-Windows-x64-Portable.zip
-          cd ui && node --experimental-strip-types e2e/portable.ts 'X:/portable-test' --models
+          cd ui && node --experimental-strip-types e2e/portable.ts 'X:/portable-test' ${{ github.event_name == 'workflow_dispatch' && '--models' || '' }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -1,8 +1,7 @@
 //! People: grouping, names, answers and birthdays, on made-up faces. The
 //! real face models are in `tests/real_models.rs`.
 
-mod common;
-
+use crate::common;
 use std::sync::Arc;
 
 use rusqlite::params;
