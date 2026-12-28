@@ -63,15 +63,6 @@ pub fn mentions(text: &str, name: &str) -> bool {
     !name.is_empty() && text.windows(name.len()).any(|w| w == name.as_slice())
 }
 
-/// Whether a translation still has the name as it was typed. Hebrew writes
-/// "and" and "to" onto the word.
-pub fn keeps(text: &str, name: &str) -> bool {
-    mentions(text, name)
-        || ['ו', 'ל', 'ב', 'ש', 'מ', 'ה', 'כ']
-            .iter()
-            .any(|c| mentions(text, &format!("{c}{name}")))
-}
-
 fn alike(a: &str, b: &str) -> bool {
     let set = |t: &str| -> HashSet<String> {
         words(t)

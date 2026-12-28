@@ -363,7 +363,14 @@ impl Local {
         self.say(content, most, warmth).await
     }
 
-    async fn say(&self, content: Value, most: u32, warmth: f32) -> Result<String> {
+    /// The same without a picture, when `content` is only words.
+    pub(super) async fn say(
+        &self,
+        content: impl Into<Value>,
+        most: u32,
+        warmth: f32,
+    ) -> Result<String> {
+        let content: Value = content.into();
         let body = json!({
             "messages": [{ "role": "user", "content": content }],
             "max_tokens": most,
@@ -384,16 +391,21 @@ impl Local {
             .to_string())
     }
 
-    /// An English caption in another language, with names left as they were
-    /// typed.
-    pub async fn translate(&self, text: &str, language: &str, names: &[&str]) -> Result<String> {
+    /// English words in another language. `names` are how names in it are
+    /// written there.
+    pub async fn translate(
+        &self,
+        text: &str,
+        language: &str,
+        names: &[(String, String)],
+    ) -> Result<String> {
         // Word for word what Hy-MT3 was taught to answer.
         let terms = if names.is_empty() {
             String::new()
         } else {
             let each: Vec<String> = names
                 .iter()
-                .map(|n| format!("{n} translates to {n}\n"))
+                .map(|(from, to)| format!("{from} translates to {to}\n"))
                 .collect();
             format!("Reference the following translations:\n{}\n", each.concat())
         };
@@ -401,7 +413,7 @@ impl Local {
             "{terms}Translate the following text into {language}. Note that you should only output the translated \
              result without any additional explanation:\n\n{text}"
         );
-        self.say(json!(words), 120, 0.0).await
+        self.say(words, 120, 0.0).await
     }
 
     async fn post(&self, path: &str, body: &Value) -> Result<Value> {

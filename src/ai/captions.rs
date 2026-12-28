@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use super::choose::{choose, stays, Known};
 use super::local::{translated, Local};
 use super::names::{self, Faces};
-use super::said::{self, Rules};
+use super::said::Rules;
+use super::spell::{self, Called};
 use crate::app::App;
 use crate::engine::Library;
 use crate::jobs::{Event, Handle};
@@ -23,6 +24,9 @@ use crate::trips::{By, Trip, TripPhoto};
 struct Drafts {
     #[serde(default)]
     english: BTreeMap<String, String>,
+    /// What names are called in them.
+    #[serde(default)]
+    called: Called,
 }
 
 impl Drafts {
@@ -80,7 +84,7 @@ fn question(language: &str, faces: &Faces, said: &[&str]) -> String {
 /// `names` may be in other letters than the language's.
 fn is_caption(text: &str, language: &str, names: &[&str]) -> bool {
     let mut text = text.to_string();
-    for name in names {
+    for name in names.iter().flat_map(|n| n.split_whitespace()) {
         text = text.replace(name, "אאא");
     }
     let text = text.as_str();
@@ -303,14 +307,14 @@ impl Writer {
         let total = photos.len() as u64;
         let already_drafted = photos.len().saturating_sub(need_pen.len()) as u64;
 
+        let nobody = Faces::default();
         if !need_pen.is_empty() {
-            let every_name = names::all(library)?;
+            let mut every_name = names::all(library)?;
             let places = trip
                 .photos()
                 .flat_map(|p| [p.photo.city.clone(), p.photo.country.clone()])
                 .flatten()
                 .collect();
-            let nobody = Faces::default();
             // What each day says so far, in the language the model writes.
             let mut said: Vec<(i64, String)> = trip
                 .photos()
@@ -327,6 +331,13 @@ impl Writer {
                 }
             }
             let pen = pen().await?;
+            let names: Vec<&str> = need_pen
+                .iter()
+                .filter_map(|p| known.faces.get(&p.photo.id))
+                .flat_map(|f| f.named.iter().map(|n| n.name.as_str()))
+                .collect();
+            spell::call(&mut drafts.called, &names, &pen).await?;
+            every_name.extend(drafts.called.values().cloned());
             for (i, p) in need_pen.into_iter().enumerate() {
                 job.check()?;
                 job.step(
@@ -353,13 +364,14 @@ impl Writer {
                     .map(|(_, text)| text.as_str())
                     .collect();
                 let faces = known.faces.get(&p.photo.id).unwrap_or(&nobody);
+                let called = spell::as_called(faces, &drafts.called);
                 let rules = Rules {
                     language,
-                    faces,
+                    faces: &called,
                     names: &every_name,
                     places: &places,
                 };
-                let words = question(language, faces, &today);
+                let words = question(language, &called, &today);
                 let mut text = String::new();
                 // Asked again, a model mostly does better. When there is a
                 // caption already, start a little warmer for a fresh one.
@@ -391,7 +403,7 @@ impl Writer {
                     drafts.english.insert(p.photo.hash.clone(), text);
                     drafts.save(&drafts_path)?;
                 } else {
-                    self.caption(p.photo.id, text)?;
+                    self.caption(p.photo.id, spell::as_typed(&text, faces, &drafts.called))?;
                     written.insert(p.photo.id);
                 }
             }
@@ -404,18 +416,27 @@ impl Writer {
             .collect();
         if !to_translate.is_empty() {
             let tongue = tongue().await?;
+            let mut in_hebrew = BTreeMap::new();
             let total = to_translate.len() as u64;
             for (i, (p, text)) in to_translate.into_iter().enumerate() {
                 job.check()?;
                 let step = format!("Translating captions into {}", self.language);
                 job.step(&step, i as u64, total);
-                // The names in it, in full or in part: "Dana Levi" may be Dana.
-                let faces = known.faces.get(&p.photo.id);
-                let names: Vec<&str> = faces.map_or_else(Vec::new, |f| f.said_in(&text));
-                let new = tidy(&tongue.translate(&text, &self.language, &names).await?);
+                let faces = known.faces.get(&p.photo.id).unwrap_or(&nobody);
+                let new = spell::translate(
+                    &text,
+                    &self.language,
+                    faces,
+                    &drafts.called,
+                    &mut in_hebrew,
+                    &tongue,
+                )
+                .await?
+                .map(|t| tidy(&t))
+                .unwrap_or_default();
                 drafts.english.remove(&p.photo.hash);
-                let named = names.iter().all(|n| said::keeps(&new, n));
-                if named && is_caption(&new, &self.language, &names) {
+                let names: Vec<&str> = faces.named.iter().map(|n| n.name.as_str()).collect();
+                if is_caption(&new, &self.language, &names) {
                     self.caption(p.photo.id, new)?;
                     written.insert(p.photo.id);
                 } else {

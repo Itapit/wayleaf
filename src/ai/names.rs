@@ -5,7 +5,6 @@ use std::collections::{BTreeSet, HashMap};
 
 use anyhow::Result;
 
-use super::said::mentions;
 use crate::engine::Library;
 use crate::trips::{Crop, TripPhoto};
 
@@ -33,23 +32,6 @@ pub struct Faces {
 impl Faces {
     pub fn has(&self, name: &str) -> bool {
         self.named.iter().any(|n| n.name == name)
-    }
-
-    /// The names a caption uses, as it uses them: "Dana Levi" may be Dana.
-    pub fn said_in(&self, text: &str) -> Vec<&str> {
-        self.named
-            .iter()
-            .flat_map(|n| {
-                if mentions(text, &n.name) {
-                    vec![n.name.as_str()]
-                } else {
-                    n.name
-                        .split_whitespace()
-                        .filter(|w| mentions(text, w))
-                        .collect()
-                }
-            })
-            .collect()
     }
 
     /// "Dana (on the left), Tal (on the right)", for a model to tell them apart.
@@ -182,12 +164,5 @@ mod tests {
         assert_eq!(within(crop, 0.2, 0.5), None);
         assert_eq!(within(crop, 0.75, 0.5), Some(0.5));
         assert_eq!(within(None, 0.2, 0.5), Some(0.2));
-    }
-
-    #[test]
-    fn a_first_name_is_enough() {
-        let f = faces(&[("Dana Levi", 0.1), ("Tal", 0.8)], 0);
-        assert_eq!(f.said_in("Dana and Tal eat"), ["Dana", "Tal"]);
-        assert_eq!(f.said_in("Dana Levi eats"), ["Dana Levi"]);
     }
 }

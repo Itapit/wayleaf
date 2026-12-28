@@ -6,6 +6,7 @@ pub mod files;
 pub mod local;
 mod names;
 mod said;
+mod spell;
 
 use anyhow::{anyhow, Result};
 use serde::Serialize;

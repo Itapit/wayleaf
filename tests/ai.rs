@@ -103,6 +103,14 @@ impl Asked {
     }
 }
 
+fn in_hebrew(name: &str) -> Option<&'static str> {
+    match name {
+        "Dana" => Some("דנה"),
+        "Tal" => Some("טל"),
+        _ => None,
+    }
+}
+
 /// A stand-in for llama.cpp's server that remembers what it was asked.
 async fn model(
     caption: impl Fn(&str, usize) -> String + Send + Sync + 'static,
@@ -129,6 +137,9 @@ async fn model(
                 let mut all = kept.captions.lock().unwrap();
                 all.push(words.clone());
                 fns.0(&words, all.len())
+            } else if let Some(name) = in_hebrew(words.lines().last().unwrap()) {
+                // A name alone, asked once for all the captions.
+                name.into()
             } else {
                 let mut n = kept.translations.lock().unwrap();
                 *n += 1;
@@ -401,11 +412,12 @@ async fn one_photo_is_written_when_asked() {
     assert_eq!(captions(&load(&app, &trip))[&bare], "My own line");
 }
 
-/// Hebrew for a caption, with the name in it as it was typed.
+/// Hebrew for a caption, with the name in Hebrew letters as a translator does.
 fn hebrew(prompt: &str, n: usize) -> String {
     let name = ["Dana", "Tal"]
         .into_iter()
         .find(|n| prompt.contains(n))
+        .and_then(in_hebrew)
         .unwrap_or("כלב");
     let what = [
         "קופץ מעל גל",
