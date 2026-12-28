@@ -30,8 +30,8 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
 
 ## Keeping pull requests from clashing
 
-On 28 December 2026 all six clashes had the status list that was in PROGRESS.md in them, and half also a few big files that
-several pull requests changed at once.
+On 28 December 2026 pull requests clashed with `main` five times. Each time it was the status list that PROGRESS.md used to
+have, and twice also big files that several of them changed at once.
 
 - Take a task only when no open pull request is on the same row of the table in TODO.md.
 - In TODO.md change only your own task. In DECISIONS.md change only the section your work belongs to, or add a new one beside
