@@ -32,7 +32,7 @@ are the exception: each computer keeps its own. Before unplugging, choose Settin
 | You publish a trip | The finished site: resized copies without place, camera or time inside, and the words and map on the page | Your Vercel account |
 | You let Claude help with a trip | A copy, 860 pixels at most, of each photo you approved, with its town and time of day | Anthropic |
 | You have photos in Israel | A download of Israel's place list from GeoNames, nothing sent about your photos | GeoNames |
-| You install a model in Settings | A download, nothing sent | GitHub, Hugging Face |
+| You install a model in Settings, or find faces the first time | A download, nothing sent | GitHub, Hugging Face |
 
 Nothing else, and never an original. Claude is off until you switch it on for a trip. Anthropic keeps what Claude Opus 5.6
 receives for 30 days. `sent-to-claude.txt` in the trip's folder lists what was sent.
@@ -45,6 +45,7 @@ Published sites ask search engines to stay away unless you choose otherwise, but
 - **Visual model** (about 790 MB): sees what photos show, for better picks. Runs on your computer.
 - **Caption model** (4.3, 6.1 or 7.2 GB): writes a line under each photo, on your computer. Wayleaf picks
   the size that fits it. Hebrew needs a translator too (2.5 or 7.3 GB). Read what it writes before you publish.
+- **Finding faces** (about 270 MB, from the People page): groups faces into people you can name. Runs on your computer.
 - **Claude key**: only if you want Claude's captions. Make one at [platform.claude.com](https://platform.claude.com/settings/keys).
 
 Keys are kept in Windows Credential Manager, not on the SSD.

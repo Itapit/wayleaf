@@ -2,6 +2,7 @@
 
 mod ai;
 mod library;
+mod people;
 pub mod sites;
 mod trips;
 
@@ -16,6 +17,7 @@ pub fn router() -> Router<App> {
         .merge(library::routes())
         .merge(trips::routes())
         .merge(ai::routes())
+        .merge(people::routes())
         .merge(sites::routes())
 }
 

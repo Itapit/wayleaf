@@ -13,6 +13,8 @@ iPhone photos
   License 3.0, built unchanged by vcpkg and linked in. Wayleaf's source and
   build steps are in its repository, so it can be built with another version.
 
-Downloaded only when asked for in Settings, not in this folder
+Downloaded only when asked for in the app, not in this folder
   ONNX Runtime (MIT), llama.cpp (MIT), SigLIP 2 (Apache 2.0),
   Gemma 4 (Apache 2.0), TranslateGemma (Gemma Terms of Use).
+  SCRFD by InsightFace and AdaFace, which find faces: their models are for
+  non-commercial use only.

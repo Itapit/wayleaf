@@ -138,24 +138,10 @@ Smriti's fork (`Itapit/photovault`) already has face recognition (`FaceProcessor
 person?" (`same_person`), "Is this you?" (`circle::you_candidate`) and birthdays from photos (`circle::birthday_candidates`,
 stored in `person_marks.birthday`), all in `<photos>/.photovault`.
 
-### [ ] 7. People tab, face scanning, and birthdays from photos
+### [x] 7. People tab, face scanning, and birthdays from photos
 
-Two pull requests, finding faces first:
-
-1. **Find faces:** "Find faces" and "Look for faces again" on "Your photos", and on the People tab while it is empty, through
-   `FaceProcessor::process_photos`, with the InsightFace models as an optional, pinned and checked download in
-   `src/ai/files.rs`. Show progress, let it be stopped, and carry on where it stopped.
-   Looking again sets `photos.face_rescan` to 1, Smriti's own way to look anew and keep every name and answer. Add it to the
-   list from task 3, so that a better face model says so there.
-2. **People tab:** everyone recognized, from `faces`, `face_clusters`, `person_marks` and `circle::standings`. The person can
-   name or rename them, answer "Is this you?", "Same person?" and "Is <name>'s birthday <date>?" (saved through `face_repo`
-   and `circle`), and see confirmed birthdays.
-
-- **Leave alone:** names and groups the person confirmed, also when looking again (only a fresh start clears them). Never put a name on a site in this task,
-  and never use Smriti's cloud GPU bridge.
-- **Note in DECISIONS.md:** InsightFace's ready-made models are non-commercial; fine for a personal app, must be settled
-  before Wayleaf is ever sold.
-- **Check:** tests with made-up faces and birthday patterns: answers survive a restart and looking again.
+Done in one pull request. Left for when task 3 is merged: move "Find faces" on "Your photos" into its list, and add "faces" to
+what `GET /api/library/again` lists (`FACES_VERSION` and `FACES_DONE_KEY` in `src/people.rs`).
 
 ### [ ] 8. People in trips, and optional names in captions
 

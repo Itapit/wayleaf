@@ -87,6 +87,50 @@ export interface Found {
   sketch: [number, number][];
 }
 
+export interface FacesState {
+  installed: boolean;
+  bytes: number;
+  looked: boolean;
+  left: number;
+  with_faces: number;
+  better: boolean;
+}
+
+export interface Face {
+  id: number;
+  v: string;
+}
+
+export const face = (f: Face) => `/api/faces/${f.id}?v=${f.v}`;
+
+export interface Person {
+  id: number;
+  name: string | null;
+  photos: number;
+  face: Face | null;
+  you: boolean;
+  /** "MM-DD" */
+  birthday: string | null;
+  close: boolean;
+  aside: boolean;
+}
+
+export type Question =
+  | { kind: "you"; person: Person; faces: Face[] }
+  | { kind: "same"; a: Person; b: Person; a_faces: Face[]; b_faces: Face[] }
+  | { kind: "birthday"; person: Person; faces: Face[]; month_day: string; years: number };
+
+export interface Merged {
+  person: Person;
+  undo: number;
+}
+
+export interface PersonPage {
+  person: Person;
+  photos: (Photo & { at: [number, number, number, number] })[];
+  total: number;
+}
+
 export interface Folders {
   path: string;
   parent: string | null;

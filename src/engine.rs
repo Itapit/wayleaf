@@ -206,6 +206,11 @@ impl Library {
         self.read.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// For changing the index. Not from an async task: it waits its turn.
+    pub(crate) fn writer(&self) -> tokio::sync::MutexGuard<'_, Database> {
+        self.db.blocking_lock()
+    }
+
     pub fn photo_count(&self) -> i64 {
         self.conn()
             .query_row(
