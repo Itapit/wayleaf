@@ -114,7 +114,7 @@ async function first(page: Page, ask: Ask) {
   say("an iPhone photo opens");
 
   await page.goto(new URL("/", page.url()).href);
-  await page.locator("li").filter({ hasText: "July 2026" }).getByRole("button").click();
+  await page.locator("li").filter({ hasText: "July 2026" }).getByRole("button", { name: /^Make this trip/ }).click();
   await page.getByLabel("Title", { exact: true }).fill("On the drive");
   await page.getByText("Saved", { exact: true }).waitFor();
   trip = new URL(page.url()).pathname.split("/").at(-1)!;
