@@ -3,19 +3,12 @@
   import { app, libraryJob, link, photo } from "../lib/app.svelte";
   import { count, dates } from "../lib/words";
   import Dialog from "../parts/Dialog.svelte";
+  import FoundTrips from "../parts/FoundTrips.svelte";
   import Icon from "../parts/Icon.svelte";
   import Sketch from "../parts/Sketch.svelte";
   import Working from "../parts/Working.svelte";
 
   const scan = $derived(libraryJob());
-  const years = $derived.by(() => {
-    const out = new Map<string, NonNullable<typeof app.found>>();
-    for (const trip of (app.found ?? []).filter((t) => !t.trip)) {
-      const year = trip.start.slice(0, 4);
-      out.set(year, [...(out.get(year) ?? []), trip]);
-    }
-    return [...out];
-  });
   const made = $derived(app.trips ?? []);
 
   let making = $state<string | null>(null);
@@ -97,40 +90,21 @@
     </ul>
   {/if}
 
-  <section>
-    <div class="head">
-      <h2 class="big">{!years.length && app.found?.length ? "Every trip found is above" : made.length ? "More trips in your photos" : "Trips in your photos"}</h2>
-      {#if !made.length}
-        <button class="button main" onclick={() => (creating = { mode: "name", title: "", start: "", end: "" })}>
-          <Icon name="plus" size={18} />New trip
-        </button>
-      {/if}
+  {#if app.trips && !made.length}
+    <div class="head own">
+      <h1 class="big">Your trips</h1>
+      <button class="button main" onclick={() => (creating = { mode: "name", title: "", start: "", end: "" })}>
+        <Icon name="plus" size={18} />New trip
+      </button>
     </div>
-    {#each years as [year, trips] (year)}
-      <div class="year">
-        <h2>{year}</h2>
-        <ul>
-          {#each trips as trip (trip.id)}
-            <li>
-              <button class="cover" disabled={making !== null} aria-label="Make a trip of {trip.title}" onclick={() => make({ journey: trip.id })}>
-                {#if trip.cover}<img src={photo(trip.cover, "m")} alt="" loading="lazy" />{/if}
-                <span class="sketch"><Sketch line={trip.sketch} /></span>
-                <span class="make">{making === trip.id ? "Choosing photos" : "Make a trip"}</span>
-              </button>
-              <h3><bdi>{trip.title}</bdi></h3>
-              <p class="quiet">{dates(trip.start, trip.end)}, {count(trip.photos, "photo")}</p>
-            </li>
-          {/each}
-        </ul>
-      </div>
-    {:else}
-      {#if app.found && !app.found.length && !scan}
-        <p class="quiet empty">
-          No trips found yet. Wayleaf finds a trip when photos with a location were taken away from where most of your photos are.
-        </p>
-      {/if}
-    {/each}
-  </section>
+    <p class="quiet">None yet. {app.found?.length ? "Start with one below, or make your own." : "Make your own with New trip."}</p>
+  {/if}
+  <FoundTrips {making} make={(journey) => make({ journey })} />
+  {#if app.found && !app.found.length && !scan}
+    <p class="quiet empty">
+      No trips found yet. Wayleaf finds a trip when photos with a place were taken away from where most of your photos are.
+    </p>
+  {/if}
 </main>
 
 {#if creating}
@@ -200,9 +174,6 @@
     margin: 0 auto;
     padding: 0.5rem var(--gap) 5rem;
   }
-  section {
-    margin-top: 1.5rem;
-  }
   .head {
     display: flex;
     flex-wrap: wrap;
@@ -217,6 +188,7 @@
     font-size: 1.5rem;
   }
   .made {
+    display: grid;
     grid-template-columns: repeat(6, 1fr);
     gap: 10px;
     margin-bottom: 3rem;
@@ -318,68 +290,6 @@
   .dates label {
     min-width: 0;
   }
-  .year {
-    display: grid;
-    grid-template-columns: 5rem 1fr;
-    gap: 1rem;
-    margin-top: 1.5rem;
-  }
-  .year h2 {
-    position: sticky;
-    top: 1rem;
-    align-self: start;
-    color: var(--quiet);
-    font-size: 1.25rem;
-    font-weight: 400;
-  }
-  ul {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
-    gap: 1.75rem 1.25rem;
-  }
-  .cover {
-    position: relative;
-    display: block;
-    width: 100%;
-    padding: 0;
-    border: 0;
-    aspect-ratio: 4 / 3;
-    margin-bottom: 0.6rem;
-    overflow: hidden;
-    border-radius: 12px;
-    background: var(--panel);
-  }
-  .cover img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .sketch {
-    position: absolute;
-    right: 0.6rem;
-    bottom: 0.6rem;
-    color: #fff;
-    filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.7));
-  }
-  .make {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: rgb(10 30 20 / 0.5);
-    color: #fff;
-    font-weight: 500;
-    opacity: 0;
-    transition: opacity 0.15s;
-  }
-  .cover:hover .make,
-  .cover:focus-visible .make,
-  .cover:disabled .make {
-    opacity: 1;
-  }
-  h3 {
-    font-size: 1.1rem;
-  }
   .head-actions {
     display: flex;
     flex-wrap: wrap;
@@ -422,23 +332,6 @@
   @media (max-width: 52rem) {
     .made li {
       grid-column: 1 / -1 !important;
-    }
-  }
-  @media (hover: none) {
-    .make {
-      inset: auto auto 0.6rem 0.6rem;
-      padding: 0.25rem 0.8rem;
-      border-radius: 999px;
-      opacity: 1;
-    }
-  }
-  @media (max-width: 40rem) {
-    .year {
-      grid-template-columns: 1fr;
-      gap: 0.6rem;
-    }
-    .year h2 {
-      position: static;
     }
   }
   @media (max-width: 34rem) {

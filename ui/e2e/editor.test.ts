@@ -14,15 +14,15 @@ test("choose the photo folder", async () => {
   for (const name of ["/", ...photos.split("/").filter(Boolean)])
     await page.getByRole("listitem").getByRole("button", { name, exact: true }).click();
   await page.getByRole("button", { name: "Use “Photos”" }).click();
-  await page.getByRole("button", { name: /Make a trip of/ }).first().waitFor();
-  assert.equal(await page.getByRole("button", { name: /Make a trip of/ }).count(), 2);
+  await page.getByRole("button", { name: /Make this trip/ }).first().waitFor();
+  assert.equal(await page.getByRole("button", { name: /Make this trip/ }).count(), 2);
   // The scan ends by itself.
   await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached", timeout: 60_000 });
 });
 
 test("make the trek and add its track", async () => {
   const { page, gpx } = app;
-  await page.locator("li").filter({ hasText: "April 2026" }).getByRole("button").click();
+  await page.locator("li").filter({ hasText: "April 2026" }).getByRole("button", { name: /Make this trip/ }).click();
   await page.getByLabel("Title", { exact: true }).waitFor();
   await page.locator('input[type="file"]').setInputFiles(gpx);
   await page.getByText(/^\d+\.\d km, up/).waitFor();

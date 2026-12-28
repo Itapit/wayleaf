@@ -105,7 +105,7 @@ that day. This is a likely cause of the unrelated photos in the owner's trips. T
 
 If Itamar has pasted a library report, its numbers are here: fit the limits below to them. If not, don't wait.
 
-### [ ] 5. Better trips
+### [x] 5. Better trips
 
 After 4. Smriti's `journeys` joins unlocated photos for up to 14 days, bridges 4 to 10 empty days, treats 40 km as home and 80
 km as a day trip, and assumes one traveller's camera.
@@ -118,7 +118,7 @@ km as a day trip, and assumes one traveller's camera.
 - **Check:** a made-up library for each cause (unlocated photos, empty days, a hike 30 km away, two relatives in two places at
   once). Both sample trips are still found.
 
-### [ ] 6. "Is this a trip?", and a home page for many
+### [x] 6. "Is this a trip?", and a home page for many
 
 After 5. The first page lists every found trip as if it were certain, with no way to say no.
 

@@ -894,6 +894,17 @@ pub fn with_exif(
     place: Option<(f64, f64, f64)>,
     orientation: u16,
 ) -> Vec<u8> {
+    with_camera(jpeg, taken, place, orientation, "Sample camera")
+}
+
+/// The same, taken with a camera of this name.
+pub fn with_camera(
+    jpeg: &[u8],
+    taken: NaiveDateTime,
+    place: Option<(f64, f64, f64)>,
+    orientation: u16,
+    camera: &str,
+) -> Vec<u8> {
     // A TIFF block: the main directory, the EXIF one, the GPS one, then the
     // values too long to sit in a directory.
     enum Value {
@@ -956,7 +967,7 @@ pub fn with_exif(
     let main = |exif: u32, gps: u32| {
         let mut entries = vec![
             (0x010f, text("Wayleaf")),
-            (0x0110, text("Sample camera")),
+            (0x0110, text(camera)),
             (0x0112, Value::Short(orientation)),
             (0x0132, text(&stamp)),
             (0x8769, Value::Long(exif)),

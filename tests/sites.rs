@@ -423,6 +423,64 @@ async fn every_shape_shows_the_whole_trip() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_day_with_nothing_on_it_is_left_out() {
+    let (app, _home) = common::app().await;
+    let trip = trip(&app, "2026-07-11", "2026-07-14").await;
+    let days = |html: &str| -> Vec<usize> {
+        (1..=4)
+            .filter(|n| html.contains(&format!("id=\"day-{n}\"")))
+            .collect()
+    };
+    for shape in [Shape::Story, Shape::Strip, Shape::Wall, Shape::Atlas] {
+        let change = |change: &dyn Fn(&mut Trip)| {
+            app.trips
+                .change(&trip.id, None, |t| {
+                    t.shape = Some(shape);
+                    change(t);
+                    Ok(())
+                })
+                .unwrap();
+        };
+        change(&|t| {
+            t.days[1].photos.clear();
+            t.days[1].text.clear();
+            t.days[1].yours = false;
+            t.tickets.clear();
+        });
+        build(&app, &trip.id).await;
+        // What Wayleaf wrote by itself doesn't make a day.
+        assert_eq!(days(&page(&app, &trip.id)), [1, 3, 4], "{shape:?}");
+
+        change(&|t| {
+            t.days[1].text = "It rained.".into();
+            t.days[1].yours = true;
+        });
+        build(&app, &trip.id).await;
+        assert_eq!(days(&page(&app, &trip.id)), [1, 2, 3, 4], "{shape:?}");
+
+        change(&|t| {
+            t.days[1].text.clear();
+            t.days[1].title.clear();
+            t.tickets = vec![Ticket {
+                id: "ferry".into(),
+                kind: TicketKind::Ferry,
+                title: "Ferry".into(),
+                from: String::new(),
+                to: String::new(),
+                starts: Some("2026-07-12T10:00:00".parse().unwrap()),
+                ends: None,
+                detail: String::new(),
+                private: String::new(),
+                file: None,
+                shown: true,
+            }];
+        });
+        build(&app, &trip.id).await;
+        assert_eq!(days(&page(&app, &trip.id)), [1, 2, 3, 4], "{shape:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_shape_fits_the_trip() {
     let (app, _home) = common::app().await;
     let made = trip(&app, "2026-07-11", "2026-07-14").await;

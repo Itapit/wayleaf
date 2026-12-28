@@ -63,6 +63,33 @@ search on 27 December 2026; not a trademark search).
 - **The folder's month is a hint, not a date.** It shows on the photo and is offered first when asking for a day.
 - **Details from a Google Takeout stay** when all photos are read again: they aren't in the files.
 
+## Which trips are found
+
+- **Wayleaf finds the trips itself** (`src/found.rs`); Smriti still draws and names them. Smriti reads all photos as one
+  traveller's, so in a family's folder a photo taken at home ended someone else's trip, and two trips at once became one. That
+  can't be taken apart afterwards, so this isn't a layer over its trips, as first planned.
+- **Each camera is followed on its own**, then cameras in the same place at the same time are put on one trip. Two phones of
+  one kind are told apart when nobody could have travelled that fast.
+- **Home is found by Smriti's rule**, copied since Smriti keeps it to itself: where the photos keep coming back to. A second
+  home is home too, so weeks at the grandparents' are no trip.
+- **A trip ends** at that camera's photo back home, or at two empty days in a row. One empty day doesn't end it.
+- **One day is a trip** from 80 km out with 5 photos with a place. In Israel it can be from 30 km out, with 10.
+- **A photo without a place is left out** unless its camera took one with a place on the trip that same day. So a camera that
+  never knows where it is stays out. "Choose photos for this day" still shows its photos.
+- **Days with nothing on them aren't on the site**: no photos, words, ticket or recorded walk. The others keep their numbers.
+
+### What the person says about them
+
+- **Found trips are questions**, with "Make this trip" and "Not a trip", the surest first in each year: longer, farther and with
+  more photos. A year shows six until asked for more.
+- **Answers are about photos**, kept by path and content in `WayleafData/found.json` and not in the index. So they hold after a
+  new scan, a fresh start and on another computer. A trip grown to over twice the photos is asked about again.
+- **Split and join** change only what is offered, not trips already made. Only trips within two weeks of each other can be joined.
+  The last answer can be undone.
+- **A found trip's name** follows the same rules as a made one, so it can name two towns or countries.
+- **With 24,000 drawn photos** and 199 trips, the first page takes about two seconds after a start and under one after an answer.
+  The other pages take less than a tenth of a second, and a scan with nothing new about six seconds.
+
 ## The editor
 
 - **Light only.** Itamar decided on 28 December 2026 that the app needs no dark mode as of now. Sites were always light.

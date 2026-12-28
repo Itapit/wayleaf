@@ -1,6 +1,6 @@
 //! The photo folder, its photos, and the trips found in it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::path::PathBuf;
 
@@ -10,13 +10,16 @@ use axum::response::sse::{self, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use chrono::NaiveDate;
 use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use smriti::services::journeys::Journey;
 use smriti::services::thumbnail::ThumbnailSize;
 
 use super::{blocking, Answer, ApiError};
 use crate::again::StepState;
+use crate::answers;
 use crate::app::App;
 use crate::engine::{self, Folders, Library};
 use crate::jobs::Job;
@@ -41,6 +44,12 @@ pub fn routes() -> Router<App> {
         .route("/library/photos", get(browse_photos))
         .route("/library/layout", get(layout))
         .route("/found", get(found))
+        .route("/found/undo", post(undo))
+        .route("/found/{id}/days", get(found_days))
+        .route("/found/{id}/not", post(not_a_trip))
+        .route("/found/{id}/yes", post(a_trip))
+        .route("/found/{id}/split", post(split))
+        .route("/found/{id}/join", post(join))
         .route("/photos/{id}/{size}", get(photo))
         .route("/jobs/{id}/stop", post(stop))
         .route("/quit", post(quit))
@@ -266,6 +275,12 @@ struct Found {
     id: String,
     /// The trip already made from it.
     trip: Option<String>,
+    /// The person said it isn't one.
+    not: bool,
+    /// How surely it is a trip, to put the surest first.
+    sure: f64,
+    /// Others it could be one trip with, the nearest in time first.
+    near: Vec<String>,
     title: String,
     start: String,
     end: String,
@@ -275,6 +290,8 @@ struct Found {
     cover: Option<i64>,
     /// Its way as a line to draw small, `[lon, lat]`.
     sketch: Vec<[f64; 2]>,
+    #[serde(skip)]
+    ids: HashSet<i64>,
 }
 
 async fn found(State(app): State<App>) -> Answer<Json<Vec<Found>>> {
@@ -287,14 +304,20 @@ async fn found(State(app): State<App>) -> Answer<Json<Vec<Found>>> {
     let found = blocking(move || {
         let made = app.trips.all();
         let mut found = found_in(&library, settled.then_some(jobs));
+        let trips = library.journeys();
+        let nots = library.answers.not_trips(&library.dated(), &trips)?;
         for f in &mut found {
+            f.not = nots.contains(&f.id);
             f.trip = made
                 .iter()
                 .find(|t| {
-                    // Made from it, or from dates that hold all of it.
+                    // Made from it, or from dates that hold all of it. Not from
+                    // another trip at that time, which has other photos.
                     t.journey.as_deref() == Some(f.id.as_str())
                         || (t.start.to_string().as_str() <= day(&f.start)
-                            && day(&f.end) <= t.end.to_string().as_str())
+                            && day(&f.end) <= t.end.to_string().as_str()
+                            && (t.journey.is_none()
+                                || t.photos().any(|p| f.ids.contains(&p.photo.id))))
                 })
                 .map(|t| t.id.clone());
         }
@@ -319,7 +342,7 @@ fn found_in(library: &Library, after: Option<u64>) -> Vec<Found> {
 
     let journeys = library.journeys();
     let mut key = DefaultHasher::new();
-    (&library.root, after).hash(&mut key);
+    (&library.id, after).hash(&mut key);
     for j in &journeys {
         (&j.id, &j.photo_ids).hash(&mut key);
     }
@@ -334,6 +357,7 @@ fn found_in(library: &Library, after: Option<u64>) -> Vec<Found> {
         .iter()
         .map(|j| (j.id.as_str(), j.photo_ids.as_slice()))
         .collect();
+    let home = library.home().map(|h| h.1);
     // Not held any longer: choosing covers needs it too.
     let all = smriti::services::journeys::route::summaries(
         &library.dated(),
@@ -344,15 +368,25 @@ fn found_in(library: &Library, after: Option<u64>) -> Vec<Found> {
         .into_iter()
         .map(|s| Found {
             trip: None,
+            not: false,
+            sure: sure(s.days, s.photo_count, s.km),
+            near: near(&journeys, &s.id),
             cover: ids
                 .get(s.id.as_str())
                 .and_then(|ids| crate::story::found_cover(library, &s.id, ids, s.cover_photo_id)),
+            ids: ids
+                .get(s.id.as_str())
+                .map(|ids| ids.iter().copied().collect())
+                .unwrap_or_default(),
+            title: ids
+                .get(s.id.as_str())
+                .and_then(|ids| crate::story::found_title(library, ids, home.as_deref()))
+                .unwrap_or_else(|| match s.title.split_once(" to ") {
+                    // "Home to there" is every trip: say where it went.
+                    Some((_, there)) => there.to_string(),
+                    None => s.title,
+                }),
             id: s.id,
-            // "Home to there" is every trip: say where it went.
-            title: match s.title.split_once(" to ") {
-                Some((_, there)) => there.to_string(),
-                None => s.title,
-            },
             start: s.start,
             end: s.end,
             days: s.days,
@@ -364,6 +398,129 @@ fn found_in(library: &Library, after: Option<u64>) -> Vec<Found> {
     found.sort_by(|a, b| b.start.cmp(&a.start));
     *kept() = after.map(|_| (key, found.clone()));
     found
+}
+
+/// Longer, farther and with more photos: more surely a trip.
+fn sure(days: i64, photos: usize, km: f64) -> f64 {
+    let up_to = |n: f64, most: f64| (n / most).min(1.0);
+    let sure = up_to(days as f64 - 1.0, 4.0) + up_to(photos as f64, 60.0) + up_to(km, 600.0);
+    (sure * 100.0).round() / 100.0
+}
+
+/// Up to four others close enough in time to be the same trip.
+fn near(all: &[Journey], id: &str) -> Vec<String> {
+    let Some(this) = all.iter().find(|j| j.id == id) else {
+        return Vec::new();
+    };
+    let mut near: Vec<&Journey> = all
+        .iter()
+        .filter(|j| j.id != id && answers::near(this, j))
+        .collect();
+    near.sort_by_key(|j| (j.start - this.start).num_seconds().abs());
+    near.into_iter().take(4).map(|j| j.id.clone()).collect()
+}
+
+/// A day of a found trip, to choose where to split it.
+#[derive(Serialize)]
+struct FoundDay {
+    date: NaiveDate,
+    photos: usize,
+    first: i64,
+}
+
+fn found_trip(library: &Library, id: &str) -> anyhow::Result<Journey> {
+    library.journey(id).ok_or_else(|| {
+        anyhow::anyhow!("That trip isn't there any more. Load the page again to carry on.")
+    })
+}
+
+async fn found_days(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Vec<FoundDay>>> {
+    let library = app.need_library()?;
+    let days = blocking(move || {
+        let trip = found_trip(&library, &id)?;
+        let mut days: Vec<FoundDay> = Vec::new();
+        for photo in library.photos(&trip.photo_ids)? {
+            let Some(date) = photo.taken.map(|t| t.date()) else {
+                continue;
+            };
+            match days.last_mut().filter(|d| d.date == date) {
+                Some(day) => day.photos += 1,
+                None => days.push(FoundDay {
+                    date,
+                    photos: 1,
+                    first: photo.id,
+                }),
+            }
+        }
+        Ok(days)
+    })
+    .await?;
+    Ok(Json(days))
+}
+
+/// Keep what the person said about a found trip.
+async fn said(
+    app: App,
+    say: impl FnOnce(&Library) -> anyhow::Result<()> + Send + 'static,
+) -> Answer<Json<Value>> {
+    let library = app.need_library()?;
+    blocking(move || say(&library)).await?;
+    Ok(Json(json!({})))
+}
+
+async fn undo(State(app): State<App>) -> Answer<Json<Value>> {
+    said(app, |l| l.answers.undo()).await
+}
+
+async fn not_a_trip(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Value>> {
+    said(app, move |l| {
+        let trip = found_trip(l, &id)?;
+        l.answers.not_a_trip(&l.dated(), &trip)
+    })
+    .await
+}
+
+async fn a_trip(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Value>> {
+    said(app, move |l| {
+        let trip = found_trip(l, &id)?;
+        l.answers.a_trip(&l.dated(), &trip)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct Split {
+    /// The first day of the second trip.
+    day: NaiveDate,
+}
+
+async fn split(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    Json(split): Json<Split>,
+) -> Answer<Json<Value>> {
+    said(app, move |l| {
+        let trip = found_trip(l, &id)?;
+        l.answers.split(&l.dated(), &trip, split.day)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct Join {
+    with: String,
+}
+
+async fn join(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    Json(join): Json<Join>,
+) -> Answer<Json<Value>> {
+    said(app, move |l| {
+        let (a, b) = (found_trip(l, &id)?, found_trip(l, &join.with)?);
+        l.answers.join(&l.dated(), &a, &b)
+    })
+    .await
 }
 
 async fn photo(State(app): State<App>, Path((id, size)): Path<(i64, String)>) -> Answer<Response> {

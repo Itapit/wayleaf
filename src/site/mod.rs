@@ -482,6 +482,15 @@ pub fn build(
                     down => (t.effort.down_m / 10.0).round() as i64 * 10,
                 }
             });
+        // Nothing to show for this day. The others keep their numbers.
+        let told = day.yours && !(day.title.trim().is_empty() && day.text.trim().is_empty());
+        if there.photos.is_empty()
+            && !told
+            && effort.is_none()
+            && !tickets.iter().any(|t| on(t, day.date))
+        {
+            continue;
+        }
         days.push(context! {
             number => i + 1,
             date => date(day.date, he),

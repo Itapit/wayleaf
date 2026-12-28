@@ -96,7 +96,7 @@ async function first(page: Page, ask: Ask) {
   assert.equal((await ask("state")).portable, true);
   assert.equal((await ask("state")).places, true, "the place names aren't there");
   await page.getByRole("button", { name: "Try it with two sample trips" }).click();
-  await wait("two trips", 180, async () => (await page.getByRole("button", { name: /Make a trip of/ }).count()) === 2);
+  await wait("two trips", 180, async () => (await page.getByRole("button", { name: /Make this trip/ }).count()) === 2);
   await done(ask, "scan", 180);
   say("drew the samples and found both trips");
 
@@ -114,7 +114,7 @@ async function first(page: Page, ask: Ask) {
   say("an iPhone photo opens");
 
   await page.goto(new URL("/", page.url()).href);
-  await page.locator("li").filter({ hasText: "July 2026" }).getByRole("button").click();
+  await page.locator("li").filter({ hasText: "July 2026" }).getByRole("button", { name: /^Make this trip/ }).click();
   await page.getByLabel("Title", { exact: true }).fill("On the drive");
   await page.getByText("Saved", { exact: true }).waitFor();
   trip = new URL(page.url()).pathname.split("/").at(-1)!;
