@@ -5,6 +5,7 @@ pub mod api;
 pub mod app;
 pub mod dates;
 pub mod engine;
+pub mod found;
 pub mod geo;
 pub mod gpx;
 pub mod import;

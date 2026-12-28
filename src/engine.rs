@@ -17,12 +17,13 @@ use serde::{Deserialize, Serialize};
 
 use smriti::db::{Database, ExcludedFolderRepo};
 use smriti::services::geocoding::{GeocodingService, DETAILED_COUNTRY, GEOCODING_VERSION};
-use smriti::services::journeys::{self, Journey};
+use smriti::services::journeys::Journey;
 use smriti::services::path_util::safe_join_relative;
 use smriti::services::places::{self, DownloadError, PlacesIndex};
 use smriti::services::thumbnail::{ThumbnailService, ThumbnailSize};
 
 use crate::dates;
+use crate::found;
 use crate::jobs::Handle;
 
 pub struct Library {
@@ -532,13 +533,14 @@ impl Library {
         None
     }
 
-    /// The trips in the photos, newest first: the times away from home that
-    /// Smriti's engine finds.
+    /// The trips in the photos, newest first ([`found`]).
     pub fn journeys(&self) -> Vec<Journey> {
-        let conn = self.dated();
-        let mut all: Vec<Journey> = journeys::all(&conn).iter().cloned().collect();
-        all.sort_by_key(|j| std::cmp::Reverse(j.start));
-        all
+        found::all(&self.dated())
+            .map(|all| all.to_vec())
+            .unwrap_or_else(|e| {
+                tracing::warn!("couldn't look for trips: {e}");
+                Vec::new()
+            })
     }
 
     pub fn journey(&self, id: &str) -> Option<Journey> {

@@ -1,6 +1,6 @@
 //! The photo folder, its photos, and the trips found in it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::path::PathBuf;
 
@@ -209,6 +209,8 @@ struct Found {
     cover: Option<i64>,
     /// Its way as a line to draw small, `[lon, lat]`.
     sketch: Vec<[f64; 2]>,
+    #[serde(skip)]
+    ids: HashSet<i64>,
 }
 
 async fn found(State(app): State<App>) -> Answer<Json<Vec<Found>>> {
@@ -225,10 +227,13 @@ async fn found(State(app): State<App>) -> Answer<Json<Vec<Found>>> {
             f.trip = made
                 .iter()
                 .find(|t| {
-                    // Made from it, or from dates that hold all of it.
+                    // Made from it, or from dates that hold all of it. Not from
+                    // another trip at that time, which has other photos.
                     t.journey.as_deref() == Some(f.id.as_str())
                         || (t.start.to_string().as_str() <= day(&f.start)
-                            && day(&f.end) <= t.end.to_string().as_str())
+                            && day(&f.end) <= t.end.to_string().as_str()
+                            && (t.journey.is_none()
+                                || t.photos().any(|p| f.ids.contains(&p.photo.id))))
                 })
                 .map(|t| t.id.clone());
         }
@@ -281,6 +286,10 @@ fn found_in(library: &Library, after: Option<u64>) -> Vec<Found> {
             cover: ids
                 .get(s.id.as_str())
                 .and_then(|ids| crate::story::found_cover(library, &s.id, ids, s.cover_photo_id)),
+            ids: ids
+                .get(s.id.as_str())
+                .map(|ids| ids.iter().copied().collect())
+                .unwrap_or_default(),
             id: s.id,
             // "Home to there" is every trip: say where it went.
             title: match s.title.split_once(" to ") {
