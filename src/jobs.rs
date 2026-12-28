@@ -98,7 +98,7 @@ fn normalize_step(raw: &str) -> String {
 }
 
 fn is_library_job(kind: &str) -> bool {
-    matches!(kind, "scan" | "places" | "reread" | "faces")
+    matches!(kind, "scan" | "places" | "reread" | "look" | "faces")
 }
 
 #[derive(Clone)]
@@ -259,7 +259,7 @@ impl Jobs {
             running.retain(|_, (j, _)| {
                 j.state == JobState::Running || j.kind != kind || j.trip != trip
             });
-            if matches!(kind, "scan" | "reread") {
+            if matches!(kind, "scan" | "reread" | "look") {
                 self.lock_timings().steps.clear();
             }
             let job = Job {

@@ -2,7 +2,7 @@
 import type { TripPhoto } from "./api";
 import type { Editing } from "./editing.svelte";
 import { move, type Spot } from "./order";
-import { photo } from "./api";
+import { photo } from "./app.svelte";
 
 class Drag {
   id = $state<number | null>(null);
