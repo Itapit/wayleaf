@@ -197,12 +197,19 @@ async function models(_: Page, ask: Ask) {
   say(`a graphics card: ${models.computer.card?.name ?? "none that helps"}`);
   const day = await ask("trips", { start: "2026-07-12", end: "2026-07-12" });
   const began = Date.now();
-  await ask(`trips/${day.id}/captions`, { with: "local" });
-  const { result } = await done(ask, "captions", 1800);
-  const photos = (await ask(`trips/${day.id}`)).days.flatMap((d: any) => d.photos);
-  say(`the caption model wrote ${result.written} of ${photos.length} captions in ${Math.round((Date.now() - began) / 1000)} s`);
+  // By itself, once the trips that waited for the model have theirs.
+  await wait("the line of trips", 3600, async () => {
+    const { making } = await ask("state");
+    assert.deepEqual(making.stopped, []);
+    return !making.now && !making.waiting.length;
+  });
+  const { days, rev, built } = await ask(`trips/${day.id}`);
+  assert.equal(built.rev, rev);
+  const photos = days.flatMap((d: any) => d.photos);
+  const written = photos.filter((p: any) => p.caption_by === "local").length;
+  say(`the caption model wrote ${written} of ${photos.length} captions in ${Math.round((Date.now() - began) / 1000)} s`);
   for (const p of photos) say(`  ${p.caption_by}: ${p.caption}`);
-  assert.ok(result.written > 0 && result.written <= 3);
+  assert.ok(written > 0 && written <= 3);
 }
 
 const letters = windows ? ["S:", "T:"] : [disk, disk];

@@ -29,6 +29,8 @@ pub struct Settings {
     pub language: String,
     /// Which size of caption model. None: whatever fits the computer.
     pub caption_model: Option<Size>,
+    /// Offer the caption model beside a trip, until someone said not now.
+    pub offer_captions: bool,
 }
 
 impl Default for Settings {
@@ -41,6 +43,7 @@ impl Default for Settings {
             site_budget_mb: 100,
             language: "English".into(),
             caption_model: None,
+            offer_captions: true,
         }
     }
 }

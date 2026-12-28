@@ -6,6 +6,7 @@ mod choose;
 pub mod files;
 pub mod local;
 mod names;
+pub mod run;
 mod said;
 mod spell;
 

@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Plays llama.cpp's server: a caption for every photo, and Hebrew for every line.
+
+A file named `pause` beside it holds the seconds an answer takes.
+"""
+import json
+import re
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+WHAT = [
+    ("jumps over a wave", "קופצת מעל גל"),
+    ("eats an orange ice cream", "אוכלת גלידת תפוזים"),
+    ("builds a castle with shells", "בונה ארמון עם צדפים"),
+    ("sleeps under a striped umbrella", "ישנה מתחת לשמשייה"),
+    ("throws a red ball", "זורקת כדור אדום"),
+    ("feeds two thin cats", "מאכילה שני חתולים"),
+    ("climbs an old wall", "מטפסת על חומה ישנה"),
+    ("ties a blue boat", "קושרת סירה כחולה"),
+    ("paints a wooden door", "צובעת דלת מעץ"),
+    ("waves from the balcony", "מנופפת מהמרפסת"),
+]
+asked = Path("asked")
+
+
+def answer(content):
+    if isinstance(content, str):
+        line = content.strip().splitlines()[-1]
+        for english, hebrew in WHAT:
+            if english in line:
+                return f"ילדה אחת {hebrew}"
+        return "דנה"
+    words = next(c["text"] for c in content if c["type"] == "text")
+    n = int(asked.read_text()) if asked.exists() else 0
+    asked.write_text(str(n + 1))
+    who = re.search(r"People in it: (\w+)", words)
+    return f"{who.group(1) if who else 'A small girl'} {WHAT[n % len(WHAT)][0]}"
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, value):
+        body = json.dumps(value).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.reply({"status": "ok"})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        pause = Path("pause")
+        time.sleep(float(pause.read_text()) if pause.exists() else 0)
+        text = answer(body["messages"][0]["content"])
+        self.reply({"choices": [{"finish_reason": "stop", "message": {"content": text}}]})
+
+    def log_message(self, *_):
+        pass
+
+
+port = int(sys.argv[sys.argv.index("--port") + 1])
+ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

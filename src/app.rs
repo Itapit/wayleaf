@@ -10,6 +10,7 @@ use anyhow::{anyhow, Result};
 use crate::again::{self, Kept};
 use crate::engine::Library;
 use crate::jobs::{Event, Job, Jobs};
+use crate::making::Making;
 use crate::paths::Paths;
 use crate::settings::Settings;
 use crate::trips::{Store, Trip};
@@ -26,6 +27,8 @@ pub struct Inner {
     swapping: Mutex<()>,
     pub trips: Store,
     pub jobs: Jobs,
+    /// Trips whose sites and captions are being made.
+    pub making: Making,
     /// Pages open now, and when the last one closed.
     pub pages: AtomicUsize,
     pub last_page: Mutex<Instant>,
@@ -58,6 +61,7 @@ impl App {
         let settings = Settings::load(&paths);
         Ok(Self(Arc::new(Inner {
             trips: Store::new(&paths.trips),
+            making: Making::new(&paths),
             paths,
             key,
             settings: Mutex::new(settings),
@@ -111,6 +115,7 @@ impl App {
     pub fn open_library(&self, root: &Path) -> Result<Arc<Library>> {
         let library = Arc::new(Library::open(root, &self.not_photos(root))?);
         library.answers.keep_in(self.paths.answers());
+        let _still = self.hold_making();
         self.jobs.stop_all();
         if let Some(old) = self
             .library
@@ -139,15 +144,19 @@ impl App {
         }
     }
 
-    fn ensure_library_idle(&self) -> Result<()> {
-        let busy = self.jobs.list().into_iter().any(|j| {
+    /// Something is going through the photo folder.
+    pub fn reading_photos(&self) -> bool {
+        self.jobs.list().into_iter().any(|j| {
             j.state == crate::jobs::JobState::Running
                 && matches!(
                     j.kind,
                     "scan" | "places" | "reread" | "look" | "faces" | "import"
                 )
-        });
-        if busy {
+        })
+    }
+
+    fn ensure_library_idle(&self) -> Result<()> {
+        if self.reading_photos() {
             anyhow::bail!(
                 "Wayleaf is already checking your photos. Stop that first or wait for it to finish."
             );
@@ -171,15 +180,18 @@ impl App {
             .jobs
             .start("import", Some(trip_id.clone()), move |job| async move {
                 let summary = crate::import::commit_batch(
-                    app,
+                    app.clone(),
                     library,
-                    trip_id,
+                    trip_id.clone(),
                     batch_id,
                     layout,
                     undated_day,
                     job,
                 )
                 .await?;
+                if summary.attached > 0 {
+                    app.make_by_itself(&app.trips.load(&trip_id)?);
+                }
                 Ok(Some(serde_json::to_value(summary)?))
             }))
     }
@@ -319,6 +331,9 @@ impl App {
     /// Let go of the photo folder, do something to its index, and open it
     /// again, whether that worked or not.
     fn with_library_closed(&self, work: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+        // Trips being made go on by themselves after this.
+        let _still = self.hold_making();
+        self.until_still();
         if self.jobs.busy() {
             anyhow::bail!(
                 "Wayleaf is still working on something. Stop that first or wait for it to finish."
@@ -485,7 +500,8 @@ impl App {
     pub fn idle_for(&self) -> Option<std::time::Duration> {
         let quiet = self.pages.load(Ordering::Relaxed) == 0
             && self.seen_a_page.load(Ordering::Relaxed) == 1
-            && !self.jobs.busy();
+            && !self.jobs.busy()
+            && !self.making.working();
         quiet.then(|| {
             self.last_page
                 .lock()
@@ -495,6 +511,8 @@ impl App {
     }
 
     pub fn close(&self) {
+        // For good: what is left goes on at the next start.
+        std::mem::forget(self.hold_making());
         self.jobs.stop_all();
         if let Some(library) = self.library() {
             library.close();

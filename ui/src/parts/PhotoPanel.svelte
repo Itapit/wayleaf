@@ -16,7 +16,9 @@
   const pos = $derived(allPhotos.findIndex((x) => x.id === id));
   const canPrev = $derived(pos > 0);
   const canNext = $derived(pos >= 0 && pos < allPhotos.length - 1);
-  const job = $derived(app.running("captions", editing.trip.id));
+  const now = $derived(app.making.now);
+  const job = $derived(now?.photo && now.photo === p?.hash ? app.jobs.find((j) => j.id === now.job) : undefined);
+  const waiting = $derived(app.making.waiting.some((w) => w.trip === editing.trip.id && w.photo === p?.hash));
   let settings = $state<Settings | null>(null);
   let cropping = $state(false);
   void app.attempt(async () => (settings = await ask<Settings>("settings")));
@@ -87,7 +89,8 @@
       maxlength="400"
       bind:value={p.caption}
       oninput={() => {
-        p.caption_by = p.caption.trim() ? "you" : null;
+        // Also when nothing is left: then it stays without one.
+        p.caption_by = "you";
         editing.changed();
       }}
     ></textarea>
@@ -96,6 +99,8 @@
 
   {#if job}
     <div class="caption-job"><Working {job} /></div>
+  {:else if waiting}
+    <p class="quiet by" role="status">Its caption is written next.</p>
   {:else if !yours && !p.missing && settings?.models.pen.installed}
     <div class="caption-actions">
       <button class="button small" onclick={writeCaption}>

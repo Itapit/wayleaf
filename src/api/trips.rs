@@ -18,7 +18,7 @@ use crate::import::{self, FolderLayout, StagedFile};
 use crate::jobs::{Event, Job};
 use crate::story::{self, layout, From};
 use crate::trips::edit::Edit;
-use crate::trips::{files, relink, Built, Style, Track, Trip};
+use crate::trips::{files, Built, Style, Track, Trip};
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -139,6 +139,7 @@ async fn make(State(app): State<App>, Json(what): Json<Make>) -> Answer<Json<Tri
         app.jobs.send(Event::Trip {
             id: trip.id.clone(),
         });
+        app.make_by_itself(&trip);
         Ok(trip)
     })
     .await?;
@@ -146,35 +147,7 @@ async fn make(State(app): State<App>, Json(what): Json<Make>) -> Answer<Json<Tri
 }
 
 async fn one(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Trip>> {
-    let trip = blocking(move || {
-        let mut trip = app.trips.load(&id)?;
-        if let Some(library) = app.library() {
-            let mut fresh = trip.clone();
-            let places_before: Vec<_> = fresh
-                .photos()
-                .map(|p| (p.photo.city.clone(), p.photo.country.clone()))
-                .collect();
-            if relink(&mut fresh, &library)? {
-                let places_after: Vec<_> = fresh
-                    .photos()
-                    .map(|p| (p.photo.city.clone(), p.photo.country.clone()))
-                    .collect();
-                if places_after != places_before {
-                    if let Ok(folder) = app.trips.folder(&id) {
-                        let tracks = story::read_tracks(&folder, &fresh);
-                        let _ = story::retell(&library, &mut fresh, &tracks);
-                    }
-                }
-                trip = match app.trips.renew(&trip, fresh)? {
-                    Some(fresh) => fresh,
-                    None => app.trips.load(&id)?,
-                };
-            }
-        }
-        Ok(trip)
-    })
-    .await?;
-    Ok(Json(trip))
+    Ok(Json(blocking(move || app.current_trip(&id)).await?))
 }
 
 /// Change a trip and tell the other pages.
@@ -206,6 +179,8 @@ async fn save(
 }
 
 async fn delete(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Value>> {
+    app.forget_making(&id);
+    app.jobs.end("captions", &id).await;
     // A site still being made would put its folder back.
     app.jobs.end("build", &id).await;
     blocking(move || {
@@ -240,11 +215,13 @@ async fn dates(
     Json(to): Json<Dates>,
 ) -> Answer<Json<Trip>> {
     let library = app.need_library()?;
+    let own = app.clone();
     change(app, id, Some(to.rev), move |app, trip| {
         let tracks = story::read_tracks(&app.trips.folder(&trip.id)?, trip);
         story::change_dates(&library, trip, to.start, to.end, &tracks)
     })
     .await
+    .inspect(|trip| own.make_by_itself(trip))
 }
 
 /// Every photo from the trip's days, chosen or not.
@@ -275,6 +252,7 @@ async fn add_photos(
     Json(what): Json<AddPhotos>,
 ) -> Answer<Json<Trip>> {
     let library = app.need_library()?;
+    let own = app.clone();
     change(app, id, what.rev, move |app, trip| {
         let found = library.photos(&what.photo_ids)?;
         let items: Vec<(Photo, Option<NaiveDate>)> = found
@@ -297,6 +275,7 @@ async fn add_photos(
         Ok(())
     })
     .await
+    .inspect(|trip| own.make_by_itself(trip))
 }
 
 async fn import_start(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Value>> {

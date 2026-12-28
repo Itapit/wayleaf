@@ -1,7 +1,7 @@
 // Starts a real Wayleaf on drawn samples, and a real browser at it.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
@@ -88,6 +88,18 @@ async function run(home: string, env: Record<string, string> = {}) {
   };
   return { address: `http://127.0.0.1:${port}`, key, stop };
 }
+
+/** Something that plays the caption model, and takes this many seconds for each answer. */
+export function installModel(home: string, seconds: number) {
+  const ai = join(home, "WayleafData", "ai");
+  const assistant = join(ai, "assistant");
+  mkdirSync(assistant, { recursive: true });
+  cpSync("../tests/data/llama-server", join(assistant, "llama-server"));
+  chmodSync(join(assistant, "llama-server"), 0o755);
+  for (const file of ["Qwen3.5-4B-Q4_K_M.gguf", "Qwen3.5-4B-eyes.gguf", "Hy-MT3-7B-Q4_K_M.gguf"]) writeFileSync(join(ai, file), "");
+  answersTake(home, seconds);
+}
+export const answersTake = (home: string, seconds: number) => writeFileSync(join(home, "WayleafData", "ai", "assistant", "pause"), String(seconds));
 
 /** `fresh` is a folder that no Wayleaf has read yet. */
 export async function start({ fresh = false, env = {} }: { fresh?: boolean; env?: Record<string, string> } = {}): Promise<Running> {

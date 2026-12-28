@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 
 use crate::app::App;
 use crate::engine::Library;
-use crate::jobs::Handle;
+use crate::jobs::{Event, Handle, Job};
 use crate::paths::write_atomic;
 use crate::story::{self, shape};
 use crate::trips::{Built, MapDetail, Shape, Style, Ticket, TicketKind, Trip, TripPhoto};
@@ -666,6 +666,21 @@ pub fn build_home(trips_dir: &Path, trips: &[Trip], title: &str) -> Result<Built
 }
 
 /// Make a trip's site and note it on the trip.
+/// Make a trip's site in the background.
+pub fn start(app: &App, id: &str) -> Job {
+    let (own, trip) = (app.clone(), id.to_string());
+    app.jobs
+        .start("build", Some(id.into()), move |job| async move {
+            let built = tokio::task::spawn_blocking({
+                let (own, trip) = (own.clone(), trip.clone());
+                move || build_and_note(&own, &trip, &job)
+            })
+            .await??;
+            own.jobs.send(Event::Trip { id: trip });
+            Ok(Some(serde_json::to_value(built.built)?))
+        })
+}
+
 pub fn build_and_note(app: &App, id: &str, job: &Handle) -> Result<Trip> {
     let library = app.need_library()?;
     let trip = app.trips.load(id)?;

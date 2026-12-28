@@ -431,7 +431,7 @@
       grid-auto-columns: 1fr;
       grid-auto-flow: column;
       gap: 0;
-      height: var(--foot);
+      height: var(--nav);
       padding: 0 0.25rem env(safe-area-inset-bottom, 0px);
       border-top: 1px solid var(--line);
       background: var(--page);
