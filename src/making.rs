@@ -569,8 +569,8 @@ async fn how_it_ended(app: &App, id: u64) -> JobState {
     }
 }
 
-/// A trip as it is now, with its photos found again in the open folder.
 impl App {
+    /// A trip as it is now, with its photos found again in the open folder.
     pub fn current_trip(&self, id: &str) -> Result<Trip> {
         let trip = self.trips.load(id)?;
         let Some(library) = self.library() else {

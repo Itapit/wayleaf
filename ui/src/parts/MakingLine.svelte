@@ -26,7 +26,7 @@
   <div class="making" role="status">
     <div class="track"><div style:transform="scaleX({counted ? counted.done / counted.total : 0})"></div></div>
     <p>
-      {now.stopping ? "Stopping" : doing}
+      {#if now.stopping}Stopping{:else}<span class="long">{doing}</span><span class="short">{now.stage === "captions" ? "Captions for" : "Site for"}</span>{/if}
       <a href="/trip/{now.trip}" {@attach link}><bdi>{now.title}</bdi></a>
     </p>
     <span class="quiet">
@@ -84,7 +84,16 @@
     min-height: 2.2rem;
     padding: 0.2rem 0.7rem;
   }
+  .short {
+    display: none;
+  }
   @media (max-width: 40rem) {
+    .long {
+      display: none;
+    }
+    .short {
+      display: inline;
+    }
     .making {
       left: 0;
       gap: 0.4rem;

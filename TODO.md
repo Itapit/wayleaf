@@ -109,7 +109,7 @@ who is in it (`question` in `src/ai/captions.rs`). So no caption can name anyone
 - **Check:** compare before and after on public photos in both languages, and put the lines in the pull request. Tests: a
   wrong or unnamed person is never named, a day never goes over its number, and places aren't repeated.
 
-### [ ] 24. A trip makes itself
+### [x] 24. A trip makes itself
 
 After 22, which shows the result, and 23, or it would fill trips with captions nobody wants.
 

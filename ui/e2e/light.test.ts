@@ -29,6 +29,14 @@ before(async () => {
     while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 200));
   });
   trip = (await api("trips", { start: "2026-07-11", end: "2026-07-13" })).body.id;
+  // It makes its site first, which writes in the same file.
+  await app.page.evaluate(async () => {
+    for (;;) {
+      const { making } = await (await fetch("/api/state")).json();
+      if (!making.now && !making.waiting.length) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  });
   // A trip from before, when Claude and Vercel existed.
   const file = join(app.home, "Trips", trip, "trip.json");
   const saved = JSON.parse(readFileSync(file, "utf8"));
@@ -52,7 +60,7 @@ test("the same light pages on a computer set to dark, with no Claude or Vercel i
       ["one photo", "/#photo-1", "dialog aside h2"],
       ["trips", "/trips", "h1, h2"],
       ["settings", "/settings", "text=On this computer"],
-      ["trip", `/trip/${trip}`, "text=/add the caption model|Write them on this computer/"],
+      ["trip", `/trip/${trip}`, "text=/It downloads/"],
       ["photo", "", "label:has-text('Caption')"],
       ["all trips", "/trips/site", "main iframe"],
     ] as const) {
