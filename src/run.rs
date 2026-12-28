@@ -66,7 +66,7 @@ pub async fn run(options: Options) -> Result<()> {
         return Ok(());
     }
 
-    let app = App::new(paths, new_key(), crate::secrets::Secrets::new())?;
+    let app = App::new(paths, new_key())?;
     let listener = server::listen(options.port.unwrap_or(PORT)).await?;
     let running = Running {
         port: listener.local_addr()?.port(),

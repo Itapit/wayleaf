@@ -28,16 +28,6 @@
       }
     }
   }
-  let given = $state({ claude: "", vercel: "" });
-  async function keep(which: "claude" | "vercel") {
-    const kept = await app.attempt(() => ask<{ stored: boolean }>(`keys/${which}`, { key: given[which] }, "PUT"));
-    if (!kept) return;
-    given[which] = "";
-    app.say(kept.stored ? "Saved in this computer's key store." : "Kept until Wayleaf closes: this computer has no key store.");
-    void load();
-  }
-  const forget = (which: "claude" | "vercel") => app.attempt(async () => { await ask(`keys/${which}`, undefined, "DELETE"); await load(); });
-
   const models = [
     { id: "eye", name: "See what photos show", why: "Better photo choices, covers and pages. Looks for beaches, mountains, sunsets and more." },
     { id: "pen", name: "Write captions", why: "Writes a line under each photo. It takes a few seconds a photo, more on an older computer, and you can stop it any time." },
@@ -53,10 +43,6 @@
   const better = $derived(
     s && !s.caption_model && s.models.pen.installed && s.models.fits !== s.models.size ? s.models : null,
   );
-  const keys = $derived(([
-    { id: "vercel", name: "Vercel token", where: "https://vercel.com/account/settings/tokens", why: "Needed to publish. Make one on Vercel's site and paste it here." },
-    { id: "claude", name: "Claude key", where: "https://platform.claude.com/settings/keys", why: "Only for trips where you let Claude help. Claude Opus 5.6 keeps what it's sent for 30 days." },
-  ] as const).filter((k) => k.id !== "claude" || s?.claude_on));
 </script>
 
 <svelte:head><title>Settings | Wayleaf</title></svelte:head>
@@ -122,29 +108,6 @@
     </section>
 
     <section>
-      <h2>Keys</h2>
-      <p class="quiet">Kept in this computer's own key store, not on the drive. On another computer you add them again.</p>
-      {#each keys as k (k.id)}
-        <div class="item">
-          <div>
-            <h3>{k.name}</h3>
-            <p class="quiet">{k.why} <a class="get-link" href={k.where} target="_blank" rel="noopener noreferrer">Get one</a></p>
-          </div>
-          {#if s[k.id]}
-            <span class="have"><Icon name="check" size={18} />Added</span>
-            <button class="button bare" onclick={() => forget(k.id)}>Remove</button>
-          {/if}
-        </div>
-        {#if !s[k.id]}
-          <form onsubmit={(e) => { e.preventDefault(); void keep(k.id); }}>
-            <input class="field" type="password" autocomplete="off" spellcheck="false" aria-label={k.name} placeholder="Paste it here" bind:value={given[k.id]} />
-            <button class="button" disabled={!given[k.id].trim()}>Save</button>
-          </form>
-        {/if}
-      {/each}
-    </section>
-
-    <section>
       <div class="sec-head">
         <h2>Sites</h2>
         {#if siteSaved}<span class="have" role="status"><Icon name="check" size={16} />Saved</span>{/if}
@@ -156,10 +119,6 @@
       <label class="line">
         <span>Biggest size of a trip's site, in MB</span>
         <input class="field num" type="number" min="5" max="100" value={s.site_budget_mb} onchange={(e) => change({ site_budget_mb: Number(e.currentTarget.value) || 20 }, true)} />
-      </label>
-      <label class="line">
-        <span>Vercel team<small class="quiet">Empty for your own account</small></span>
-        <input class="field" value={s.vercel_team} onchange={(e) => change({ vercel_team: e.currentTarget.value }, true)} />
       </label>
     </section>
 
@@ -209,9 +168,6 @@
   .item div {
     flex: 1 1 18rem;
   }
-  .get-link {
-    white-space: nowrap;
-  }
   .more {
     display: flex;
     flex-wrap: wrap;
@@ -226,11 +182,6 @@
     gap: 0.35rem;
     color: var(--leaf);
     font-size: 0.9375rem;
-  }
-  form {
-    display: flex;
-    gap: 0.5rem;
-    margin-top: 0.6rem;
   }
   .line {
     display: grid;

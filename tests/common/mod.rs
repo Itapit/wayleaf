@@ -96,12 +96,7 @@ pub async fn app() -> (App, tempfile::TempDir) {
 
 pub fn app_on(library: Arc<Library>) -> (App, tempfile::TempDir) {
     let home = tempfile::tempdir().unwrap();
-    let app = App::new(
-        Paths::under(home.path()),
-        "test-key".into(),
-        wayleaf::secrets::Secrets::in_memory(),
-    )
-    .unwrap();
+    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     *app.library.write().unwrap() = Some(library);
     (app, home)
 }

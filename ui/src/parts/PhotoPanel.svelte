@@ -22,13 +22,10 @@
   void app.attempt(async () => (settings = await ask<Settings>("settings")));
 
   const sizes: [Size, string][] = [["auto", "Fits in"], ["wide", "Full width"], ["small", "Small"]];
-  const from = { you: "", local: "Written by the model on this computer", claude: "Written by an online model", facts: "Put together from the place and time" };
+  const from = { you: "", local: "Written by the model on this computer", facts: "Put together from the place and time" };
   const yours = $derived(!!p?.caption && p.caption_by === "you");
-  const canClaude = $derived(
-    !!p && !!settings?.claude_on && settings.claude && editing.trip.external.allowed && editing.trip.external.approved.includes(p.id),
-  );
 
-  async function writeCaption(kind: "local" | "claude" | "facts") {
+  async function writeCaption(kind: "local" | "facts") {
     if (!p) return;
     await editing.save();
     if (editing.saving !== "saved") return;
@@ -108,11 +105,6 @@
       {:else}
         <button class="button small" onclick={() => writeCaption("facts")}>
           <Icon name="wand" size={16} />{p.caption ? "Fill in again" : "Fill in place and time"}
-        </button>
-      {/if}
-      {#if canClaude}
-        <button class="button small" onclick={() => writeCaption("claude")}>
-          {p.caption ? "Ask Claude again" : "Write with Claude"}
         </button>
       {/if}
     </div>

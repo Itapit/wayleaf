@@ -366,29 +366,6 @@ fn templates() -> Environment<'static> {
     env
 }
 
-/// How the hosting should serve it. Photos never change under their names;
-/// search engines stay out unless the person wants them in.
-fn hosting(searchable: bool) -> serde_json::Value {
-    let mut all = vec![
-        serde_json::json!({ "key": "X-Content-Type-Options", "value": "nosniff" }),
-        serde_json::json!({ "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }),
-        serde_json::json!({ "key": "Content-Security-Policy", "value":
-            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'" }),
-    ];
-    if !searchable {
-        all.push(serde_json::json!({ "key": "X-Robots-Tag", "value": "noindex, nofollow" }));
-    }
-    serde_json::json!({
-        "$schema": "https://openapi.vercel.sh/vercel.json",
-        "headers": [
-            { "source": "/(.*)", "headers": all },
-            { "source": "/(img|assets)/(.*)", "headers": [
-                { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
-            ]},
-        ],
-    })
-}
-
 pub fn folder(trips: &Path, id: &str) -> PathBuf {
     trips.join(id).join("site")
 }
@@ -407,7 +384,7 @@ pub fn build(
     let (name, ink, own) = look(style);
     let shape = shape::chosen(trip);
 
-    // The photos get what the page, fonts and shared picture leave.
+    // The photos get what the page and fonts leave.
     let pictures = pictures::make_all(
         library,
         trip,
@@ -522,18 +499,7 @@ pub fn build(
             }
         });
 
-    let share = match &pictures.cover {
-        Some(cover) => {
-            let bytes = pictures::share(&folder.dir, cover)?;
-            Some(folder.put_named("share", "jpg", &bytes)?)
-        }
-        None => None,
-    };
     folder.put("icon.svg", include_bytes!("look/icon.svg"))?;
-    folder.put(
-        "vercel.json",
-        &serde_json::to_vec_pretty(&hosting(trip.searchable))?,
-    )?;
     let env = templates();
     let (build, sheet) = build_of(shape);
     let css = folder.put_look(&format!("{ink}{}", sheet.unwrap_or(own)))?;
@@ -549,9 +515,6 @@ pub fn build(
         intro => value(paragraphs(&trip.intro)),
         cover => value(&pictures.cover),
         cover_alt => trip.cover_photo().map(|p| alt(p, he)),
-        share => &share,
-        // Filled in when it is published, as only then the address is known.
-        address => trip.published.as_ref().map(|p| p.url.trim_end_matches('/').to_string()),
         searchable => trip.searchable,
         css,
         js,
@@ -584,32 +547,12 @@ fn ridge_of(trips: &Path, trip: &Trip) -> Option<String> {
     map::profile(trip, &story::day_tracks(trip, &gpx, &all)).map(|p| p.area)
 }
 
-/// Which trips the home site shows, and where they lead.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Home {
-    /// Every trip with a site, linked in its folder: for looking at here.
-    Preview,
-    /// Published trips only, at their addresses.
-    Published,
+pub fn home_folder(trips: &Path) -> PathBuf {
+    trips.join(".home").join("preview")
 }
 
-impl Home {
-    pub fn folder(self, trips: &Path) -> PathBuf {
-        trips.join(".home").join(match self {
-            Home::Preview => "preview",
-            Home::Published => "site",
-        })
-    }
-}
-
-/// Make the site that holds all trips.
-pub fn build_home(
-    trips_dir: &Path,
-    trips: &[Trip],
-    title: &str,
-    kind: Home,
-    address: Option<&str>,
-) -> Result<Built> {
+/// Make the site that holds all trips, linked in their folders.
+pub fn build_home(trips_dir: &Path, trips: &[Trip], title: &str) -> Result<Built> {
     #[derive(Serialize)]
     struct Card {
         title: String,
@@ -626,7 +569,7 @@ pub fn build_home(
         /// The walk's own hills, along the bottom of its cover.
         ridge: Option<String>,
     }
-    let mut folder = Folder::new(kind.folder(trips_dir))?;
+    let mut folder = Folder::new(home_folder(trips_dir))?;
     std::fs::create_dir_all(folder.dir.join("img"))?;
     let mut years: Vec<(i32, Vec<Card>)> = Vec::new();
     let mut places = Vec::new();
@@ -634,11 +577,7 @@ pub fn build_home(
     let mut used = HashSet::new();
     for trip in trips {
         let site = self::folder(trips_dir, &trip.id);
-        let href = match (kind, &trip.published) {
-            (Home::Preview, _) => format!("../../{}/site/index.html", trip.id),
-            (Home::Published, Some(p)) => p.url.clone(),
-            (Home::Published, None) => continue,
-        };
+        let href = format!("../../{}/site/index.html", trip.id);
         let Some(built) = trip
             .built
             .as_ref()
@@ -705,10 +644,6 @@ pub fn build_home(
     let css = folder.put_look(include_str!("look/home.css"))?;
     folder.put("icon.svg", include_bytes!("look/icon.svg"))?;
     let searchable = trips.iter().all(|t| t.searchable) && count > 0;
-    folder.put(
-        "vercel.json",
-        &serde_json::to_vec_pretty(&hosting(searchable))?,
-    )?;
     let he = is_hebrew(title);
     let page = templates().get_template("home")?.render(context! {
         title,
@@ -719,7 +654,6 @@ pub fn build_home(
         count,
         photos,
         searchable,
-        address => address.map(|a| a.trim_end_matches('/').to_string()),
     })?;
     folder.put("index.html", page.as_bytes())?;
     folder.sweep()?;

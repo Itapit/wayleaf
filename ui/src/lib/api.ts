@@ -223,7 +223,7 @@ export interface StagedFile {
 
 export interface TripPhoto extends Photo {
   caption: string;
-  caption_by: "you" | "local" | "claude" | "facts" | null;
+  caption_by: "you" | "local" | "facts" | null;
   crop: Crop | null;
   size: Size;
   missing: boolean;
@@ -268,13 +268,6 @@ export interface Built {
   photos: number;
 }
 
-export interface Published {
-  at: string;
-  rev: number;
-  project: string;
-  url: string;
-}
-
 export interface Trip {
   id: string;
   rev: number;
@@ -293,9 +286,7 @@ export interface Trip {
   tracks: Track[];
   map: "exact" | "rough" | "off";
   searchable: boolean;
-  external: { allowed: boolean; approved: number[] };
   built: Built | null;
-  published: Published | null;
 }
 
 export interface Card {
@@ -309,9 +300,7 @@ export interface Card {
   cover: number | null;
   sketch: [number, number][];
   changed_since_built: boolean;
-  changed_since_published: boolean;
   built: Built | null;
-  published: Published | null;
 }
 
 export type Shape = "story" | "strip" | "wall" | "atlas";
@@ -322,8 +311,6 @@ export interface Settings {
   home_title: string;
   site_budget_mb: number;
   language: string;
-  external_model: string;
-  vercel_team: string;
   /** null: whatever fits the computer. */
   caption_model: ModelSize | null;
   models: {
@@ -335,10 +322,6 @@ export interface Settings {
     computer: { memory: number; free: number; cores: number };
     unused: number;
   };
-  /** Whether Claude is offered at all. Put away for now. */
-  claude_on: boolean;
-  claude: boolean;
-  vercel: boolean;
 }
 
 export interface Model {

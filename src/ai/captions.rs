@@ -1,31 +1,25 @@
-//! Writing a trip's captions and day texts, with the model on this computer,
-//! with Claude, or with no model at all.
+//! Writing a trip's captions with the model on this computer, or with no model
+//! at all.
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::PathBuf;
 
-use anyhow::{bail, Context, Result};
-use chrono::{NaiveDate, NaiveDateTime, Timelike};
+use anyhow::{Context, Result};
+use chrono::{NaiveDateTime, Timelike};
 use serde::{Deserialize, Serialize};
 
-use super::claude::{Claude, Sent};
 use super::local::{translated, Local};
 use crate::app::App;
 use crate::engine::{Library, Seen};
 use crate::jobs::{Event, Handle};
-use crate::trips::{By, Style, Trip, TripPhoto};
+use crate::trips::{By, TripPhoto};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum With {
     Local,
-    Claude,
     Facts,
 }
-
-/// The most photos in one request to Claude.
-const AT_ONCE: usize = 8;
 
 /// English captions finished by the vision model and waiting for translation.
 /// Saved in the trip's folder so stopping a Hebrew job halfway keeps finished work.
@@ -65,34 +59,6 @@ pub fn part_of_day(taken: NaiveDateTime) -> &'static str {
         18..=21 => "in the evening",
         _ => "at night",
     }
-}
-
-fn about(p: &TripPhoto) -> String {
-    let place = p.photo.city.as_deref();
-    let when = p.photo.taken.map(part_of_day);
-    match (place, when) {
-        (Some(place), Some(when)) => format!("{place}, {when}"),
-        (Some(place), None) => place.to_string(),
-        (None, Some(when)) => when.to_string(),
-        (None, None) => "no place or time known".into(),
-    }
-}
-
-fn rules(style: Style, language: &str) -> String {
-    let voice = match style {
-        Style::Trek => "It was a trek. Plain and physical: ground, weather, light, effort.",
-        Style::Beach => "It was a slow time by the sea. Calm and short.",
-        Style::City => "It was a city trip. Specific about streets, buildings and food.",
-        Style::Road => "It was a road trip. A sense of moving on.",
-        Style::Classic => "Warm and plain.",
-    };
-    format!(
-        "You write captions for someone's own trip journal, in {language}. {voice} \
-         Say what is in the photo in 4 to 12 words, the way a friend would write it under a picture in an album. \
-         Only what can be seen, or what you are told about place and time. \
-         Never guess names, feelings, relationships, ages or where people are from. \
-         Never begin with \"A photo of\", \"This image\" or the like. No hashtags, no emoji, no quotation marks, no dashes."
-    )
 }
 
 /// What the small model is asked. It does best with one plain question, and
@@ -222,18 +188,7 @@ fn open(p: &TripPhoto) -> bool {
 
 /// Whether the photo already has a caption written by a model.
 fn has_model_caption(p: &TripPhoto) -> bool {
-    !p.caption.is_empty() && matches!(p.caption_by, Some(By::Local | By::Claude))
-}
-
-/// Which photos Claude may see: only with leave for this trip, and only
-/// those approved one by one.
-pub fn approved(trip: &Trip) -> Vec<&TripPhoto> {
-    if !trip.external.allowed {
-        return Vec::new();
-    }
-    trip.photos()
-        .filter(|p| trip.external.approved.contains(&p.photo.id))
-        .collect()
+    !p.caption.is_empty() && p.caption_by == Some(By::Local)
 }
 
 pub struct Writer {
@@ -270,7 +225,6 @@ impl Writer {
         match with {
             With::Facts => p.caption.is_empty(),
             With::Local => !has_model_caption(p),
-            With::Claude => p.caption.is_empty() || p.caption_by != Some(By::Claude),
         }
     }
 
@@ -282,24 +236,6 @@ impl Writer {
             if let Some(p) = trip.photos_mut().find(|p| p.photo.id == id && open(p)) {
                 p.caption = text;
                 p.caption_by = Some(by);
-            }
-            Ok(())
-        })?;
-        self.app.jobs.send(Event::Trip {
-            id: self.trip.clone(),
-        });
-        Ok(())
-    }
-
-    fn day(&self, date: NaiveDate, text: String) -> Result<()> {
-        if text.is_empty() {
-            return Ok(());
-        }
-        self.app.trips.change(&self.trip, None, |trip| {
-            if let Some(day) = trip.days.iter_mut().find(|d| d.date == date && !d.yours) {
-                day.text = text;
-                // Kept through later changes, like words of one's own.
-                day.yours = true;
             }
             Ok(())
         })?;
@@ -491,106 +427,6 @@ impl Writer {
             Some(facts) => self.caption(p.photo.id, facts, By::Facts),
             None => Ok(()),
         }
-    }
-
-    pub async fn with_claude(
-        &self,
-        library: &Library,
-        claude: &Claude,
-        job: &Handle,
-    ) -> Result<usize> {
-        let trip = self.app.trips.load(&self.trip)?;
-        let allowed: Vec<i64> = approved(&trip).iter().map(|p| p.photo.id).collect();
-        if allowed.is_empty() {
-            bail!("Approve the photos Claude may see first");
-        }
-        if let Some(target) = self.photo {
-            if !allowed.contains(&target) {
-                bail!("Approve this photo for Claude first");
-            }
-        }
-        let rules = rules(trip.told_as(), &self.language);
-        let eligible: Vec<i64> = trip
-            .photos()
-            .filter(|p| allowed.contains(&p.photo.id) && self.wants(p, With::Claude))
-            .map(|p| p.photo.id)
-            .collect();
-        let total = eligible.len() as u64;
-        if total == 0 {
-            return Ok(0);
-        }
-        let (mut done, mut n) = (0, 0);
-        for day in &trip.days {
-            let photos: Vec<&TripPhoto> = day
-                .photos
-                .iter()
-                .filter(|p| eligible.contains(&p.photo.id))
-                .collect();
-            for group in photos.chunks(AT_ONCE) {
-                job.check()?;
-                job.step("Claude is writing captions", done, total);
-                // Asked again right before each request: leave can be taken
-                // back while this runs.
-                let now = self.app.trips.load(&self.trip)?;
-                let still: Vec<i64> = approved(&now).iter().map(|p| p.photo.id).collect();
-                let group: Vec<&TripPhoto> = group
-                    .iter()
-                    .copied()
-                    .filter(|p| still.contains(&p.photo.id))
-                    .collect();
-                if group.is_empty() {
-                    continue;
-                }
-                let mut sent = Vec::with_capacity(group.len());
-                for p in &group {
-                    sent.push(Sent {
-                        jpeg: picture(library, p)?,
-                        about: about(p),
-                    });
-                }
-                self.log(&group, &sent)?;
-                let about_day = if day.title.is_empty() {
-                    "One day of the trip.".to_string()
-                } else {
-                    format!("The day: {}.", day.title)
-                };
-                let words = claude.write(&rules, &about_day, &sent).await?;
-                for (p, text) in group.iter().zip(&words.captions) {
-                    let text = tidy(text);
-                    n += usize::from(!text.is_empty());
-                    self.caption(p.photo.id, text, By::Claude)?;
-                }
-                if self.photo.is_none() && !day.yours {
-                    self.day(day.date, words.story.trim().replace(" — ", ", "))?;
-                }
-                done += group.len() as u64;
-            }
-        }
-        Ok(n)
-    }
-
-    /// What left this computer, kept with the trip for the person to read.
-    fn log(&self, photos: &[&TripPhoto], sent: &[Sent]) -> Result<()> {
-        let file = self
-            .app
-            .trips
-            .folder(&self.trip)?
-            .join("sent-to-claude.txt");
-        let mut out = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(file)?;
-        let now = chrono::Local::now().format("%Y-%m-%d %H:%M");
-        for (p, s) in photos.iter().zip(sent) {
-            writeln!(
-                out,
-                "{now}  {}  as a {} KB copy, with the words \"{}\"",
-                p.photo.path,
-                s.jpeg.len() / 1000,
-                s.about
-            )?;
-        }
-        Ok(())
     }
 }
 

@@ -14,7 +14,6 @@ use wayleaf::engine::Library;
 use wayleaf::jobs::Handle;
 use wayleaf::paths::Paths;
 use wayleaf::samples::with_camera;
-use wayleaf::secrets::Secrets;
 
 type At = (f64, f64);
 
@@ -289,7 +288,7 @@ async fn an_answer_outlives_a_scan_a_restart_and_a_fresh_index() {
     let home = tempfile::tempdir().unwrap();
     let start = || {
         let paths = Paths::under(home.path());
-        App::new(paths, "test-key".into(), Secrets::in_memory()).unwrap()
+        App::new(paths, "test-key".into()).unwrap()
     };
     drop(found.library);
 

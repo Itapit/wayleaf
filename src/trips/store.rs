@@ -142,7 +142,7 @@ impl Store {
         Ok(trip)
     }
 
-    /// Note something about the trip (built, published) that isn't a change
+    /// Note something about the trip (built) that isn't a change
     /// to the trip itself.
     pub fn note(&self, id: &str, note: impl FnOnce(&mut Trip)) -> Result<Trip> {
         let _one = self.writing.lock().unwrap_or_else(|e| e.into_inner());
@@ -164,12 +164,9 @@ impl Store {
         let numbers = |t: &Trip| t.photos().map(|p| p.photo.id).collect::<Vec<_>>();
         if numbers(before) != numbers(&fresh) {
             fresh.rev = before.rev + 1;
-            // The sites made of it are as good as they were.
+            // The site made of it is as good as it was.
             if let Some(built) = fresh.built.as_mut().filter(|b| b.rev == before.rev) {
                 built.rev = fresh.rev;
-            }
-            if let Some(sent) = fresh.published.as_mut().filter(|p| p.rev == before.rev) {
-                sent.rev = fresh.rev;
             }
         }
         self.write(&fresh)?;
@@ -229,9 +226,9 @@ impl Store {
 /// Point a trip's photos at the index as it is now. Returns whether any moved.
 ///
 /// A new index gives every photo another number, and the numbers overlap: 1
-/// may be 2 now, and 2 be 3. So the cover and the approved photos are looked
-/// up once, by their old numbers. A photo that isn't found gets a number no
-/// index uses, or it would be taken for whichever photo has its old one now.
+/// may be 2 now, and 2 be 3. So the cover is looked up once, by its old
+/// number. A photo that isn't found gets a number no index uses, or it would
+/// be taken for whichever photo has its old one now.
 pub fn relink(trip: &mut Trip, library: &Library) -> Result<bool> {
     let ids: Vec<i64> = trip.photos().map(|p| p.photo.id).collect();
     let now: HashMap<i64, Photo> = library
@@ -268,8 +265,5 @@ pub fn relink(trip: &mut Trip, library: &Library) -> Result<bool> {
     }
     let number = |id: i64| numbers.get(&id).copied().unwrap_or(id);
     trip.cover = trip.cover.map(number);
-    for id in &mut trip.external.approved {
-        *id = number(*id);
-    }
     Ok(changed)
 }

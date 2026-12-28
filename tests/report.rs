@@ -16,12 +16,7 @@ async fn report_has_counts_and_timings_and_never_leaks_private_data() {
     common::copy_dir(&common::samples().photos, &secret_root);
 
     let home = tempfile::tempdir().unwrap();
-    let app = App::new(
-        Paths::under(home.path()),
-        "test-key".into(),
-        wayleaf::secrets::Secrets::in_memory(),
-    )
-    .unwrap();
+    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     let library: Arc<Library> = app.open_library(&secret_root).unwrap();
     let job = app.scan().unwrap();
     for _ in 0..300 {
