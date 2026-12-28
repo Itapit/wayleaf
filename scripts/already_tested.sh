@@ -10,6 +10,13 @@ git rev-parse -q --verify "HEAD^2" >/dev/null || no "not a merge"
 [ "$(git rev-parse "HEAD^{tree}")" = "$(git rev-parse "HEAD^2^{tree}")" ] || no "main had moved on"
 git diff --quiet "HEAD^1" HEAD -- Cargo.lock Cargo.toml ui/package-lock.json .github/workflows/test.yml \
   || no "what is cached has changed"
+# New branches start from what main has cached. GitHub drops it after a week
+# without use, and only a whole run on main puts it back.
+for job in app browser; do
+  kept="$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&key=v0-rust-$job-" --jq .total_count)" \
+    || no "couldn't ask GitHub"
+  [ "$kept" -gt 0 ] || no "nothing is cached for $job"
+done
 passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?event=pull_request&status=success&head_sha=$(git rev-parse "HEAD^2")" \
   --jq .total_count)" || no "couldn't ask GitHub"
 [ "$passed" -gt 0 ] || no "the pull request has no passed test"
