@@ -74,8 +74,12 @@ Smriti app has read opens with the old, wrong tags.
 - **Never delete the old index.** Close it before moving, move it whole, and if that fails (the Smriti app has it open, say)
   change nothing and say why.
 - **Leave alone:** photos, and trips already made: they find their photos again by path (`relink`).
+- **Fix on the way:** every photo gets a new number, and `relink` in `src/trips/store.rs` swaps the cover and the approved
+  photos one number at a time, so 1 to 2 and then 2 to 3 leaves the wrong photo. Look each one up once instead. Drafts in
+  `caption-drafts.json` go by number too: drop them.
 - **Check:** a folder with an old index and wrong places gets right ones, the old index is still there byte for byte, the old
-  small copies don't turn up as photos, and a trip made before still opens with its photos.
+  small copies don't turn up as photos, and a trip made before still opens with its photos
+  and its own cover.
 
 ### [ ] 4. Dates that are only a guess
 
