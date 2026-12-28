@@ -12,8 +12,10 @@ search on 27 December 2026; not a trademark search).
 - **One program, no installer.** `Wayleaf.exe` starts a small web server on this computer and opens the browser at it.
   Closing the last page ends it after ten minutes, so the drive can be unplugged. Rust, because Smriti's engine is.
 - **Smriti's engine as a library.** A pinned commit of Itapit/photovault (release 0.7.0), not a copy: scanning, dates,
-  places, trips, picking and collages stay one codebase. Its index in `<photos>/.photovault` is shared, so photos Smriti
-  already knows open at once. The index is backed up before an upgrade.
+  places, trips, picking and collages stay one codebase. Its index is in `<photos>/.photovault` and is backed up
+  before an upgrade.
+- **Read again, not migrated.** When the app or a local model gets better, the photos are read again, in part or from the
+  start, whenever the person asks (28 December 2026). Nothing repairs or carries over what an older Smriti tagged.
 - **Places.** Names in Israel are exactly Smriti's finer ones. Elsewhere the index names the nearest *big* city, up to
   100 km off, and leaves places like western Crete blank. Wayleaf asks the same engine for the nearest town instead.
 - **One container per trip.** `Trips/<trip>/` holds what was chosen, GPX files, tickets and the finished site. Copy or
@@ -53,6 +55,8 @@ search on 27 December 2026; not a trademark search).
 
 ## AI
 
+- **Local models only for now.** Itamar decided on 28 December 2026 that the Claude connection waits, like Vercel. It stays
+  in the code and gets hidden (TODO.md, tasks 2 and 17).
 - **Two local models, both optional downloads.** One sees what photos show (Smriti's own visual model, about 790 MB); one
   writes sentences (Gemma 4, through llama.cpp). Every download is pinned to an exact file and checked. Without them,
   captions are places and times.
