@@ -1,13 +1,16 @@
 # The portable Windows version: built, then used from two drive letters.
-# Runs for changes to how it is packed, by hand, and for a version tag, which
-# also drafts a release. Not on every pull request: Windows minutes count double.
+# Runs for changes to how it is packed, and by hand, which can also draft a
+# release. Not on every pull request: Windows minutes count double.
 name: Windows
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Draft a release with it (from main)
+        type: boolean
+        default: false
   pull_request:
     paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs, src/picker.rs, src/import.rs, src/again.rs]
-  push:
-    tags: ["v*"]
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
@@ -19,6 +22,11 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
+      # First, so a release that can't be made doesn't cost the whole build.
+      - name: Ready to release
+        if: inputs.release
+        shell: bash
+        run: ./scripts/release.sh check
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -98,16 +106,17 @@ jobs:
           path: X:/portable-test/failed.png
           if-no-files-found: ignore
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: inputs.release
     needs: portable
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
         with:
           name: Wayleaf-Windows-x64-Portable
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --title "Wayleaf $GITHUB_REF_NAME" --generate-notes Wayleaf-Windows-x64-Portable.zip
+        run: ./scripts/release.sh draft Wayleaf-Windows-x64-Portable.zip

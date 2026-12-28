@@ -219,7 +219,8 @@ and never log or copy the token.
 
 ### [ ] 19. Version 1.0
 
-Set the version, write plain release notes, check `README.md`, and **ask first** before pushing the `v1.0.0` tag.
+The betas before it are made as in AGENTS.md, under Releases. For this one, set the version to `1.0.0`, write its part of
+`CHANGELOG.md` and check `README.md`. Itamar publishes it.
 
 ### [ ] 20. Linux and macOS support
 

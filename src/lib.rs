@@ -26,3 +26,4 @@ pub mod site;
 pub mod story;
 pub mod trips;
 pub mod vercel;
+pub mod version;
