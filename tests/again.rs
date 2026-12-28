@@ -332,6 +332,36 @@ async fn start_fresh_leaves_a_library_that_is_open_elsewhere() {
     settled(&app).await;
 }
 
+/// Place names that arrive while Start fresh is under way start work of their
+/// own. That once came before the photos were read, and Start fresh gave up
+/// with the old index put aside and nothing in the new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn place_names_that_arrive_wait_for_start_fresh() {
+    let (app, _home, photos) = own_app().await;
+    // Each trip is looked at again before the photos are read, which takes time.
+    for day in 11..=17 {
+        let day = format!("2026-07-{day}");
+        let one = json!({ "start": day, "end": day });
+        ask(&app, "POST", "/api/trips", Some(one)).await;
+    }
+    // They arrive as soon as the old index is put aside.
+    let arriving = tokio::spawn({
+        let (app, photos) = (app.clone(), photos.clone());
+        async move {
+            while wayleaf::again::kept(&photos).is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+            app.maybe_backfill_places();
+        }
+    });
+    let fresh = common::send(&app, "POST", "/api/library/fresh", b"{}".to_vec()).await;
+    assert!(fresh.0.is_success(), "{}", fresh.1);
+    arriving.await.unwrap();
+    settled(&app).await;
+    let read = app.library().unwrap().photo_count() as usize;
+    assert_eq!(read, common::samples().count);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_fresh_start_gives_trips_back_what_it_read() {
     let (app, _home, _photos) = own_app().await;
