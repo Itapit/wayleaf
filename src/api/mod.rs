@@ -19,6 +19,7 @@ pub fn router() -> Router<App> {
         .merge(ai::routes())
         .merge(people::routes())
         .merge(sites::routes())
+        .fallback(|| async { ApiError(StatusCode::NOT_FOUND, "Not found".into()) })
 }
 
 /// An error as the pages show it: one plain sentence.

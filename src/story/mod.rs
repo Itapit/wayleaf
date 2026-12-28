@@ -71,9 +71,7 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
             tracks: Vec::new(),
             map: MapDetail::Exact,
             searchable: false,
-            external: Default::default(),
             built: None,
-            published: None,
             wrote: Default::default(),
         });
     }
@@ -125,9 +123,7 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
         tracks: Vec::new(),
         map: MapDetail::Exact,
         searchable: false,
-        external: Default::default(),
         built: None,
-        published: None,
         wrote: Default::default(),
     };
     let every: Vec<NaiveDate> = trip.days.iter().map(|d| d.date).collect();

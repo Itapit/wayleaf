@@ -74,10 +74,23 @@ pub enum By {
     You,
     /// The model on this computer.
     Local,
-    /// The external model, for a photo the person approved.
-    Claude,
     /// Put together from the place and the time, no model.
     Facts,
+}
+
+/// Reads older `trip.json` files (such as `"caption_by": "claude"`) without
+/// failing or dropping the caption text.
+pub(crate) fn deserialize_caption_by<'de, D>(deserializer: D) -> Result<Option<By>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Option::<String>::deserialize(deserializer)?;
+    Ok(match raw.as_deref() {
+        Some("you") => Some(By::You),
+        Some("local") => Some(By::Local),
+        Some("facts") => Some(By::Facts),
+        _ => None,
+    })
 }
 
 /// The part of a photo to show, in fractions of it as displayed. The photo
@@ -119,7 +132,7 @@ pub struct TripPhoto {
     pub photo: Photo,
     #[serde(default)]
     pub caption: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_caption_by")]
     pub caption_by: Option<By>,
     #[serde(default)]
     pub crop: Option<Crop>,
@@ -223,15 +236,6 @@ pub struct Track {
     pub down_m: f64,
 }
 
-/// What the external model may see. Off unless the person turns it on for
-/// this trip, and then only the photos they approved one by one.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct External {
-    pub allowed: bool,
-    pub approved: Vec<i64>,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Built {
     pub at: DateTime<Utc>,
@@ -239,14 +243,6 @@ pub struct Built {
     pub rev: u64,
     pub bytes: u64,
     pub photos: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Published {
-    pub at: DateTime<Utc>,
-    pub rev: u64,
-    pub project: String,
-    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -290,11 +286,7 @@ pub struct Trip {
     #[serde(default)]
     pub searchable: bool,
     #[serde(default)]
-    pub external: External,
-    #[serde(default)]
     pub built: Option<Built>,
-    #[serde(default)]
-    pub published: Option<Published>,
     /// The title and subtitle Wayleaf wrote last. While they are still the
     /// trip's own, they may be written again.
     #[serde(default)]
@@ -399,5 +391,48 @@ mod tests {
             .tidy(),
             None
         );
+    }
+
+    #[test]
+    fn loads_older_trip_with_removed_connection_fields() {
+        let old = serde_json::json!({
+            "id": "crete-2026-07",
+            "rev": 3,
+            "made": "2026-07-15T10:00:00Z",
+            "title": "Crete",
+            "start": "2026-07-11",
+            "end": "2026-07-11",
+            "fits": "beach",
+            "external": { "allowed": true, "approved": [1] },
+            "published": {
+                "at": "2026-07-16T10:00:00Z",
+                "rev": 3,
+                "project": "prj_old",
+                "url": "https://crete.vercel.app"
+            },
+            "days": [{
+                "date": "2026-07-11",
+                "photos": [{
+                    "id": 1,
+                    "path": "2026/07/a.jpg",
+                    "hash": "abc",
+                    "taken": null,
+                    "lat": null,
+                    "lon": null,
+                    "alt": null,
+                    "city": null,
+                    "country": null,
+                    "w": 1000,
+                    "h": 800,
+                    "orientation": 1,
+                    "favorite": false,
+                    "caption": "Boats at rest",
+                    "caption_by": "claude"
+                }]
+            }]
+        });
+        let trip: Trip = serde_json::from_value(old).unwrap();
+        assert_eq!(trip.days[0].photos[0].caption, "Boats at rest");
+        assert_eq!(trip.days[0].photos[0].caption_by, None);
     }
 }

@@ -54,12 +54,7 @@ async fn manual_named_trip_and_existing_photos_with_undated() {
     let drive = tempfile::tempdir().unwrap();
     common::copy_dir(&common::samples().photos, drive.path());
     let home = tempfile::tempdir().unwrap();
-    let app = App::new(
-        Paths::under(home.path()),
-        "test-key".into(),
-        wayleaf::secrets::Secrets::in_memory(),
-    )
-    .unwrap();
+    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     let library = app.open_library(drive.path()).unwrap();
     library.clone().scan(Handle::quiet()).await.unwrap();
 
@@ -191,12 +186,7 @@ async fn add_photos_reuses_duplicates_handles_same_names_iphone_heic_and_undated
     let untouched_before = existing_bytes.clone();
 
     let home = tempfile::tempdir().unwrap();
-    let app = App::new(
-        Paths::under(home.path()),
-        "test-key".into(),
-        wayleaf::secrets::Secrets::in_memory(),
-    )
-    .unwrap();
+    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     let library = app.open_library(drive.path()).unwrap();
     library.clone().scan(Handle::quiet()).await.unwrap();
     assert_eq!(library.photo_count(), 1);
@@ -339,12 +329,7 @@ async fn add_photos_reuses_duplicates_handles_same_names_iphone_heic_and_undated
 async fn add_500_files_at_once_safely() {
     let drive = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
-    let app = App::new(
-        Paths::under(home.path()),
-        "test-key".into(),
-        wayleaf::secrets::Secrets::in_memory(),
-    )
-    .unwrap();
+    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     let library = app.open_library(drive.path()).unwrap();
 
     let trip: Trip = serde_json::from_value(
@@ -430,12 +415,7 @@ async fn fresh_trip() -> (
 ) {
     let drive = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
-    let app = App::new(
-        Paths::under(home.path()),
-        "test-key".into(),
-        wayleaf::secrets::Secrets::in_memory(),
-    )
-    .unwrap();
+    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     let library = app.open_library(drive.path()).unwrap();
     let name = Some(serde_json::json!({ "title": "Half Way" }));
     let trip = common::ask(&app, "POST", "/api/trips", name).await;

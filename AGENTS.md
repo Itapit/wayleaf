@@ -15,31 +15,33 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
 - Add an outside service, tracker, map server or web font, to the app or to the sites it makes.
 - Replace words the person wrote.
 - Publish a site, publish a release, push a `v*` tag, or spend money. Those are the owner's to do.
-- Merge a pull request the owner hasn't said yes to (see below).
+- Merge a pull request whose checks haven't passed (see below).
 - Weaken, skip or delete a test to get it green.
 - Leave `main` red. After a merge, look at its Test run, and if it failed, fix that before the next task.
 
 ## How the owner works
 
-- Decide open questions yourself and write them in DECISIONS.md. Ask only where TODO.md says "Ask first".
+- Decide the order of work and every technical question yourself, and write them in DECISIONS.md. Ask only where TODO.md
+  says "Ask first", or when the choice is one of taste or of what the app is for. Keep building while you wait.
 - One branch from `main` and one pull request per task, aimed at `main`. Never aim one at another pull request's branch:
   merging a stack here once closed one unmerged.
 - The owner reviews on an Android phone and won't install the app to test. Put screenshots in the pull request, at phone and
-  desktop width, and say in plain words what changed.
+  desktop width, and say in plain words what changed, so that it can be looked at after the merge too.
 - Words in the app and on the sites are short and plain: sentences, no dashes, no exclamation marks. Hebrew is read right to
   left, so look at every visual change in both languages.
 
 ## Merging
 
-Itamar decided on 28 December 2026 that Claude merges, after a yes.
+Itamar decided on 28 December 2026 that Claude merges by itself, without a yes for each pull request.
 
-- Show one pull request at a time, up to date with `main` and with its checks passed: screenshots or a demo that opens on a
-  phone, and what changed in plain words. Merge only after the owner says yes to that pull request, in
-  a message or on a card.
-- One that changes only TODO.md is Claude's to handle, without asking. Changes to these rules are shown like any other.
-- A yes covers what was shown. Bringing in `main` and fixing a conflict is fine after it. If what the owner would see or what
-  happens to their photos changes, show it again.
-- Merge one, wait for the Test run on `main`, bring `main` into the next one, and only then show or merge that.
+- Before merging: `main` is in the branch, every check passed on that exact commit, the task's own check in TODO.md is done,
+  and you have read the whole change once more and looked at its screenshots yourself.
+- Ask first, with screenshots or a demo that opens on a phone, when the pull request needs the owner's opinion: a choice of
+  taste with no clear answer, or something the owner asked for that has to be dropped or done differently.
+- Ask first, always, for anything that would change, move or delete an original photo, send something off the computer, cost
+  money, or loosen a rule under "Never".
+- Merge one, wait for the Test run on `main`, bring `main` into the next one, and only then merge that.
+- After a merge, tell the owner in a line or two what is new in the app.
 
 ## Releases
 

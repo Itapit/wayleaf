@@ -1,5 +1,5 @@
-//! Long work (scanning, building a site, publishing) with progress the page
-//! can follow and a way to stop it.
+//! Long work (scanning, building a site, writing captions) with progress the
+//! page can follow and a way to stop it.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -21,7 +21,7 @@ pub enum JobState {
 #[derive(Debug, Clone, Serialize)]
 pub struct Job {
     pub id: u64,
-    /// "scan", "faces", "build", "publish", "caption", "models", "home".
+    /// "scan", "faces", "build", "captions", "eye", "pen", "home".
     pub kind: &'static str,
     pub trip: Option<String>,
     pub state: JobState,
@@ -31,7 +31,7 @@ pub struct Job {
     /// 0 when it isn't known.
     pub total: u64,
     pub error: Option<String>,
-    /// What came out of it (a site's address, say).
+    /// What came out of it (a built site, say).
     pub result: Option<serde_json::Value>,
 }
 

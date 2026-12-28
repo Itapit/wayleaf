@@ -24,12 +24,7 @@ async fn own_app() -> (App, tempfile::TempDir, PathBuf) {
             std::fs::copy(entry.path(), to).unwrap();
         }
     }
-    let app = App::new(
-        Paths::under(home.path()),
-        "test-key".into(),
-        wayleaf::secrets::Secrets::in_memory(),
-    )
-    .unwrap();
+    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     ask(
         &app,
         "POST",
@@ -133,8 +128,7 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
     let id = trip["id"].as_str().unwrap().to_string();
     let uri = format!("/api/trips/{id}");
 
-    // A cover and approved photos next to each other in the numbering, with
-    // words of the person's own, and a wrong place as an old version left it.
+    // A cover, words of the person's own, and a wrong place as an old version left it.
     let mut ids: Vec<i64> = photos_of(&trip)
         .iter()
         .map(|p| p["id"].as_i64().unwrap())
@@ -144,8 +138,6 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
         .change(&id, None, |t| {
             t.title = "Our walk".into();
             t.cover = Some(ids[1]);
-            t.external.allowed = true;
-            t.external.approved = ids[..4].to_vec();
             t.photos_mut().next().unwrap().caption = "Before breakfast".into();
             Ok(())
         })
@@ -172,12 +164,6 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
     }
     let before = ask(&app, "GET", &uri, None).await;
     let cover = path_of(&before, &before["cover"]);
-    let approved: Vec<String> = before["external"]["approved"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|id| path_of(&before, id))
-        .collect();
     let order: Vec<Value> = photos_of(&before)
         .iter()
         .map(|p| p["path"].clone())
@@ -211,13 +197,6 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
 
     let check = |after: &Value| {
         assert_eq!(path_of(after, &after["cover"]), cover);
-        let now: Vec<String> = after["external"]["approved"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|id| path_of(after, id))
-            .collect();
-        assert_eq!(now, approved);
         let paths: Vec<Value> = photos_of(after).iter().map(|p| p["path"].clone()).collect();
         assert_eq!(paths, order);
         assert_eq!(after["title"], "Our walk");

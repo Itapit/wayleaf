@@ -10,17 +10,14 @@ use axum::{Json, Router};
 use super::Answer;
 use crate::app::App;
 use crate::jobs::{Event, Job};
-use crate::publish;
 use crate::server::content_type;
-use crate::site::{self, Home};
+use crate::site;
 
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/trips/{id}/site", post(build))
-        .route("/trips/{id}/publish", post(publish).delete(take_down))
         .route("/home", get(home_state))
         .route("/home/preview", post(home))
-        .route("/home/publish", post(publish_home))
 }
 
 async fn build(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Job>> {
@@ -48,54 +45,10 @@ async fn home(State(app): State<App>) -> Answer<Json<Job>> {
     Ok(Json(app.jobs.start("home", None, move |_| async move {
         let built = tokio::task::spawn_blocking(move || {
             let title = own.settings().home_title;
-            site::build_home(
-                &own.paths.trips,
-                &own.trips.all(),
-                &title,
-                Home::Preview,
-                None,
-            )
+            site::build_home(&own.paths.trips, &own.trips.all(), &title)
         })
         .await??;
         Ok(Some(serde_json::to_value(built)?))
-    })))
-}
-
-async fn publish(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Job>> {
-    app.need_library()?;
-    app.trips.load(&id)?;
-    publish::ready(&app)?;
-    let own = app.clone();
-    Ok(Json(app.jobs.start(
-        "publish",
-        Some(id.clone()),
-        move |job| async move {
-            let out = publish::trip(&own, &id, &job).await?;
-            Ok(Some(serde_json::to_value(out)?))
-        },
-    )))
-}
-
-async fn take_down(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Job>> {
-    app.trips.load(&id)?;
-    publish::ready(&app)?;
-    let own = app.clone();
-    Ok(Json(app.jobs.start(
-        "publish",
-        Some(id.clone()),
-        move |job| async move {
-            publish::take_down(&own, &id, &job).await?;
-            Ok(None)
-        },
-    )))
-}
-
-async fn publish_home(State(app): State<App>) -> Answer<Json<Job>> {
-    publish::ready(&app)?;
-    let own = app.clone();
-    Ok(Json(app.jobs.start("home", None, move |job| async move {
-        let out = publish::home(&own, &job).await?;
-        Ok(Some(serde_json::to_value(out)?))
     })))
 }
 
@@ -104,9 +57,7 @@ async fn home_state(State(app): State<App>) -> Answer<Json<serde_json::Value>> {
         let trips = app.trips.all();
         Ok(serde_json::json!({
             "title": app.settings().home_title,
-            "url": app.settings().home_url,
             "sites": trips.iter().filter(|t| t.built.is_some()).count(),
-            "published": trips.iter().filter(|t| t.published.is_some()).count(),
         }))
     })
     .await?;

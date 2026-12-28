@@ -5,9 +5,9 @@ it.
 
 ![The trip editor: a cover, the first day and its photos, and the walk's route](docs/editor.jpg)
 
-Wayleaf reads your photo folder, finds the trips in it, and picks each day's best photos. You change what you like, look at
-the site, and put it online with your own free Vercel account. A trek with a GPX file gets a route map and stages by day; a
-beach week gets a calmer page.
+Wayleaf reads your photo folder, finds the trips in it, and picks each day's best photos. You change what you like and look at
+the finished site right on your computer. A trek with a GPX file gets a route map and stages by day; a beach week gets a
+calmer page.
 
 ![Two finished sites on a phone: a trek and a beach week](docs/sites.jpg)
 
@@ -25,30 +25,26 @@ Settings says which version you have.
 The first scan reads every photo once, so give a big library time. If Smriti has already indexed the folder, Wayleaf uses
 its index.
 
-Trips, settings and models stay in the Wayleaf folder, so the SSD works on another computer, whatever letter it gets. Keys
-are the exception: each computer keeps its own. Before unplugging, choose Settings, Close Wayleaf.
+Trips, settings and models stay in the Wayleaf folder, so the SSD works on another computer, whatever letter it gets. Before
+unplugging, choose Settings, Close Wayleaf.
 
 ## What leaves your computer
 
 | When | What | To whom |
 | --- | --- | --- |
-| You publish a trip | The finished site: resized copies without place, camera or time inside, and the words and map on the page | Your Vercel account |
 | You have photos in Israel | A download of Israel's place list from GeoNames, nothing sent about your photos | GeoNames |
 | You install a model in Settings, or find faces the first time | A download, nothing sent | GitHub, Hugging Face |
 
 Nothing else, and never an original. Captions are written on your computer.
 
-Published sites ask search engines to stay away unless you choose otherwise, but anyone with the address can open them.
+Finished sites ask search engines to stay away unless you choose otherwise.
 
 ## Settings worth knowing
 
-- **Vercel token**: needed once to publish. Make one at [vercel.com/account/settings/tokens](https://vercel.com/account/settings/tokens).
 - **Visual model** (about 790 MB): sees what photos show, for better picks. Runs on your computer.
 - **Caption model** (4.3, 6.1 or 7.2 GB): writes a line under each photo, on your computer. Wayleaf picks
-  the size that fits it. Hebrew needs a translator too (2.5 or 7.3 GB). Read what it writes before you publish.
+  the size that fits it. Hebrew needs a translator too (2.5 or 7.3 GB). Read what it writes before you share a site.
 - **Finding faces** (about 270 MB, from the People page): groups faces into people you can name. Runs on your computer.
-
-Keys are kept in Windows Credential Manager, not on the SSD.
 
 ## Work on it
 

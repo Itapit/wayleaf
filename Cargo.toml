@@ -17,7 +17,6 @@ heic = ["smriti/heic"]
 # Smriti 0.7.0's engine: scanning, photo details, trips, place names, thumbnails.
 smriti = { git = "https://github.com/Itapit/photovault", rev = "3b7ff970dc08bb7f96f62a1e03ab1282bbed68bb" }
 
-anthropic = { version = "0.5", features = ["schemars"] }
 anyhow = "1"
 async-channel = "2"
 axum = { version = "0.8", features = ["multipart"] }
@@ -25,7 +24,6 @@ base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 futures = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff"] }
-keyring = { version = "3.6.3", default-features = false }
 open = "5"
 rand = "0.9"
 rayon = "1"
@@ -33,7 +31,6 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 roxmltree = "0.20"
 rusqlite = { version = "0.43", features = ["bundled", "functions"] }
 rust-embed = { version = "8", features = ["include-exclude"] }
-schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -48,23 +45,14 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 minijinja = { version = "3.1", features = ["serde"] }
 moxcms = "0.9.3"
 webp = "0.3.1"
-sha1 = "0.11.0"
 
 [target.'cfg(windows)'.dependencies]
-keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_JobObjects", "Win32_System_IO", "Win32_System_Threading", "Win32_Security", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
 [dev-dependencies]
-anthropic = { version = "0.5", features = ["test-util"] }
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
