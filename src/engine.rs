@@ -22,6 +22,7 @@ use smriti::services::path_util::safe_join_relative;
 use smriti::services::places::{self, DownloadError, PlacesIndex};
 use smriti::services::thumbnail::{ThumbnailService, ThumbnailSize};
 
+use crate::dates;
 use crate::jobs::Handle;
 
 pub struct Library {
@@ -29,6 +30,9 @@ pub struct Library {
     db: Arc<tokio::sync::Mutex<Database>>,
     /// Reads don't wait for a scan's writes.
     read: Mutex<Connection>,
+    /// The same, but a date that is only a guess isn't there ([`dates`]). For
+    /// everything that has to do with when photos were taken.
+    dated: Mutex<Connection>,
     places: Option<Mutex<Places>>,
     pub thumbs: Arc<ThumbnailService>,
 }
@@ -114,6 +118,9 @@ pub struct Photo {
     pub hash: String,
     /// Local time where it was taken.
     pub taken: Option<NaiveDateTime>,
+    /// For a photo without a date: the month its folder is for, `2019-07`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_month: Option<String>,
     pub lat: Option<f64>,
     pub lon: Option<f64>,
     pub alt: Option<f64>,
@@ -137,13 +144,19 @@ fn photo_from(row: &rusqlite::Row) -> rusqlite::Result<Photo> {
     if (5..=8).contains(&orientation) {
         std::mem::swap(&mut w, &mut h);
     }
+    let path: String = row.get(1)?;
+    let taken = row
+        .get::<_, Option<String>>(3)?
+        .and_then(|t| NaiveDateTime::parse_from_str(&t, "%Y-%m-%dT%H:%M:%S").ok());
     Ok(Photo {
         id: row.get(0)?,
-        path: row.get(1)?,
+        folder_month: match taken {
+            Some(_) => None,
+            None => dates::folder_month(&path).map(|(y, m)| format!("{y:04}-{m:02}")),
+        },
+        path,
         hash: row.get(2)?,
-        taken: row
-            .get::<_, Option<String>>(3)?
-            .and_then(|t| NaiveDateTime::parse_from_str(&t, "%Y-%m-%dT%H:%M:%S").ok()),
+        taken,
         lat: row.get(4)?,
         lon: row.get(5)?,
         alt: row.get(6)?,
@@ -192,11 +205,14 @@ impl Library {
         }
 
         let read = smriti::db::open_secondary(&smriti::db::db_path_for(root))?;
+        let dated = smriti::db::open_secondary(&smriti::db::db_path_for(root))?;
+        dates::hide_guesses(&dated)?;
         let thumbs = Arc::new(ThumbnailService::new(root, 2.0)?);
         Ok(Self {
             root: root.to_path_buf(),
             db: Arc::new(tokio::sync::Mutex::new(database)),
             read: Mutex::new(read),
+            dated: Mutex::new(dated),
             places: Places::open().map(Mutex::new),
             thumbs,
         })
@@ -204,6 +220,17 @@ impl Library {
 
     pub fn conn(&self) -> MutexGuard<'_, Connection> {
         self.read.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The index with only the dates to believe. Read only: here `photos` is a
+    /// view.
+    pub fn dated(&self) -> MutexGuard<'_, Connection> {
+        self.dated.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Home, as a town, its country and where it is.
+    pub fn home(&self) -> Option<(String, String, f64, f64)> {
+        smriti::services::album_suggestions::home(&self.dated())
     }
 
     pub fn photo_count(&self) -> i64 {
@@ -217,7 +244,7 @@ impl Library {
     }
 
     pub fn stats(&self) -> LibraryStats {
-        let conn = self.conn();
+        let conn = self.dated();
         let (photos, no_date, no_place) = conn
             .query_row(
                 "SELECT COUNT(*),
@@ -282,7 +309,7 @@ impl Library {
 
     /// Look up a photo by its stored relative path (with `/`).
     pub fn find_by_path(&self, rel_path: &str) -> Option<Photo> {
-        let conn = self.conn();
+        let conn = self.dated();
         let found = conn
             .query_row(
                 &format!(
@@ -304,7 +331,7 @@ impl Library {
     /// Year/month buckets for browsing the whole library, newest first, plus
     /// how many photos have no date.
     pub fn photo_months(&self) -> Result<PhotoMonths> {
-        let conn = self.conn();
+        let conn = self.dated();
         let mut stmt = conn.prepare(
             "SELECT CAST(strftime('%Y', date_taken) AS INTEGER) AS y,
                     CAST(strftime('%m', date_taken) AS INTEGER) AS m,
@@ -341,7 +368,7 @@ impl Library {
         limit: usize,
     ) -> Result<PhotoPage> {
         let prefix = format!("{year:04}-{month:02}");
-        let conn = self.conn();
+        let conn = self.dated();
         let total: i64 = conn.query_row(
             "SELECT COUNT(*) FROM photos
              WHERE is_trashed = FALSE AND media_type = 'photo'
@@ -370,7 +397,7 @@ impl Library {
 
     /// Photos without a date, paginated.
     pub fn undated_photos(&self, offset: usize, limit: usize) -> Result<PhotoPage> {
-        let conn = self.conn();
+        let conn = self.dated();
         let total: i64 = conn.query_row(
             "SELECT COUNT(*) FROM photos
              WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NULL",
@@ -426,7 +453,7 @@ impl Library {
     }
 
     pub fn photos(&self, ids: &[i64]) -> Result<Vec<Photo>> {
-        let conn = self.conn();
+        let conn = self.dated();
         let mut found: HashMap<i64, Photo> = HashMap::with_capacity(ids.len());
         for chunk in ids.chunks(900) {
             let marks = vec!["?"; chunk.len()].join(",");
@@ -467,7 +494,7 @@ impl Library {
         first: chrono::NaiveDate,
         last: chrono::NaiveDate,
     ) -> Result<Vec<Photo>> {
-        let conn = self.conn();
+        let conn = self.dated();
         let mut stmt = conn.prepare(&format!(
             "SELECT {PHOTO_COLUMNS} FROM photos
              WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NOT NULL
@@ -484,7 +511,7 @@ impl Library {
 
     /// Find a photo again by where it was, or, when it moved, by what it is.
     pub fn find(&self, path: &str, hash: &str) -> Option<Photo> {
-        let conn = self.conn();
+        let conn = self.dated();
         for (column, value) in [("file_path", path), ("file_hash", hash)] {
             let found = conn
                 .query_row(
@@ -508,7 +535,7 @@ impl Library {
     /// The trips in the photos, newest first: the times away from home that
     /// Smriti's engine finds.
     pub fn journeys(&self) -> Vec<Journey> {
-        let conn = self.conn();
+        let conn = self.dated();
         let mut all: Vec<Journey> = journeys::all(&conn).iter().cloned().collect();
         all.sort_by_key(|j| std::cmp::Reverse(j.start));
         all
@@ -894,8 +921,8 @@ impl Library {
         }
     }
 
-    /// Read dates and places from every present photo file again. Leaves
-    /// favourites, named people and trips alone.
+    /// Read dates and places from every present photo file again, except
+    /// those with details from a Google Takeout. Leaves favourites, named people and trips alone.
     pub async fn reread_all(self: Arc<Self>, job: Handle) -> Result<u64> {
         let this = self.clone();
         let watch = job.clone();
@@ -906,8 +933,13 @@ impl Library {
             let rows: Vec<(i64, String)> = {
                 let conn = this.conn();
                 let mut stmt = conn.prepare(
+                    // Google Photos knew more than the files it handed out: what
+                    // came with a Takeout isn't in them to be read again.
                     "SELECT id, file_path FROM photos
                      WHERE is_trashed = FALSE AND media_type = 'photo'
+                       AND COALESCE(date_taken_source, '') != 'google_takeout'
+                       AND file_path NOT IN (SELECT file_path FROM google_takeout_items
+                                             WHERE metadata_json IS NOT NULL)
                      ORDER BY id",
                 )?;
                 let mapped = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;

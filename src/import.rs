@@ -882,6 +882,10 @@ fn finalize_staged(
     let date = extract_capture_date(staged_path);
     let duplicate_photo_id = find_existing_by_content_hash(library, &content_hash, size)?;
 
+    // The library may know more than the file does.
+    let known = duplicate_photo_id.and_then(|id| library.photos(&[id]).ok()?.pop()?.taken);
+    let date = known.map(|t| t.date()).or(date);
+
     let stored = if duplicate_photo_id.is_some() {
         // Already in the library: drop the staged copy right away.
         let _ = fs::remove_dir_all(item_dir);

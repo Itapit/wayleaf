@@ -44,8 +44,15 @@ pub struct LibraryReport {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DateSources {
     pub exif: i64,
+    pub digitized: i64,
     pub filename: i64,
+    pub takeout: i64,
+    /// What a camera or an editor wrote last: a date, but a weak one.
+    pub edited: i64,
+    /// The time of the file, not counted as a date...
     pub file_time: i64,
+    /// ...unless the photo is in a folder for that month.
+    pub file_time_in_folder: i64,
     pub none: i64,
 }
 
@@ -64,10 +71,12 @@ pub struct TripCounts {
     pub unlocated: usize,
     pub cameras: Vec<usize>,
     pub no_camera: usize,
+    /// Photos that only have a file time.
+    pub file_time: usize,
 }
 
 pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
-    let conn = library.conn();
+    let conn = library.dated();
 
     let (photos, videos, no_date, no_location, no_place) = conn.query_row(
         "SELECT
@@ -91,7 +100,7 @@ pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
     )?;
 
     let date_sources = count_date_sources(&conn)?;
-    let home_found = smriti::services::album_suggestions::home(&conn).is_some();
+
     let (unreadable_total, unreadable_by_type) = count_unreadable(&conn)?;
 
     let steps: Vec<StepTiming> = jobs
@@ -104,9 +113,10 @@ pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
         .collect();
 
     drop(conn);
+    let home_found = library.home().is_some();
 
     let journeys = library.journeys();
-    let conn = library.conn();
+    let conn = library.dated();
     let mut trips = Vec::with_capacity(journeys.len());
     for (idx, journey) in journeys.iter().enumerate() {
         let start = journey.start.date();
@@ -137,18 +147,30 @@ pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
 fn count_date_sources(conn: &Connection) -> Result<DateSources> {
     let mut out = DateSources::default();
     let mut stmt = conn.prepare(
-        "SELECT COALESCE(LOWER(date_taken_source), ''), COUNT(*)
+        "SELECT COALESCE(LOWER(date_taken_source), ''), COUNT(*), COUNT(date_taken)
          FROM photos
          WHERE is_trashed = FALSE AND media_type = 'photo'
          GROUP BY COALESCE(LOWER(date_taken_source), '')",
     )?;
-    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, i64>(1)?,
+            r.get::<_, i64>(2)?,
+        ))
+    })?;
     for row in rows {
-        let (source, count) = row?;
+        let (source, count, believed) = row?;
         match source.as_str() {
             "exif" => out.exif += count,
             "filename" => out.filename += count,
-            "mtime" => out.file_time += count,
+            "exif_digitized" => out.digitized += count,
+            "google_takeout" => out.takeout += count,
+            "file_meta" => out.edited += count,
+            "mtime" => {
+                out.file_time += count;
+                out.file_time_in_folder += believed;
+            }
             _ => out.none += count,
         }
     }
@@ -201,6 +223,7 @@ fn count_trip(
     let mut unlocated = 0usize;
     let mut camera_counts: HashMap<(String, String), usize> = HashMap::new();
     let mut no_camera = 0usize;
+    let mut file_time = 0usize;
 
     for chunk in ids.chunks(900) {
         let marks = vec!["?"; chunk.len()].join(",");
@@ -208,7 +231,8 @@ fn count_trip(
             "SELECT date(date_taken),
                     gps_latitude IS NOT NULL AND gps_longitude IS NOT NULL,
                     COALESCE(TRIM(camera_make), ''),
-                    COALESCE(TRIM(camera_model), '')
+                    COALESCE(TRIM(camera_model), ''),
+                    COALESCE(date_taken_source, '') = 'mtime'
              FROM photos
              WHERE id IN ({marks}) AND is_trashed = FALSE"
         ))?;
@@ -218,10 +242,12 @@ fn count_trip(
                 r.get::<_, bool>(1)?,
                 r.get::<_, String>(2)?,
                 r.get::<_, String>(3)?,
+                r.get::<_, bool>(4)?,
             ))
         })?;
         for row in rows {
-            let (date_str, has_gps, make, model) = row?;
+            let (date_str, has_gps, make, model, by_file) = row?;
+            file_time += usize::from(by_file);
             if let Some(day) = date_str.and_then(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok())
             {
                 if day >= start && day <= end {
@@ -255,6 +281,7 @@ fn count_trip(
         unlocated,
         cameras,
         no_camera,
+        file_time,
     })
 }
 
@@ -278,10 +305,11 @@ fn format_text(r: &LibraryReport) -> String {
     let _ = writeln!(out, "No date: {}", r.no_date);
     let _ = writeln!(out, "No location: {}", r.no_location);
     let _ = writeln!(out, "No place name: {}", r.no_place);
+    let d = &r.date_sources;
     let _ = writeln!(
         out,
-        "Date sources: exif {}, filename {}, file time {}, none {}",
-        r.date_sources.exif, r.date_sources.filename, r.date_sources.file_time, r.date_sources.none
+        "Date sources: exif {}, digitized {}, filename {}, takeout {}, edit date {}, file time {} ({} in a folder for that month), none {}",
+        d.exif, d.digitized, d.filename, d.takeout, d.edited, d.file_time, d.file_time_in_folder, d.none
     );
     let _ = writeln!(
         out,
@@ -340,8 +368,8 @@ fn format_text(r: &LibraryReport) -> String {
         };
         let _ = writeln!(
             out,
-            "  Trip {}: {} days, {} empty days, {} located, {} unlocated, {}",
-            t.number, t.days, t.empty_days, t.located, t.unlocated, cam_part
+            "  Trip {}: {} days, {} empty days, {} located, {} unlocated, {} by file time, {}",
+            t.number, t.days, t.empty_days, t.located, t.unlocated, t.file_time, cam_part
         );
     }
     out

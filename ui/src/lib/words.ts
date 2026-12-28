@@ -40,3 +40,13 @@ export function looked(iso: string | null): string {
   }
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(at);
 }
+
+/**
+ * The day to offer for photos without a date: where they are from one month's
+ * folder, a trip day in that month or its first day.
+ */
+export function likelyDay(folders: (string | undefined)[], tripDays: string[]): string | null {
+  const [month, ...others] = new Set(folders);
+  if (!month || others.length) return null;
+  return tripDays.find((d) => d.startsWith(month)) ?? `${month}-01`;
+}
