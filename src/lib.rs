@@ -2,6 +2,7 @@
 
 pub mod again;
 pub mod ai;
+pub mod albums;
 pub mod answers;
 pub mod api;
 pub mod app;

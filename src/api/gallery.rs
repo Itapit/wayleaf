@@ -1,15 +1,16 @@
 //! Looking through all the photos.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use serde::Deserialize;
 use smriti::services::thumbnail::ThumbnailSize;
 
 use super::{blocking, Answer, ApiError};
 use crate::app::App;
-use crate::gallery::{About, GalleryDay};
+use crate::gallery::{About, GalleryDay, Which};
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -18,9 +19,27 @@ pub fn routes() -> Router<App> {
         .route("/photos/{id}/{size}", get(photo))
 }
 
-async fn gallery(State(app): State<App>) -> Answer<Json<Vec<GalleryDay>>> {
+/// All of them, unless it says which.
+#[derive(Deserialize)]
+struct Only {
+    #[serde(default)]
+    favourites: bool,
+    album: Option<i64>,
+}
+
+async fn gallery(
+    State(app): State<App>,
+    Query(only): Query<Only>,
+) -> Answer<Json<Vec<GalleryDay>>> {
     let library = app.need_library()?;
-    Ok(Json(blocking(move || library.gallery()).await?))
+    let which = match only {
+        Only {
+            album: Some(id), ..
+        } => Which::Album(id),
+        Only { favourites, .. } if favourites => Which::Favourites,
+        _ => Which::All,
+    };
+    Ok(Json(blocking(move || library.gallery(which)).await?))
 }
 
 async fn about(State(app): State<App>, Path(id): Path<i64>) -> Answer<Json<About>> {

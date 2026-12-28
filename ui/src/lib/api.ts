@@ -215,6 +215,21 @@ export interface About {
   bytes: number;
   people: Person[];
   trips: { id: string; title: string }[];
+  albums: { id: number; name: string }[];
+}
+
+export interface Album {
+  id: number;
+  name: string;
+  photos: number;
+  cover: number | null;
+  start: string | null;
+  end: string | null;
+}
+
+export interface Albums {
+  favourites: { photos: number; cover: number | null };
+  albums: Album[];
 }
 
 export type FolderLayout = "year_month_number" | "year_month_name";

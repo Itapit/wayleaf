@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { untrack } from "svelte";
+  import { hearts } from "../lib/albums.svelte";
   import { photo } from "../lib/app.svelte";
   import { place, rowAt, rowOf, type Group } from "../lib/rows";
   import Icon from "./Icon.svelte";
@@ -20,6 +21,7 @@
     row,
     chosen,
     choosing,
+    marked = true,
     named,
     open,
     choose,
@@ -34,6 +36,8 @@
     row: number;
     chosen: ReadonlySet<number>;
     choosing: boolean;
+    /** A heart on the favourites. */
+    marked?: boolean;
     /** What a photo is called, for those who don't see it. */
     named: (at: number) => string;
     open: (at: number) => void;
@@ -195,6 +199,7 @@
         <button class="photo" data-at={t.at} aria-label={named(t.at)} aria-pressed={choosing ? has(t.at) : undefined} onclick={(e) => press(e, t.at)}
           oncontextmenu={(e) => { if ((e as unknown as PointerEvent).pointerType === "touch") { e.preventDefault(); if (!has(t.at)) pick(t.at, false); } }}>
           {#if !rushing}<img src={photo(ids[t.at]!)} alt="" draggable="false" decoding="async" />{/if}
+          {#if marked && hearts.has(ids[t.at]!)}<span class="heart"><Icon name="heart" size={18} filled /></span>{/if}
         </button>
         <button class={["tick", { on: has(t.at) }]} tabindex="-1" role="checkbox" aria-checked={has(t.at)} aria-label="Choose {named(t.at)}" onclick={(e) => pick(t.at, e.shiftKey)}>
           <Icon name="check" size={14} />
@@ -280,6 +285,14 @@
   .tile:hover .tick,
   .tick:focus-visible {
     opacity: 1;
+  }
+  .heart {
+    position: absolute;
+    bottom: 0.4rem;
+    left: 0.45rem;
+    color: #fff;
+    filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.6));
+    line-height: 0;
   }
   .tile.on {
     background: var(--leaf-soft);

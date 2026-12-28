@@ -2,6 +2,7 @@
   import { app } from "./lib/app.svelte";
   import Icon from "./parts/Icon.svelte";
   import Frame from "./parts/Frame.svelte";
+  import Albums from "./pages/Albums.svelte";
   import AllTrips from "./pages/AllTrips.svelte";
   import Editor from "./pages/Editor.svelte";
   import Gallery from "./pages/Gallery.svelte";
@@ -18,6 +19,7 @@
   const trip = $derived(app.path.match(/^\/(?:trip|preview)\/([a-z0-9-]+)$/)?.[1]);
   const person = $derived(app.path.match(/^\/people\/(\d+)$/)?.[1]);
   const allTrips = $derived(/^\/(trips\/site|preview)$/.test(app.path));
+  const album = $derived(app.path.match(/^\/albums\/(\d+)$/)?.[1]);
   const choosing = $derived(app.path === "/folder" || (app.state !== null && !app.state.library));
 </script>
 
@@ -34,6 +36,12 @@
         <Home />
       {:else if allTrips}
         <AllTrips />
+      {:else if app.path === "/favourites"}
+        <Gallery only="favourites" />
+      {:else if app.path === "/albums"}
+        <Albums />
+      {:else if album}
+        {#key album}<Gallery only={Number(album)} />{/key}
       {:else if app.path === "/people"}
         <People />
       {:else if person}
@@ -51,15 +59,16 @@
   {/if}
 {/if}
 
-{#if notice}
-  <div class={["notice", { bad: notice.bad }]} role={notice.bad ? "alert" : "status"}>
+{#key notice}{#if notice}
+  <!-- A popover, to be over a large photo too. -->
+  <div popover="manual" {@attach (node) => node.showPopover()} class={["notice", { bad: notice.bad }]} role={notice.bad ? "alert" : "status"}>
     <span>{notice.text}</span>
     {#if notice.action}
       <button onclick={() => { notice?.action?.run(); app.notice = null; }}>{notice.action.label}</button>
     {/if}
     <button class="round" aria-label="Close" onclick={() => (app.notice = null)}><Icon name="close" size={18} /></button>
   </div>
-{/if}
+{/if}{/key}
 
 <style>
   .gone {
@@ -74,6 +83,8 @@
     position: fixed;
     z-index: 70;
     bottom: calc(1.25rem + var(--foot, 0px));
+    top: auto;
+    right: auto;
     left: 50%;
     display: flex;
     align-items: center;
@@ -81,6 +92,8 @@
     width: max-content;
     max-width: min(40rem, calc(100vw - 2rem));
     padding: 0.4rem 0.4rem 0.4rem 1.1rem;
+    margin: 0;
+    border: 0;
     border-radius: 14px;
     background: var(--ink);
     color: var(--page);

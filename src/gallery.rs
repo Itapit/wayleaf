@@ -29,6 +29,7 @@ pub struct About {
     pub bytes: i64,
     pub people: Vec<Person>,
     pub trips: Vec<InTrip>,
+    pub albums: Vec<InAlbum>,
 }
 
 /// A trip the photo was chosen for.
@@ -36,6 +37,21 @@ pub struct About {
 pub struct InTrip {
     pub id: String,
     pub title: String,
+}
+
+/// An album the photo is in.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct InAlbum {
+    pub id: i64,
+    pub name: String,
+}
+
+/// Which photos to look through.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Which {
+    All,
+    Favourites,
+    Album(i64),
 }
 
 /// A photo as the browser gets it.
@@ -56,20 +72,28 @@ fn shape(w: i64, h: i64, orientation: i32) -> u32 {
 }
 
 impl Library {
-    /// Every photo by day, the newest first.
-    pub fn gallery(&self) -> Result<Vec<GalleryDay>> {
+    /// These photos by day, the newest first.
+    pub fn gallery(&self, which: Which) -> Result<Vec<GalleryDay>> {
+        let (only, album) = match which {
+            Which::All => ("?1 IS NULL", None),
+            Which::Favourites => ("?1 IS NULL AND is_favorite = TRUE", None),
+            Which::Album(id) => (
+                "id IN (SELECT photo_id FROM album_photos WHERE album_id = ?1)",
+                Some(id),
+            ),
+        };
         // A connection of its own: this reads all of them, and the pictures
         // on the page mustn't wait for it.
         let conn = self.apart()?;
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT id, substr(date_taken, 1, 10), COALESCE(width, 0), COALESCE(height, 0),
                     COALESCE(orientation, 1)
              FROM (SELECT id, date_taken, width, height, orientation FROM photos
-                   WHERE is_trashed = FALSE AND media_type = 'photo')
-             ORDER BY date_taken IS NULL, date_taken DESC, id DESC",
-        )?;
+                   WHERE is_trashed = FALSE AND media_type = 'photo' AND {only})
+             ORDER BY date_taken IS NULL, date_taken DESC, id DESC"
+        ))?;
         let mut days: Vec<GalleryDay> = Vec::new();
-        let mut rows = stmt.query([])?;
+        let mut rows = stmt.query([album])?;
         while let Some(row) = rows.next()? {
             let day: Option<String> = row.get(1)?;
             if days.last().is_none_or(|d| d.day != day) {
@@ -120,6 +144,11 @@ impl Library {
                     id: t.id.clone(),
                     title: t.title.clone(),
                 })
+                .collect(),
+            albums: self
+                .albums_with(id)?
+                .into_iter()
+                .map(|(id, name)| InAlbum { id, name })
                 .collect(),
             photo,
         })
