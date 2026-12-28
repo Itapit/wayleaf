@@ -222,11 +222,10 @@ async fn captions(
                 };
                 writer.with_local(&library, pen, tongue, &job).await
             };
-            let fine = !card::has_failed();
             let written = match write().await {
                 // The graphics card gave up halfway. What is written stays, and
                 // the processor does the rest.
-                Err(e) if fine && card::has_failed() => {
+                Err(e) if card::has_stopped() => {
                     job.check()?;
                     tracing::warn!("the graphics card stopped, so the processor goes on: {e:#}");
                     write().await?

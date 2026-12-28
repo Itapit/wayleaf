@@ -38,6 +38,19 @@ pub fn failed() {
     FAILED.store(true, Ordering::Relaxed);
 }
 
+/// It stopped in the middle of the work, which the processor can do again.
+static STOPPED: AtomicBool = AtomicBool::new(false);
+
+pub fn stopped() {
+    failed();
+    STOPPED.store(true, Ordering::Relaxed);
+}
+
+/// Whether it stopped since this was last asked.
+pub fn has_stopped() -> bool {
+    STOPPED.swap(false, Ordering::Relaxed)
+}
+
 pub fn has_failed() -> bool {
     FAILED.load(Ordering::Relaxed)
 }

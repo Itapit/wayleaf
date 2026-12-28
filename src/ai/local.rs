@@ -528,7 +528,7 @@ impl Local {
             .await
             .inspect_err(|_| {
                 if self.on_card {
-                    card::failed();
+                    card::stopped();
                 }
             })
             .context("The caption model stopped. WayleafData/model.log may say why")?;
@@ -728,6 +728,13 @@ mod tests {
         // The card isn't tried again before the next start.
         assert!(card::has_failed());
         assert_eq!(Computer::here(&paths).card, None);
+
+        // One that stops while it writes says so once, for the job to go on.
+        assert!(!card::has_stopped());
+        let mut gone = Local::at("http://127.0.0.1:9", "k");
+        gone.on_card = true;
+        assert!(gone.say("Hello", 5, 0.0).await.is_err());
+        assert!(card::has_stopped() && !card::has_stopped());
     }
 
     #[test]

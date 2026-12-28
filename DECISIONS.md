@@ -170,8 +170,10 @@ search on 27 December 2026; not a trademark search).
 
   The large one is as quick as the medium one because only a part of it works at a time. It takes 24 GB of memory. The first
   time was measured with it shrunk to 2 bits, which fits the test computer, the second with the file Wayleaf downloads.
-- **Not taken:** Qwen4 35B (3 December 2026, Apache 2.0) needs a newer llama.cpp than the one Smriti ships, so it is to be
-  tried with task 14. Muse Glimmer 30B and Qwen3.8 27B do all their work at once and need a graphics card.
+- **Not taken:** Qwen4 35B (3 December 2026, Apache 2.0). In the llama.cpp build for graphics cards it runs, and its first three
+  captions were good, but on the processor a photo took about 100 seconds, where Qwen3.6 took 11 to 17. It is also 32 GB to
+  download, and there was no real card to time it on. Muse Glimmer 30B and Qwen3.8 27B do all their work at once and need a
+  graphics card.
 - **Hebrew goes by way of English.** The photo is captioned in English and Hy-MT3 7B translates (5.1 GB, Apache 2.0), one model
   in memory at a time. Of 16 lines it got all but a word or two right, with he and she as they should be. TranslateGemma
   12B, used until then, spelled the same name in different ways and made Tal a man in one line and a woman in the next. Hy-MT3
