@@ -5,9 +5,8 @@ use std::path::Path;
 
 use crate::common::{self, ask, send};
 use axum::http::StatusCode;
-use serde_json::{json, Value};
 use wayleaf::app::App;
-use wayleaf::jobs::Handle;
+use wayleaf::jobs::{Handle, JobState};
 use wayleaf::site;
 use wayleaf::story::{self, From};
 use wayleaf::trips::{Crop, MapDetail, Shape, Style, Ticket, TicketKind, Trip};
@@ -294,15 +293,9 @@ async fn built_through_the_app() {
     let trip = trip(&app, "2026-07-11", "2026-07-12").await;
     let job = ask(&app, "POST", &format!("/api/trips/{}/site", trip.id), None).await;
     let id = job["id"].as_u64().unwrap();
-    for _ in 0..600 {
-        let job = app.jobs.get(id).unwrap();
-        let job: Value = serde_json::to_value(job).unwrap();
-        if job["state"] != "running" {
-            assert_eq!(job["state"], json!("done"), "{job}");
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
+    let state = || app.jobs.get(id).unwrap().state;
+    common::until("the site", || state() != JobState::Running).await;
+    assert_eq!(state(), JobState::Done);
     assert!(app.trips.load(&trip.id).unwrap().built.is_some());
 }
 

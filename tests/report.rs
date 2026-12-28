@@ -18,14 +18,9 @@ async fn report_has_counts_and_timings_and_never_leaks_private_data() {
     let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     let library: Arc<Library> = app.open_library(&secret_root).unwrap();
     let job = app.scan().unwrap();
-    for _ in 0..300 {
-        let current = app.jobs.get(job.id).unwrap();
-        if current.state != JobState::Running {
-            assert_eq!(current.state, JobState::Done, "scan failed: {current:?}");
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
+    let state = || app.jobs.get(job.id).unwrap().state;
+    common::until("the scan", || state() != JobState::Running).await;
+    assert_eq!(state(), JobState::Done, "scan failed");
 
     // Seed private data and synthetic edge cases (unreadable files, named person,
     // camera models, missing date/location) to prove nothing private leaks.
