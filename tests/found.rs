@@ -250,3 +250,24 @@ async fn a_family_on_the_road_has_one_trip() {
     assert_eq!(found.spans(), [span("05-12", "05-15", 24)]);
     assert_eq!(found.cameras_of(&found.trips[0]), [DAD, MUM]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_index_in_the_same_folder_is_looked_through_anew() {
+    let folder = |month: u32| {
+        let mut f = Folder::with_home(&[]);
+        f.photos(6, MUM, on(month, 7, 8), Some(HAIFA));
+        f
+    };
+    let found = folder(5).scan().await;
+    assert_eq!(found.spans(), [span("05-07", "05-07", 6)]);
+    found.library.close();
+    // As many photos, read in as many steps.
+    let here = found._dir.path();
+    std::fs::rename(here.join(".photovault"), here.join(".photovault-old")).unwrap();
+    common::copy_dir(folder(4).dir.path(), here);
+    let library = Arc::new(Library::open(here, &[]).unwrap());
+    library.clone().scan(Handle::quiet()).await.unwrap();
+    let trips = library.journeys();
+    assert_eq!(trips.len(), 1);
+    assert_eq!(trips[0].start, on(4, 7, 8));
+}

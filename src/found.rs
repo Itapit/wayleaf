@@ -13,7 +13,6 @@
 //!   very day.
 
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, Mutex};
 
 use chrono::{Datelike, NaiveDateTime};
 use rusqlite::Connection;
@@ -372,27 +371,21 @@ fn journey(shots: &[Shot], own: &[usize], homes: &mut Homes) -> Option<Journey> 
     })
 }
 
-/// Every trip in the index, newest first. Kept until its photos change.
-pub fn all(conn: &Connection) -> rusqlite::Result<Arc<Vec<Journey>>> {
-    type Kept = Option<((String, i64, i64, i64), Arc<Vec<Journey>>)>;
-    static KEPT: Mutex<Kept> = Mutex::new(None);
-    let kept = || KEPT.lock().unwrap_or_else(|e| e.into_inner());
+/// Every trip in the index, newest first.
+pub fn all(conn: &Connection) -> rusqlite::Result<Vec<Journey>> {
+    Ok(find(&shots(conn)?))
+}
 
+/// What the photos are like now, as far as trips go: another value, other trips.
+pub type State = (i64, i64, i64);
+
+pub fn state(conn: &Connection) -> rusqlite::Result<State> {
     // The revision goes up with any change to a date, a place or the bin.
-    let now = conn.query_row(
+    conn.query_row(
         "SELECT (SELECT revision FROM memories_revision WHERE id = 1), COUNT(*),
                 COUNT(camera_model)
          FROM main.photos",
         [],
-        |r| {
-            let folder = conn.path().unwrap_or_default().to_string();
-            Ok((folder, r.get(0)?, r.get(1)?, r.get(2)?))
-        },
-    )?;
-    if let Some((_, found)) = kept().as_ref().filter(|(of, _)| *of == now) {
-        return Ok(found.clone());
-    }
-    let found = Arc::new(find(&shots(conn)?));
-    *kept() = Some((now, found.clone()));
-    Ok(found)
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
 }
