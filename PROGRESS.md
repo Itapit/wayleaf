@@ -20,6 +20,7 @@
 | Captions one at a time (PR 16) | done |
 | Polish of every page (PR 17) | done |
 | Task 7. People: finding faces, names, same person, birthdays | done |
+| Light only, and Claude put away: local models only (PR 19) | done |
 
 ## Picking this up
 

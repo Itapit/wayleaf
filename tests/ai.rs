@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use anthropic::transport::mock::MockHttpClient;
@@ -14,6 +15,7 @@ use wayleaf::ai::claude::Claude;
 use wayleaf::ai::local::Local;
 use wayleaf::app::App;
 use wayleaf::jobs::Handle;
+use wayleaf::secrets::Secret;
 
 async fn beach(app: &App) -> Value {
     ask(
@@ -498,6 +500,7 @@ fn reply(captions: usize) -> Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn claude_sees_only_approved_photos() {
     let (app, home) = common::app().await;
+    app.claude_on.store(true, Ordering::Relaxed);
     let trip = beach(&app).await;
     let id = trip["id"].as_str().unwrap();
     let library = app.library().unwrap();
@@ -650,6 +653,64 @@ async fn claude_sees_only_approved_photos() {
     assert_eq!(off["external"]["approved"], json!([]));
 }
 
+/// Put away, Claude gets nothing, even with a key and a trip that allowed it.
+#[tokio::test(flavor = "multi_thread")]
+async fn claude_put_away_sends_nothing() {
+    let (app, home) = common::app().await;
+    let trip = beach(&app).await;
+    let id = trip["id"].as_str().unwrap();
+    app.secrets.set(Secret::Claude, "sk-old").unwrap();
+    app.trips
+        .change(id, None, |t| {
+            t.external.allowed = true;
+            t.external.approved = t.photos().map(|p| p.photo.id).collect();
+            Ok(())
+        })
+        .unwrap();
+    assert!(!app.claude_on());
+    assert!(app.claude().is_err());
+
+    let one = photos(&trip)[0]["id"].clone();
+    for (method, uri, body) in [
+        (
+            "POST",
+            format!("/api/trips/{id}/captions"),
+            json!({ "with": "claude" }),
+        ),
+        (
+            "POST",
+            format!("/api/trips/{id}/captions"),
+            json!({ "with": "claude", "photo": one }),
+        ),
+        (
+            "PUT",
+            format!("/api/trips/{id}/external"),
+            json!({ "allowed": true, "approved": [one] }),
+        ),
+        (
+            "PUT",
+            "/api/keys/claude".to_string(),
+            json!({ "key": "sk-new" }),
+        ),
+    ] {
+        let (status, said) = send(&app, method, &uri, body.to_string().into_bytes()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {uri}");
+        assert!(!said.to_string().contains("Claude"));
+    }
+    assert!(!app.jobs.running("captions"));
+    assert!(!home
+        .path()
+        .join(format!("Trips/{id}/sent-to-claude.txt"))
+        .exists());
+    let settings = ask(&app, "GET", "/api/settings", None).await;
+    assert_eq!(settings["claude_on"], false);
+    assert_eq!(settings["claude"], false);
+
+    // An old key can still be taken off this computer.
+    ask(&app, "DELETE", "/api/keys/claude", None).await;
+    assert!(app.secrets.get(Secret::Claude).is_none());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn claudes_troubles_are_said_plainly() {
     let mock = MockHttpClient::new();
@@ -684,6 +745,7 @@ async fn claudes_troubles_are_said_plainly() {
 #[tokio::test(flavor = "multi_thread")]
 async fn keys_are_never_given_back_or_written_down() {
     let (app, home) = common::app().await;
+    app.claude_on.store(true, Ordering::Relaxed);
     ask(
         &app,
         "PUT",

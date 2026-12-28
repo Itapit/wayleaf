@@ -32,7 +32,8 @@ pub struct Claude {
 }
 
 impl Claude {
-    pub fn new(key: &str, model: &str) -> Result<Self> {
+    /// Made by [`crate::app::App::claude`] alone, which checks that it may be.
+    pub(crate) fn new(key: &str, model: &str) -> Result<Self> {
         let client = Client::builder()
             .api_key(key)
             .build()

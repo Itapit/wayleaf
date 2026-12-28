@@ -51,7 +51,7 @@ Found by trying it, not by the tests. All in `src/import.rs` and `ui/src/parts/A
   adding a photo to `ui/e2e/portable.ts` and `src/import.rs` to the paths in `.github/workflows/windows.yml`, so it runs on
   Windows.
 
-### [ ] 2. Light only, and Claude put away
+### [x] 2. Light only, and Claude put away
 
 - **No dark mode in the app.** Take out both `prefers-color-scheme: dark` blocks in `ui/src/app.css`, and set `color-scheme`
   to `light` there and in `ui/index.html`. Look for colours that only made sense in the dark. The trip sites are light already.

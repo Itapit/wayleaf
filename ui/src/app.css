@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --page: #ffffff;
   --panel: #f3f6f4;
   --raised: #ffffff;
@@ -16,25 +16,6 @@
   --bad-soft: #fcebea;
   --shade: 0 1px 2px rgb(20 40 30 / 0.08), 0 8px 28px rgb(20 40 30 / 0.14);
   --gap: clamp(1rem, 3vw, 2.5rem);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #141a17;
-    --panel: #1d2521;
-    --raised: #232c28;
-    --ink: #edf2ef;
-    --quiet: #a3b0a9;
-    --line: #333e39;
-    --leaf: #6fcf9c;
-    --leaf-strong: #8bdcb0;
-    --leaf-soft: #203a2d;
-    --on-leaf: #0f2419;
-    --warn: #f2b06b;
-    --warn-soft: #3a2a17;
-    --bad: #ff9b93;
-    --bad-soft: #402321;
-    --shade: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 32px rgb(0 0 0 / 0.5);
-  }
 }
 * {
   box-sizing: border-box;
@@ -166,11 +147,6 @@ select.field {
   background-repeat: no-repeat;
   background-position: right 0.7rem center;
   background-size: 1rem 1rem;
-}
-@media (prefers-color-scheme: dark) {
-  select.field {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3b0a9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  }
 }
 textarea.field {
   resize: vertical;
