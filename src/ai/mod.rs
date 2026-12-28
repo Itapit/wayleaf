@@ -1,6 +1,7 @@
 //! Models on this computer: what's installed, and who writes captions.
 
 pub mod captions;
+pub mod card;
 mod choose;
 pub mod files;
 pub mod local;
@@ -36,6 +37,10 @@ pub struct Models {
     pub fits: Size,
     /// What the best one still has to download.
     pub fits_bytes: u64,
+    /// What uses the graphics card, when there is a card that helps.
+    pub card: Option<Model>,
+    /// The card gave trouble since Wayleaf was started.
+    pub card_failed: bool,
     pub computer: Computer,
     /// Bytes on the drive in models of other sizes.
     pub unused: u64,
@@ -47,7 +52,7 @@ pub fn models(paths: &Paths, settings: &Settings) -> Models {
     } else {
         files::RUNTIME.bytes
     };
-    let (computer, language) = (Computer::here(), &settings.language);
+    let (computer, language) = (Computer::here(paths), &settings.language);
     let size = local::size(paths, &computer, settings.caption_model, language);
     let fits = computer.fits(language);
     Models {
@@ -57,11 +62,16 @@ pub fn models(paths: &Paths, settings: &Settings) -> Models {
         },
         pen: Model {
             installed: local::ready(paths, size, language),
-            bytes: local::missing(paths, size, language),
+            bytes: local::to_download(paths, &computer, size, language),
         },
         size,
         fits,
-        fits_bytes: local::missing(paths, fits, language),
+        fits_bytes: local::to_download(paths, &computer, fits, language),
+        card: computer.card.as_ref().map(|c| Model {
+            installed: card::program(paths).is_some(),
+            bytes: card::missing(paths, Some(c)),
+        }),
+        card_failed: card::has_failed(),
         computer,
         unused: local::unused(paths, size),
     }

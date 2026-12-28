@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use super::{blocking, Answer};
 use crate::ai::captions::Writer;
+use crate::ai::card;
 use crate::ai::local::{self, Computer, Local, Size};
 use crate::ai::{self};
 use crate::app::App;
@@ -85,6 +86,8 @@ async fn change(State(app): State<App>, Json(to): Json<Change>) -> Answer<Json<V
 enum What {
     Eye,
     Pen,
+    /// What uses the graphics card.
+    Card,
 }
 
 #[derive(Deserialize)]
@@ -96,7 +99,12 @@ struct Install {
 
 fn size_here(app: &App) -> Size {
     let s = app.settings();
-    local::size(&app.paths, &Computer::here(), s.caption_model, &s.language)
+    local::size(
+        &app.paths,
+        &Computer::here(&app.paths),
+        s.caption_model,
+        &s.language,
+    )
 }
 
 /// Remove the caption models this computer doesn't use.
@@ -113,6 +121,7 @@ async fn install(State(app): State<App>, Json(install): Json<Install>) -> Answer
     let kind = match install.what {
         What::Eye => "eye",
         What::Pen => "pen",
+        What::Card => "card",
     };
     let own = app.clone();
     Ok(Json(app.jobs.start(kind, None, move |job| async move {
@@ -123,8 +132,10 @@ async fn install(State(app): State<App>, Json(install): Json<Install>) -> Answer
                     Some(size) => size,
                     None => size_here(&own),
                 };
-                local::install(&own.paths, size, &settings.language, &job).await?;
+                let computer = Computer::here(&own.paths);
+                local::install(&own.paths, &computer, size, &settings.language, &job).await?;
             }
+            What::Card => card::install(&own.paths, &job).await?,
             What::Eye => {
                 ai::install_eye(&job).await?;
                 if let Some(library) = own.library() {
@@ -195,20 +206,33 @@ async fn captions(
                 photo: write.photo,
                 rewrite: write.rewrite,
             };
-            let chosen = std::sync::Arc::new(std::sync::Mutex::new(None));
-            let chosen_pen = chosen.clone();
-            let pen = async || {
-                let (pen, size) =
-                    local::wake(&own.paths, settings.caption_model, &settings.language, &job)
-                        .await?;
-                *chosen_pen.lock().unwrap() = Some(size);
-                Ok(pen)
+            let write = async || {
+                let chosen = std::sync::Mutex::new(None);
+                let pen = async || {
+                    let (pen, size) =
+                        local::wake(&own.paths, settings.caption_model, &settings.language, &job)
+                            .await?;
+                    *chosen.lock().unwrap() = Some(size);
+                    Ok(pen)
+                };
+                let tongue = async || {
+                    let size = *chosen.lock().unwrap();
+                    let size = size.unwrap_or_else(|| size_here(&own));
+                    Local::tongue(&own.paths, size, &job).await
+                };
+                writer.with_local(&library, pen, tongue, &job).await
             };
-            let tongue = async || {
-                let size = chosen.lock().unwrap().unwrap_or_else(|| size_here(&own));
-                Local::tongue(&own.paths, size, &job).await
+            let fine = !card::has_failed();
+            let written = match write().await {
+                // The graphics card gave up halfway. What is written stays, and
+                // the processor does the rest.
+                Err(e) if fine && card::has_failed() => {
+                    job.check()?;
+                    tracing::warn!("the graphics card stopped, so the processor goes on: {e:#}");
+                    write().await?
+                }
+                written => written?,
             };
-            let written = writer.with_local(&library, pen, tongue, &job).await?;
             Ok(Some(json!({ "written": written })))
         },
     )))

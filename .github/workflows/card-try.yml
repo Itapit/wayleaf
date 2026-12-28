@@ -1,0 +1,29 @@
+name: Try the card server
+on:
+  push:
+    branches: [claude/project-thread-clelec]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for t in b13382 b13751; do
+            f=llama-$t-bin-win-vulkan-x64.zip
+            curl -fsSL --retry 3 -o $f https://github.com/ggml-org/llama.cpp/releases/download/$t/$f || { echo "$t has none"; continue; }
+            sha256sum $f; stat -c '%s %n' $f
+            gh api repos/ggml-org/llama.cpp/releases/tags/$t --jq '.published_at, (.assets[]|select(.name|test("win-vulkan-x64"))|.digest)' || true
+            gh attestation verify $f --repo ggml-org/llama.cpp || true
+            mkdir $t && 7z x -bso0 -o$t $f; ls -l $t | head -60
+            $t/llama-server.exe --version; echo "version: $?"
+            $t/llama-server.exe --list-devices; echo "devices: $?"
+          done
+          powershell -c "Get-CimInstance Win32_VideoController | Format-List Name,AdapterRAM"
+          ls C:/Windows/System32/vulkan-1.dll || true

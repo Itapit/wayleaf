@@ -65,6 +65,19 @@ pub const SERVER: File = File {
     what: "Downloading what runs the caption model",
 };
 
+/// The same with Vulkan in it, for graphics cards of any make: llama.cpp's own
+/// build. Only for Windows, the one Wayleaf is made for.
+#[cfg(windows)]
+pub const CARD_SERVER: Option<File> = Some(File {
+    name: "llama-b13382-bin-win-vulkan-x64.zip",
+    url: "https://github.com/ggml-org/llama.cpp/releases/download/b13382/llama-b13382-bin-win-vulkan-x64.zip",
+    sha256: "SHA",
+    bytes: 1,
+    what: "Downloading what uses the graphics card",
+});
+#[cfg(not(windows))]
+pub const CARD_SERVER: Option<File> = None;
+
 macro_rules! model {
     ($from:literal, $file:literal, $name:literal, $sha:literal, $bytes:literal, $what:literal) => {
         File {

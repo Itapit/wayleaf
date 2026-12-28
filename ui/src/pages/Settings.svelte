@@ -10,7 +10,7 @@
   void load();
   $effect(() => {
     const stop = app.watch((e) => {
-      if (e.type === "job" && ["eye", "pen"].includes(e.job.kind) && e.job.state !== "running") void load();
+      if (e.type === "job" && ["eye", "pen", "card"].includes(e.job.kind) && e.job.state !== "running") void load();
     });
     return () => void stop();
   });
@@ -87,7 +87,7 @@
             {#if s.caption_model}
               Used on every computer you plug the drive into.
             {:else}
-              {named(s.models.size)} here: this computer has {gigabytes(s.models.computer.memory)} GB of memory and {s.models.computer.cores} cores.
+              {named(s.models.size)} here: this computer has {gigabytes(s.models.computer.memory)} GB of memory and {s.models.computer.card?.name ?? `${s.models.computer.cores} cores`}.
             {/if}
           </small>
         </span>
@@ -96,7 +96,16 @@
           {#each sizes as size (size.id)}<option value={size.id}>{size.name}</option>{/each}
         </select>
       </label>
-      {#if better && !app.running("pen")}
+      {#if s.models.card_failed}
+        <p class="more quiet">The graphics card didn't work, so the processor writes captions for now. Wayleaf tries it again next time it starts.</p>
+      {:else if s.models.pen.installed && s.models.card && !s.models.card.installed && !app.running("card")}
+        <p class="more">
+          Captions can be written much faster on the graphics card.
+          <button class="button" onclick={() => app.attempt(() => ask("ai/install", { what: "card" }))}>Use it, {megabytes(s.models.card.bytes)}</button>
+        </p>
+      {/if}
+      {#each app.jobs.filter((j) => j.kind === "card") as job (job.id)}<Working {job} />{/each}
+      {#if better && !app.running("pen") && (!s.models.card || s.models.card.installed)}
         <p class="more">
           This computer can run the {better.fits} one, which writes better captions.
           <button class="button" onclick={() => app.attempt(() => ask("ai/install", { what: "pen", size: better.fits }))}>Download it, {megabytes(better.fits_bytes)}</button>

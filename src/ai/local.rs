@@ -10,14 +10,15 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use super::card::{self, Card};
 use super::files::{self, File, Kit, LARGE, MEDIUM, SERVER, SMALL};
 use crate::jobs::Handle;
 use crate::paths::Paths;
 
 #[cfg(windows)]
-const PROGRAM: &str = "llama-server.exe";
+pub(super) const PROGRAM: &str = "llama-server.exe";
 #[cfg(not(windows))]
-const PROGRAM: &str = "llama-server";
+pub(super) const PROGRAM: &str = "llama-server";
 
 /// The server, from the build itself or downloaded.
 fn program(paths: &Paths) -> Option<PathBuf> {
@@ -41,6 +42,9 @@ pub enum Size {
 const ROOM: u64 = 1_000_000_000;
 /// Memory for Windows, a browser and Wayleaf itself.
 const OTHERS: u64 = 4_000_000_000;
+/// What stays free on a graphics card, for the screen. llama.cpp leaves 1 GiB
+/// by itself.
+const SCREEN: u64 = 1_500_000_000;
 
 impl Size {
     pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
@@ -78,28 +82,50 @@ impl Size {
 
 /// What the computer at hand has to run models with. Asked anew each time,
 /// because the drive goes from one computer to another.
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Computer {
     pub memory: u64,
     /// Not used by anything right now.
     pub free: u64,
     pub cores: usize,
+    /// A graphics card that can help.
+    pub card: Option<Card>,
 }
 
 impl Computer {
-    pub fn here() -> Self {
+    pub fn here(paths: &Paths) -> Self {
         let mut system = sysinfo::System::new();
         system.refresh_memory();
         Self {
             memory: system.total_memory(),
             free: system.available_memory(),
             cores: sysinfo::System::physical_core_count().unwrap_or(4),
+            card: card::here(paths),
         }
+    }
+
+    /// As it runs models right now: with the card only once what uses it is here.
+    fn now(&self, paths: &Paths) -> Self {
+        let ready = card::program(paths).is_some();
+        Self {
+            card: self.card.clone().filter(|_| ready),
+            ..self.clone()
+        }
+    }
+
+    /// What a model takes of the computer's own memory. The card holds as much
+    /// as it can, and llama.cpp leaves the rest to the processor.
+    fn asks(&self, size: Size, language: &str) -> u64 {
+        let on_card = self
+            .card
+            .as_ref()
+            .map_or(0, |c| c.memory.saturating_sub(SCREEN));
+        size.memory(language).saturating_sub(on_card)
     }
 
     /// The best size this computer runs well.
     pub fn fits(&self, language: &str) -> Size {
-        let holds = |size: Size| size.memory(language) + OTHERS <= self.memory;
+        let holds = |size: Size| self.asks(size, language) + OTHERS <= self.memory;
         // The large one is many small experts, a few at work at a time. So it is
         // as quick as the medium one, once it fits.
         if holds(Size::Large) {
@@ -118,12 +144,12 @@ pub fn size(paths: &Paths, computer: &Computer, chosen: Option<Size>, language: 
     if let Some(size) = chosen {
         return size;
     }
-    let fits = computer.fits(language);
+    let now = computer.now(paths).fits(language);
     Size::ALL
         .into_iter()
         .rev()
-        .find(|s| *s <= fits && ready(paths, *s, language))
-        .unwrap_or(fits)
+        .find(|s| *s <= now && ready(paths, *s, language))
+        .unwrap_or_else(|| computer.fits(language))
 }
 
 /// The sizes to try for a job, best first. When other programs have taken
@@ -136,10 +162,13 @@ fn to_try(paths: &Paths, computer: &Computer, chosen: Option<Size>, language: &s
         .filter(|s| *s <= best && ready(paths, *s, language))
         .collect();
     // When none fits, the smallest first: slow is better than not at all.
-    if !sizes.iter().any(|s| s.memory(language) <= computer.free) {
+    if !sizes
+        .iter()
+        .any(|s| computer.asks(*s, language) <= computer.free)
+    {
         sizes.reverse();
     }
-    sizes.sort_by_key(|s| s.memory(language) > computer.free);
+    sizes.sort_by_key(|s| computer.asks(*s, language) > computer.free);
     sizes
 }
 
@@ -150,10 +179,24 @@ pub async fn wake(
     language: &str,
     job: &Handle,
 ) -> Result<(Local, Size)> {
-    let computer = Computer::here();
+    let at = paths.clone();
+    let computer = tokio::task::spawn_blocking(move || Computer::here(&at).now(&at)).await?;
+    if let Some(card) = &computer.card {
+        // One try: what goes wrong with a card mostly goes wrong with any model.
+        if let Some(size) = to_try(paths, &computer, chosen, language).first() {
+            match Local::pen(paths, *size, Some(card), job).await {
+                Ok(pen) => return Ok((pen, *size)),
+                Err(e) => give_up_card(&e, job)?,
+            }
+        }
+    }
+    let computer = Computer {
+        card: None,
+        ..computer
+    };
     let mut trouble = None;
     for size in to_try(paths, &computer, chosen, language) {
-        match Local::pen(paths, size, job).await {
+        match Local::pen(paths, size, None, job).await {
             Ok(pen) => return Ok((pen, size)),
             Err(e) => {
                 job.check()?;
@@ -163,6 +206,14 @@ pub async fn wake(
         }
     }
     Err(trouble.unwrap_or_else(|| anyhow::anyhow!("The caption model isn't installed")))
+}
+
+/// From here on the processor does the work, unless the person stopped it.
+fn give_up_card(e: &anyhow::Error, job: &Handle) -> Result<()> {
+    job.check()?;
+    tracing::warn!("the graphics card can't be used, so the processor goes on: {e:#}");
+    card::failed();
+    Ok(())
 }
 
 /// Languages captions are written in by way of English.
@@ -189,7 +240,25 @@ pub fn missing(paths: &Paths, size: Size, language: &str) -> u64 {
     server + models
 }
 
-pub async fn install(paths: &Paths, size: Size, language: &str, job: &Handle) -> Result<()> {
+/// Everything a computer still has to download for this size, with what uses its
+/// card when it has one. None when the models are here, card or not.
+pub fn to_download(paths: &Paths, computer: &Computer, size: Size, language: &str) -> u64 {
+    match missing(paths, size, language) {
+        0 => 0,
+        models => models + card::missing(paths, computer.card.as_ref()),
+    }
+}
+
+pub async fn install(
+    paths: &Paths,
+    computer: &Computer,
+    size: Size,
+    language: &str,
+    job: &Handle,
+) -> Result<()> {
+    if computer.card.is_some() {
+        card::install(paths, job).await?;
+    }
     if program(paths).is_none() {
         files::unpack(&SERVER, &paths.ai(), job).await?;
     }
@@ -234,20 +303,42 @@ pub struct Local {
     client: reqwest::Client,
     url: String,
     key: String,
+    on_card: bool,
     /// Killed when dropped.
     _server: Option<tokio::process::Child>,
 }
 
 impl Local {
     /// The model that looks at photos.
-    async fn pen(paths: &Paths, size: Size, job: &Handle) -> Result<Self> {
+    async fn pen(paths: &Paths, size: Size, card: Option<&Card>, job: &Handle) -> Result<Self> {
         let kit = size.kit();
-        Self::start(paths, &kit.pen, Some(&kit.eyes), job).await
+        let pen = Self::start(paths, &kit.pen, Some(&kit.eyes), card, job).await?;
+        if card.is_some() {
+            let said = pen.say("What is the capital of France? One word.", 10, 0.0);
+            sane(&said.await?, |s| s.contains("Paris"))?;
+        }
+        Ok(pen)
     }
 
     /// The model that translates.
     pub async fn tongue(paths: &Paths, size: Size, job: &Handle) -> Result<Self> {
-        Self::start(paths, &size.kit().tongue, None, job).await
+        let weights = &size.kit().tongue;
+        let at = paths.clone();
+        let computer = tokio::task::spawn_blocking(move || Computer::here(&at).now(&at)).await?;
+        if let Some(card) = &computer.card {
+            match Self::tongue_on(paths, weights, card, job).await {
+                Ok(tongue) => return Ok(tongue),
+                Err(e) => give_up_card(&e, job)?,
+            }
+        }
+        Self::start(paths, weights, None, None, job).await
+    }
+
+    async fn tongue_on(paths: &Paths, weights: &File, card: &Card, job: &Handle) -> Result<Self> {
+        let tongue = Self::start(paths, weights, None, Some(card), job).await?;
+        let said = tongue.translate("Good morning", "Hebrew", &[]).await?;
+        sane(&said, |s| s.contains("בוקר"))?;
+        Ok(tongue)
     }
 
     /// Start the server and wait until the model is loaded.
@@ -255,9 +346,14 @@ impl Local {
         paths: &Paths,
         weights: &File,
         eyes: Option<&File>,
+        card: Option<&Card>,
         job: &Handle,
     ) -> Result<Self> {
-        let program = program(paths).context("The caption model isn't installed")?;
+        let program = match card {
+            Some(_) => card::program(paths),
+            None => program(paths),
+        }
+        .context("The caption model isn't installed")?;
         job.step("Waking the model on this computer", 0, 0);
         // The port is free now and taken a moment later; if something gets in
         // between, the server says so by ending.
@@ -296,6 +392,10 @@ impl Local {
                     .map_or(Stdio::null(), Stdio::from),
             )
             .kill_on_drop(true);
+        if let Some(device) = card.and_then(|c| c.device.as_ref()) {
+            // How much of the model goes on it, llama.cpp works out by itself.
+            command.args(["--device", device]);
+        }
         if let Some(eyes) = eyes {
             command
                 .arg("--mmproj")
@@ -336,6 +436,7 @@ impl Local {
             client,
             url,
             key,
+            on_card: card.is_some(),
             _server: Some(server),
         })
     }
@@ -349,6 +450,7 @@ impl Local {
                 .unwrap_or_default(),
             url: url.to_string(),
             key: key.to_string(),
+            on_card: false,
             _server: None,
         }
     }
@@ -424,6 +526,11 @@ impl Local {
             .json(body)
             .send()
             .await
+            .inspect_err(|_| {
+                if self.on_card {
+                    card::failed();
+                }
+            })
             .context("The caption model stopped. WayleafData/model.log may say why")?;
         let status = response.status();
         let answer: Value = response
@@ -440,6 +547,15 @@ impl Local {
         }
         Ok(answer)
     }
+}
+
+/// Some drivers calculate wrong without a word. Then a model says gibberish,
+/// so it is asked something with a known answer first.
+fn sane(said: &str, right: impl Fn(&str) -> bool) -> Result<()> {
+    if !right(said) {
+        bail!("The model talks nonsense on this graphics card");
+    }
+    Ok(())
 }
 
 /// Tie the server to this program, so that it ends even after a crash.
@@ -484,6 +600,7 @@ mod tests {
             memory: memory_gb * 1_000_000_000,
             free: free_gb * 1_000_000_000,
             cores,
+            card: None,
         }
     }
 
@@ -545,6 +662,39 @@ mod tests {
         assert_eq!(order(12), [Size::Medium, Size::Small]);
         assert_eq!(order(6), [Size::Small, Size::Medium]);
         assert_eq!(order(1), [Size::Small, Size::Medium]);
+    }
+
+    #[test]
+    fn a_card_makes_room_once_it_can_be_used() {
+        let with_card = |memory_gb, card_gb: u64| Computer {
+            card: Some(Card {
+                name: "A card".into(),
+                memory: card_gb * 1_000_000_000,
+                device: None,
+            }),
+            ..computer(memory_gb, memory_gb - 4, 4)
+        };
+        for (memory, card, fits) in [
+            (8, 6, Size::Medium),
+            (17, 8, Size::Large),
+            (17, 6, Size::Medium),
+            (8, 24, Size::Large),
+        ] {
+            let c = with_card(memory, card);
+            assert_eq!(c.fits("Hebrew"), fits, "{memory} GB and {card} GB");
+        }
+        // The large one is here, but what uses the card isn't yet.
+        let (_dir, paths) = drive(&[Size::Medium, Size::Large]);
+        let c = with_card(17, 12);
+        assert_eq!(size(&paths, &c, None, "Hebrew"), Size::Medium);
+        let there = paths.ai().join("assistant-card");
+        std::fs::create_dir_all(&there).unwrap();
+        std::fs::write(there.join(PROGRAM), b"x").unwrap();
+        assert_eq!(size(&paths, &c, None, "Hebrew"), Size::Large);
+        assert_eq!(
+            to_try(&paths, &c, None, "Hebrew"),
+            [Size::Large, Size::Medium]
+        );
     }
 
     #[test]
