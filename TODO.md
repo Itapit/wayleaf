@@ -30,7 +30,7 @@ one at a time (16), and a polish of every page (17). What the review found in th
 
 ## Part 1: Safe with a real library
 
-### [ ] 1. "Add photos" on every drive, and after a failure
+### [x] 1. "Add photos" on every drive, and after a failure
 
 Found by trying it, not by the tests. All in `src/import.rs` and `ui/src/parts/AddPhotos.svelte`.
 
@@ -85,7 +85,7 @@ heading, each with what it does, how long it may take, progress and Stop. A stop
   people. After a fresh start, wrong places are right, old small copies don't turn up as photos, a trip keeps its cover while
   the numbers overlap, and going back brings back the names.
 
-### [ ] 4. Dates that are only a guess
+### [x] 4. Dates that are only a guess
 
 When a photo has no date of its own, Smriti uses the file's time (`date_taken_source` is `mtime`), often the day it was copied
 or backed up. So "No date" is nearly always 0, the "No date" list is empty, and such photos land in whatever trip was going on

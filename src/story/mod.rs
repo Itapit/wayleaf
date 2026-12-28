@@ -139,7 +139,7 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
 /// Without the photos taken at home on the way out or back, unless home is
 /// what it's about.
 fn away(library: &Library, photos: Vec<Photo>) -> Vec<Photo> {
-    let home = album_suggestions::home(&library.conn()).map(|h| (h.2, h.3));
+    let home = library.home().map(|h| (h.2, h.3));
     let Some(home) = home else { return photos };
     let at_home = |p: &Photo| p.lat.zip(p.lon).is_some_and(|at| geo::km(at, home) < 15.0);
     if photos.iter().filter(|p| at_home(p)).count() * 2 > photos.len() {
@@ -466,7 +466,7 @@ fn words_for(
 ) -> (String, String) {
     let places = counted(photos.iter().filter_map(|p| p.city.as_deref()));
     let countries = counted(photos.iter().filter_map(|p| p.country.as_deref()));
-    let home = album_suggestions::home(&library.conn()).map(|h| h.1);
+    let home = library.home().map(|h| h.1);
     let style = trip.told_as();
     let country = match countries.as_slice() {
         [(one, _)] => Some(one.as_str()),

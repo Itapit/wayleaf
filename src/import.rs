@@ -8,6 +8,8 @@
 //! - Every copy streams to a hidden `.part` file first, syncs to disk, and
 //!   atomically claims an unused final name. An interrupted copy or full drive
 //!   deletes `.part` and never leaves a half-copied file under a final name.
+//! - What was copied before a failure or a stop still goes into the trip, and
+//!   adding the same files again finds them instead of copying them twice.
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -15,6 +17,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::{Datelike, NaiveDate};
@@ -111,6 +114,9 @@ pub struct StagedFile {
     pub duplicate_photo_id: Option<i64>,
     /// Relative path inside the batch directory when a file was kept for copying.
     pub stored: Option<String>,
+    /// The file's own time where it came from, in milliseconds since 1970.
+    #[serde(default)]
+    pub modified: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -118,6 +124,10 @@ pub struct ImportSummary {
     pub copied: usize,
     pub reused: usize,
     pub attached: usize,
+    /// Files that didn't make it into the photo folder.
+    pub left_out: usize,
+    /// What the person should know, when not everything went in.
+    pub message: Option<String>,
 }
 
 pub fn is_supported_photo(name: &str) -> bool {
@@ -333,13 +343,34 @@ pub fn save_layout(library: &Library, layout: FolderLayout) -> Result<()> {
     library.set_meta(FOLDER_LAYOUT_KEY, layout.as_str())
 }
 
-/// Extract a photo's real capture date from EXIF or its filename.
+/// The time a browser gives for a file, in milliseconds since 1970.
+fn browser_time(ms: i64) -> Option<SystemTime> {
+    let ms = u64::try_from(ms).ok().filter(|ms| *ms > 0)?;
+    UNIX_EPOCH.checked_add(Duration::from_millis(ms))
+}
+
+/// The file time for a new copy. Smriti dates a photo that has no date of its
+/// own by it, so a day the person chose goes there, or the photo would count as
+/// taken on the day it was copied.
+fn time_for_copy(chosen: Option<NaiveDate>, modified: Option<i64>) -> Option<SystemTime> {
+    let own = modified.and_then(browser_time);
+    let Some(day) = chosen else { return own };
+    let on_that_day =
+        |t: &SystemTime| chrono::DateTime::<chrono::Utc>::from(*t).date_naive() == day;
+    own.filter(on_that_day)
+        .or_else(|| Some(day.and_hms_opt(12, 0, 0)?.and_utc().into()))
+}
+
+/// Extract a photo's real capture date from EXIF or its filename, or at least
+/// the date a camera or an editor wrote into it last.
 /// Deliberately ignores file `mtime`, because a newly copied or downloaded
 /// file's `mtime` is today rather than when the photo was taken.
 pub fn extract_capture_date(path: &Path) -> Option<NaiveDate> {
     let meta = smriti::services::exif_extractor::ExifExtractor::extract(path);
     match meta.date_taken_source.as_deref() {
-        Some("exif" | "exif_digitized" | "filename") => meta.date_taken.map(|dt| dt.date_naive()),
+        Some("exif" | "exif_digitized" | "filename" | "file_meta") => {
+            meta.date_taken.map(|dt| dt.date_naive())
+        }
         _ => None,
     }
 }
@@ -427,9 +458,21 @@ fn is_disk_full(err: &io::Error) -> bool {
     matches!(err.raw_os_error(), Some(28 | 112))
 }
 
+/// No use trying the next photo after this.
+#[derive(Debug)]
+struct DriveFull;
+
+impl std::fmt::Display for DriveFull {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "The drive is full. Free some space and try again.")
+    }
+}
+
+impl std::error::Error for DriveFull {}
+
 fn map_write_error(err: io::Error) -> anyhow::Error {
     if is_disk_full(&err) {
-        anyhow!("The drive is full. Free some space and try again.")
+        anyhow!(DriveFull)
     } else {
         anyhow!("A photo could not be copied: {err}")
     }
@@ -468,75 +511,148 @@ fn numbered_name(preferred: &str, n: usize) -> String {
     }
 }
 
+/// Give a finished `.part` file its final name, or say `AlreadyExists`. Never
+/// replaces a file.
+type Claim = fn(&Path, &Path) -> io::Result<()>;
+
+/// A move that refuses to replace, on every kind of drive.
+#[cfg(windows)]
+fn claim_name(part: &Path, target: &Path) -> io::Result<()> {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_WRITE_THROUGH};
+    let (from, to) = (HSTRING::from(part), HSTRING::from(target));
+    unsafe { MoveFileExW(&from, &to, MOVEFILE_WRITE_THROUGH) }
+        .map_err(|_| io::Error::last_os_error())
+}
+
+#[cfg(not(windows))]
+fn claim_name(part: &Path, target: &Path) -> io::Result<()> {
+    claim_by_link(part, target, |part, target| fs::hard_link(part, target))
+}
+
+/// A hard link is made whole or not at all, and never over another file. Drives
+/// formatted as exFAT or FAT have none, and each system says so with another
+/// error, so any refusal but these two means trying without.
+#[cfg_attr(windows, allow(dead_code))]
+fn claim_by_link(
+    part: &Path,
+    target: &Path,
+    link: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> io::Result<()> {
+    match link(part, target) {
+        Ok(()) => {
+            let _ = fs::remove_file(part);
+            Ok(())
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists || is_disk_full(&e) => Err(e),
+        Err(_) => {
+            // Take the name with an empty file of our own: that fails when the
+            // name is in use. Then only our own file is replaced.
+            OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(target)?;
+            fs::rename(part, target).inspect_err(|_| {
+                let _ = fs::remove_file(target);
+            })
+        }
+    }
+}
+
+/// Where a copied photo ended up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    pub path: PathBuf,
+    /// The same photo was there already, so nothing was added.
+    pub was_there: bool,
+}
+
 /// Stream bytes into a hidden `.part` file in `dest_dir`, sync to disk, and
 /// atomically claim an unused final filename (`name.ext`, `name-2.ext`, ...).
 /// Never overwrites an existing file and never leaves a half-copied file under
-/// its final name.
+/// its final name. When the same photo already has one of those names, that one
+/// is used.
 pub fn copy_reader_into_dir(
+    reader: impl Read,
+    dest_dir: &Path,
+    preferred_name: &str,
+    time: Option<SystemTime>,
+    cancel: &AtomicBool,
+) -> Result<Placed> {
+    copy_and_claim(reader, dest_dir, preferred_name, time, cancel, claim_name)
+}
+
+fn copy_and_claim(
     mut reader: impl Read,
     dest_dir: &Path,
     preferred_name: &str,
+    time: Option<SystemTime>,
     cancel: &AtomicBool,
-) -> Result<PathBuf> {
+    claim: Claim,
+) -> Result<Placed> {
     fs::create_dir_all(dest_dir).map_err(map_write_error)?;
     let safe = sanitize_filename(preferred_name);
 
-    let part_path = loop {
+    let (part, mut file) = loop {
         let candidate = dest_dir.join(format!(".wayleaf-copy-{:08x}.part", rand::random::<u32>()));
         match OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&candidate)
         {
-            Ok(mut file) => {
-                let guard = PartGuard::new(candidate.clone());
-                let mut buf = [0u8; 64 * 1024];
-                loop {
-                    if cancel.load(Ordering::Relaxed) {
-                        bail!("Stopped");
-                    }
-                    let n = reader.read(&mut buf).map_err(map_write_error)?;
-                    if n == 0 {
-                        break;
-                    }
-                    file.write_all(&buf[..n]).map_err(map_write_error)?;
-                }
-                if cancel.load(Ordering::Relaxed) {
-                    bail!("Stopped");
-                }
-                file.sync_all().map_err(map_write_error)?;
-                drop(file);
-                // Keep guard alive until the final name is claimed below.
-                break (candidate, guard);
-            }
+            Ok(file) => break (candidate, file),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(map_write_error(e)),
         }
     };
-    let (part, mut guard) = part_path;
+    let mut guard = PartGuard::new(part.clone());
+    let mut hasher = Sha256::new();
+    let mut size = 0u64;
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            bail!("Stopped");
+        }
+        let n = reader.read(&mut buf).map_err(map_write_error)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        size += n as u64;
+        file.write_all(&buf[..n]).map_err(map_write_error)?;
+    }
+    if let Some(time) = time {
+        // Before it has its name, so the photo is never seen with another date.
+        if let Err(e) = file.set_modified(time) {
+            tracing::warn!("a copy kept today's file time: {e}");
+        }
+    }
+    file.sync_all().map_err(map_write_error)?;
+    drop(file);
+    let hash = format!("{:x}", hasher.finalize());
 
     for n in 1..10_000 {
         if cancel.load(Ordering::Relaxed) {
             bail!("Stopped");
         }
         let target = dest_dir.join(numbered_name(&safe, n));
-        // `hard_link` is atomic and fails with AlreadyExists if `target` exists,
-        // guaranteeing we never overwrite an existing file.
-        match fs::hard_link(&part, &target) {
+        match claim(&part, &target) {
             Ok(()) => {
                 guard.disarm();
-                let _ = fs::remove_file(&part);
-                return Ok(target);
+                return Ok(Placed {
+                    path: target,
+                    was_there: false,
+                });
             }
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(e) if e.kind() == io::ErrorKind::Unsupported => {
-                // FAT32 / exFAT does not support hard links: check first, then rename.
-                if target.exists() {
-                    continue;
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                let same = fs::metadata(&target).is_ok_and(|m| m.is_file() && m.len() == size)
+                    && sha256_file(&target).is_ok_and(|(there, _)| there == hash);
+                if same {
+                    return Ok(Placed {
+                        path: target,
+                        was_there: true,
+                    });
                 }
-                fs::rename(&part, &target).map_err(map_write_error)?;
-                guard.disarm();
-                return Ok(target);
             }
             Err(e) => return Err(map_write_error(e)),
         }
@@ -548,10 +664,11 @@ pub fn safe_copy_into_library(
     src: &Path,
     dest_dir: &Path,
     preferred_name: &str,
+    time: Option<SystemTime>,
     cancel: &AtomicBool,
-) -> Result<PathBuf> {
-    let file = File::open(src).with_context(|| format!("Could not read {}", src.display()))?;
-    copy_reader_into_dir(file, dest_dir, preferred_name, cancel)
+) -> Result<Placed> {
+    let file = File::open(src).with_context(|| format!("{preferred_name} could not be read"))?;
+    copy_reader_into_dir(file, dest_dir, preferred_name, time, cancel)
 }
 
 pub fn staging_root(data_dir: &Path) -> PathBuf {
@@ -630,7 +747,9 @@ pub fn stage_file_from_reader(
     let mut buf = [0u8; 64 * 1024];
     let mut size = 0u64;
     loop {
-        let n = reader.read(&mut buf)?;
+        let n = reader
+            .read(&mut buf)
+            .with_context(|| format!("{safe_name} could not be read"))?;
         if n == 0 {
             break;
         }
@@ -660,6 +779,7 @@ pub fn stage_file_from_reader(
         size,
         content_hash,
         &staged_path,
+        None,
         library,
     )
 }
@@ -671,6 +791,7 @@ pub async fn stage_file_stream<S, B, E>(
     batch_id: String,
     seq: u64,
     original_name: String,
+    modified: Option<i64>,
     mut stream: S,
     library: Arc<Library>,
 ) -> Result<StagedFile>
@@ -701,7 +822,7 @@ where
     let mut hasher = Sha256::new();
     let mut size = 0u64;
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| anyhow!("Could not read {safe_name}: {e}"))?;
+        let chunk = chunk.map_err(|e| anyhow!("{safe_name} could not be read: {e}"))?;
         let bytes = chunk.as_ref();
         size += bytes.len() as u64;
         if size > MAX_FILE_BYTES as u64 {
@@ -732,6 +853,7 @@ where
             size,
             content_hash,
             &staged_path,
+            modified,
             &library,
         )
     })
@@ -747,10 +869,22 @@ fn finalize_staged(
     size: u64,
     content_hash: String,
     staged_path: &Path,
+    modified: Option<i64>,
     library: &Library,
 ) -> Result<StagedFile> {
+    if let Some(time) = modified.and_then(browser_time) {
+        // Weighed against a date an editor wrote, as it will be in the library.
+        let _ = OpenOptions::new()
+            .write(true)
+            .open(staged_path)
+            .and_then(|f| f.set_modified(time));
+    }
     let date = extract_capture_date(staged_path);
     let duplicate_photo_id = find_existing_by_content_hash(library, &content_hash, size)?;
+
+    // The library may know more than the file does.
+    let known = duplicate_photo_id.and_then(|id| library.photos(&[id]).ok()?.pop()?.taken);
+    let date = known.map(|t| t.date()).or(date);
 
     let stored = if duplicate_photo_id.is_some() {
         // Already in the library: drop the staged copy right away.
@@ -768,6 +902,7 @@ fn finalize_staged(
         date,
         duplicate_photo_id,
         stored,
+        modified,
     };
     write_atomic(
         &dir.join(format!("{seq:06}.json")),
@@ -794,6 +929,135 @@ pub fn list_staged(data_dir: &Path, batch_id: &str) -> Result<Vec<StagedFile>> {
     Ok(items)
 }
 
+/// Everything one batch brought into the photo folder, also when it ended early.
+#[derive(Default)]
+struct Brought {
+    total: usize,
+    reused_ids: Vec<(i64, Option<NaiveDate>)>,
+    /// Path in the library, content hash and chosen day.
+    files: Vec<(String, String, Option<NaiveDate>)>,
+    /// How many of `files` are new; the rest were there from before.
+    copied: usize,
+    /// The same photo a second time in the batch.
+    doubles: usize,
+    /// What went wrong with the first photo that couldn't be added.
+    why: Option<String>,
+}
+
+impl Brought {
+    fn failed(&mut self, name: &str, e: &anyhow::Error) {
+        tracing::warn!("{name} wasn't added: {e:#}");
+        self.why.get_or_insert_with(|| {
+            if e.is::<DriveFull>() {
+                e.to_string()
+            } else {
+                format!("{name} could not be copied")
+            }
+        });
+    }
+
+    fn in_folder(&self) -> usize {
+        self.reused_ids.len() + self.files.len()
+    }
+}
+
+/// Copy a batch into the photo folder. One bad file doesn't keep the others
+/// out; a full drive or a stop ends it, with what is already in still counted.
+fn bring_in(
+    library: &Library,
+    data_dir: &Path,
+    batch_id: &str,
+    layout_choice: Option<FolderLayout>,
+    undated_day: Option<NaiveDate>,
+    job: &Handle,
+) -> Result<Brought> {
+    let info = detect_layout(library);
+    let layout = match layout_choice {
+        Some(chosen) => {
+            save_layout(library, chosen)?;
+            chosen
+        }
+        None => info.effective.unwrap_or(FolderLayout::YearMonthNumber),
+    };
+    let staged = list_staged(data_dir, batch_id)?;
+    let dir = batch_dir(data_dir, batch_id)?;
+    let total = staged.len();
+    job.step("Adding photos", 0, total as u64);
+
+    let mut out = Brought {
+        total,
+        ..Default::default()
+    };
+    // By content, with its number in the library when it has one already.
+    let mut seen: HashMap<String, Option<i64>> = HashMap::new();
+    for (idx, item) in staged.into_iter().enumerate() {
+        if job.stopped() {
+            break;
+        }
+        let chosen_day = undated_day.filter(|_| item.date.is_none());
+        let known = match (item.duplicate_photo_id, seen.get(&item.content_hash)) {
+            (Some(id), _) => Some(id),
+            // Twice in this batch: once is enough.
+            (None, Some(None)) => {
+                out.doubles += 1;
+                continue;
+            }
+            (None, Some(Some(id))) => Some(*id),
+            (None, None) => {
+                match find_existing_by_content_hash(library, &item.content_hash, item.size) {
+                    Ok(id) => id,
+                    Err(e) => {
+                        out.failed(&item.name, &e);
+                        continue;
+                    }
+                }
+            }
+        };
+        if let Some(id) = known {
+            out.reused_ids.push((id, chosen_day));
+            seen.insert(item.content_hash, Some(id));
+        } else {
+            let mut dest_dir = library.root.clone();
+            if let Some(prefix) = &info.prefix {
+                dest_dir.push(prefix);
+            }
+            dest_dir.push(layout.subfolder(item.date.or(undated_day)));
+            let src = dir.join(item.stored.as_deref().unwrap_or(&item.name));
+            let time = time_for_copy(chosen_day, item.modified);
+            match safe_copy_into_library(&src, &dest_dir, &item.name, time, &job.cancel) {
+                Ok(placed) => {
+                    let rel = placed
+                        .path
+                        .strip_prefix(&library.root)
+                        .map(smriti::services::path_util::relative_path_for_storage)
+                        .unwrap_or_default();
+                    out.copied += usize::from(!placed.was_there);
+                    out.files.push((rel, item.content_hash.clone(), chosen_day));
+                    seen.insert(item.content_hash, None);
+                    let _ = fs::remove_file(&src);
+                }
+                Err(_) if job.stopped() => break,
+                Err(e) => {
+                    out.failed(&item.name, &e);
+                    if e.is::<DriveFull>() {
+                        break;
+                    }
+                }
+            }
+        }
+        job.step("Adding photos", (idx + 1) as u64, total as u64);
+    }
+    remove_batch(data_dir, batch_id);
+    Ok(out)
+}
+
+fn photos(n: usize) -> String {
+    match n {
+        1 => "1 photo".into(),
+        n => format!("{n} photos"),
+    }
+}
+
 /// Copy staged files into the library folder (reusing duplicates by content
 /// hash), scan new files into Smriti's index, and attach all photos to `trip_id`.
 pub async fn commit_batch(
@@ -806,138 +1070,126 @@ pub async fn commit_batch(
     job: Handle,
 ) -> Result<ImportSummary> {
     let data_dir = app.paths.data.clone();
-    let lib_for_copy = library.clone();
+    let lib = library.clone();
     let watch = job.clone();
-    let batch_for_copy = batch_id.clone();
-
-    struct CopyOutcome {
-        reused_ids: Vec<(i64, Option<NaiveDate>)>,
-        copied: Vec<(String, String, Option<NaiveDate>)>,
-    }
-
-    let outcome = tokio::task::spawn_blocking(move || -> Result<CopyOutcome> {
-        let info = detect_layout(&lib_for_copy);
-        let layout = match layout_choice {
-            Some(chosen) => {
-                save_layout(&lib_for_copy, chosen)?;
-                chosen
-            }
-            None => info.effective.unwrap_or(FolderLayout::YearMonthNumber),
-        };
-        let staged = list_staged(&data_dir, &batch_for_copy)?;
-        let dir = batch_dir(&data_dir, &batch_for_copy)?;
-        let total = staged.len() as u64;
-        watch.step("Adding photos", 0, total);
-
-        let mut reused_ids: Vec<(i64, Option<NaiveDate>)> = Vec::new();
-        let mut copied: Vec<(String, String, Option<NaiveDate>)> = Vec::new();
-        let mut seen_in_batch: HashMap<String, Option<i64>> = HashMap::new();
-
-        for (idx, item) in staged.into_iter().enumerate() {
-            watch.check()?;
-            let explicit_day = if item.date.is_none() {
-                undated_day
-            } else {
-                None
-            };
-            if let Some(existing_id) = item.duplicate_photo_id {
-                reused_ids.push((existing_id, explicit_day));
-                seen_in_batch
-                    .entry(item.content_hash)
-                    .or_insert(Some(existing_id));
-            } else if let Some(prev) = seen_in_batch.get(&item.content_hash) {
-                if let Some(id) = *prev {
-                    reused_ids.push((id, explicit_day));
-                }
-            } else if let Some(existing_id) =
-                find_existing_by_content_hash(&lib_for_copy, &item.content_hash, item.size)?
-            {
-                reused_ids.push((existing_id, explicit_day));
-                seen_in_batch.insert(item.content_hash, Some(existing_id));
-            } else if let Some(rel_staged) = &item.stored {
-                let src = dir.join(rel_staged);
-                if !src.is_file() {
-                    continue;
-                }
-                let folder_date = item.date.or(undated_day);
-                let mut dest_dir = lib_for_copy.root.clone();
-                if let Some(prefix) = &info.prefix {
-                    dest_dir.push(prefix);
-                }
-                dest_dir.push(layout.subfolder(folder_date));
-
-                let final_path =
-                    safe_copy_into_library(&src, &dest_dir, &item.name, &watch.cancel)?;
-                let rel = final_path
-                    .strip_prefix(&lib_for_copy.root)
-                    .map(smriti::services::path_util::relative_path_for_storage)
-                    .unwrap_or_default();
-                copied.push((rel, item.content_hash.clone(), explicit_day));
-                seen_in_batch.insert(item.content_hash, None);
-                let _ = fs::remove_file(&src);
-            }
-            watch.step("Adding photos", (idx + 1) as u64, total);
-        }
-        remove_batch(&data_dir, &batch_for_copy);
-        Ok(CopyOutcome { reused_ids, copied })
+    let brought = tokio::task::spawn_blocking(move || {
+        bring_in(
+            &lib,
+            &data_dir,
+            &batch_id,
+            layout_choice,
+            undated_day,
+            &watch,
+        )
     })
     .await??;
 
-    job.check()?;
-
-    let copied_count = outcome.copied.len();
-    let reused_count = outcome.reused_ids.len();
-
-    if copied_count > 0 {
-        library.clone().scan(job.clone()).await?;
+    let stopped = job.stopped();
+    let in_folder = brought.in_folder();
+    if in_folder == 0 {
         job.check()?;
+        bail!(brought
+            .why
+            .unwrap_or_else(|| "There were no photos to add".into()));
+    }
+    let copied = brought.copied;
+    let left_out = brought.total - in_folder - brought.doubles;
+    let why = brought.why.clone();
+
+    // From here on, a stop no longer applies: what is in the folder goes into
+    // the trip, or nobody would know it is there.
+    let new_files = !brought.files.is_empty();
+    let attached = attach(&app, &library, &trip_id, brought, job.unstoppable())
+        .await
+        .with_context(|| {
+            format!(
+                "{} copied into your photo folder, but not added to the trip. Try again: nothing is copied twice",
+                photos(in_folder)
+            )
+        })?;
+
+    if new_files && !stopped {
+        // Small copies can also be made later, so this may fail or be stopped.
+        if let Err(e) = library.clone().prepare(job.clone()).await {
+            tracing::warn!("small copies of the new photos have to wait: {e:#}");
+        }
         app.jobs.send(Event::Library);
     }
 
-    let app_attach = app.clone();
-    let lib_attach = library.clone();
-    let trip_id_attach = trip_id.clone();
+    let message = (left_out > 0).then(|| {
+        let start = if stopped { "Stopped. " } else { "" };
+        let why = why.map(|w| format!(" {}.", w.trim_end_matches('.')));
+        format!(
+            "{start}{} added, {left_out} left out.{}",
+            photos(in_folder),
+            why.unwrap_or_default()
+        )
+    });
+    Ok(ImportSummary {
+        copied,
+        reused: in_folder - copied,
+        attached,
+        left_out,
+        message,
+    })
+}
+
+/// Read what was brought in and put it into the trip.
+async fn attach(
+    app: &App,
+    library: &Arc<Library>,
+    trip_id: &str,
+    brought: Brought,
+    job: Handle,
+) -> Result<usize> {
+    if !brought.files.is_empty() {
+        library.clone().read_new(job).await?;
+        app.jobs.send(Event::Library);
+    }
+    let (own, lib, id) = (app.clone(), library.clone(), trip_id.to_string());
     let attached = tokio::task::spawn_blocking(move || -> Result<usize> {
         let mut to_attach: Vec<(Photo, Option<NaiveDate>)> = Vec::new();
-        let reused_only_ids: Vec<i64> = outcome.reused_ids.iter().map(|(id, _)| *id).collect();
-        let reused_map: HashMap<i64, Photo> = lib_attach
+        let reused_only_ids: Vec<i64> = brought.reused_ids.iter().map(|(id, _)| *id).collect();
+        let reused_map: HashMap<i64, Photo> = lib
             .photos(&reused_only_ids)?
             .into_iter()
             .map(|p| (p.id, p))
             .collect();
-        for (id, explicit) in outcome.reused_ids {
+        for (id, explicit) in brought.reused_ids {
             if let Some(photo) = reused_map.get(&id) {
                 to_attach.push((photo.clone(), explicit));
             }
         }
-        for (rel_path, hash, explicit) in outcome.copied {
-            if let Some(photo) = lib_attach.find_by_path(&rel_path) {
-                let _ = lib_attach.cache_content_hash(photo.id, &hash);
+        let mut unread = 0usize;
+        for (rel_path, hash, explicit) in brought.files {
+            if let Some(photo) = lib.find_by_path(&rel_path) {
+                let _ = lib.cache_content_hash(photo.id, &hash);
                 to_attach.push((photo, explicit));
+            } else {
+                unread += 1;
             }
         }
+        if to_attach.is_empty() && unread > 0 {
+            bail!("the new photos couldn't be read");
+        }
         let mut count = 0usize;
-        app_attach.trips.change(&trip_id_attach, None, |trip| {
-            let tracks = app_attach
+        own.trips.change(&id, None, |trip| {
+            let tracks = own
                 .trips
                 .folder(&trip.id)
                 .map(|f| story::read_tracks(&f, trip))
                 .unwrap_or_default();
-            count = story::attach_photos(&lib_attach, trip, &to_attach, &tracks)?;
+            count = story::attach_photos(&lib, trip, &to_attach, &tracks)?;
             Ok(())
         })?;
         Ok(count)
     })
     .await??;
-
     app.jobs.send(Event::Library);
-    app.jobs.send(Event::Trip { id: trip_id });
-
-    Ok(ImportSummary {
-        copied: copied_count,
-        reused: reused_count,
-        attached,
-    })
+    app.jobs.send(Event::Trip {
+        id: trip_id.to_string(),
+    });
+    Ok(attached)
 }
 
 #[cfg(test)]
@@ -970,7 +1222,7 @@ mod tests {
             err_kind: io::ErrorKind::StorageFull,
             sent: false,
         };
-        let err = copy_reader_into_dir(reader, dir.path(), "sunset.jpg", &cancel)
+        let err = copy_reader_into_dir(reader, dir.path(), "sunset.jpg", None, &cancel)
             .err()
             .unwrap();
         assert!(
@@ -985,11 +1237,75 @@ mod tests {
     fn interrupted_copy_leaves_no_partial_file() {
         let dir = tempfile::tempdir().unwrap();
         let cancel = AtomicBool::new(true);
-        let err = copy_reader_into_dir(&b"hello"[..], dir.path(), "trip.jpg", &cancel)
+        let err = copy_reader_into_dir(&b"hello"[..], dir.path(), "trip.jpg", None, &cancel)
             .err()
             .unwrap();
         assert!(err.to_string().contains("Stopped"));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    fn links_refused(part: &Path, target: &Path) -> io::Result<()> {
+        // What Linux says on exFAT. Windows says "Incorrect function" there.
+        claim_by_link(part, target, |_, _| Err(io::Error::from_raw_os_error(1)))
+    }
+
+    fn copied(claim: Claim, bytes: &[u8], dir: &Path) -> Placed {
+        let cancel = AtomicBool::new(false);
+        copy_and_claim(bytes, dir, "sea.jpg", None, &cancel, claim).unwrap()
+    }
+
+    #[test]
+    fn copies_without_hard_links_and_never_replaces() {
+        for claim in [claim_name as Claim, links_refused] {
+            let dir = tempfile::tempdir().unwrap();
+            let first = copied(claim, b"one", dir.path());
+            let second = copied(claim, b"two", dir.path());
+            assert_eq!(first.path, dir.path().join("sea.jpg"));
+            assert_eq!(second.path, dir.path().join("sea-2.jpg"));
+            assert!(!first.was_there && !second.was_there);
+            // The same photo again is found, whichever name it has.
+            for bytes in [b"one", b"two"] {
+                assert!(copied(claim, bytes, dir.path()).was_there);
+            }
+            assert_eq!(fs::read(&first.path).unwrap(), b"one");
+            assert_eq!(fs::read(&second.path).unwrap(), b"two");
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        }
+    }
+
+    #[test]
+    fn a_name_that_cannot_be_taken_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("sea.jpg");
+        assert!(links_refused(&dir.path().join("gone.part"), &target).is_err());
+        assert!(!target.exists());
+        let full = claim_by_link(&dir.path().join("a.part"), &target, |_, _| {
+            Err(io::ErrorKind::StorageFull.into())
+        });
+        assert!(is_disk_full(&full.unwrap_err()));
+        assert!(!target.exists());
+    }
+
+    #[test]
+    fn a_copy_gets_the_chosen_day_or_the_files_own_time() {
+        let day = NaiveDate::from_ymd_opt(2019, 7, 5).unwrap();
+        let of = |t: Option<SystemTime>| chrono::DateTime::<chrono::Utc>::from(t.unwrap());
+        assert_eq!(of(time_for_copy(Some(day), None)).date_naive(), day);
+        // 2026-04-04 is another day; 08:30 on the chosen one is kept.
+        assert_eq!(
+            of(time_for_copy(Some(day), Some(1_775_300_000_000))).date_naive(),
+            day
+        );
+        let morning = day.and_hms_opt(8, 30, 0).unwrap().and_utc();
+        assert_eq!(
+            of(time_for_copy(Some(day), Some(morning.timestamp_millis()))),
+            morning
+        );
+        assert_eq!(
+            of(time_for_copy(None, Some(morning.timestamp_millis()))),
+            morning
+        );
+        assert_eq!(time_for_copy(None, None), None);
     }
 
     #[test]

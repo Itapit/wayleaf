@@ -440,7 +440,8 @@ fn now(conn: &Connection, id: i64) -> Result<i64> {
 /// Someone and their photos, newest first.
 pub fn page(library: &Library, id: i64, offset: usize, limit: usize) -> Result<PersonPage> {
     let (person, ids) = {
-        let conn = library.conn();
+        // A file's time is no date, as on every other page.
+        let conn = library.dated();
         let person = person(&conn, id)?;
         let mut stmt = conn.prepare(
             "SELECT p.id FROM photos p WHERE p.is_trashed = FALSE AND p.media_type = 'photo'

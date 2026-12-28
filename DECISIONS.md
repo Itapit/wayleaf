@@ -30,8 +30,23 @@ search on 27 December 2026; not a trademark search).
 - **Adding new photos is additive only.** Until "Make a trip yourself", Wayleaf only read the photo folder. Now it may add
   new files to the photo folder, and only through "Add photos": copying into the library's year/month folders via a hidden
   `.part` file that never overwrites an existing name, and reusing any photo already present by content hash.
+- **No hard links needed.** On Windows a finished copy gets its name by a move that refuses to replace. Elsewhere it is a hard
+  link or, where the drive has none (exFAT), an empty file that takes the name first and is then swapped for the copy.
+- **What is copied goes into the trip**, also after a stop, a full drive or a bad file, and the app says how many were left
+  out. Adding the same files again uses the copies that are there.
+- **A chosen day lives in the copy's file time.** A photo without a date gets it when it is added, so the day survives reading
+  everything again. This is only ever done to Wayleaf's own new copy.
 - **The app answers only its own page.** It listens on 127.0.0.1, and each start makes a new key that only the page it
   opened has, so another website can't ask it for photos.
+
+## When a photo was taken
+
+- **A file's time is no date.** Smriti falls back to it, but it is often the day a photo was copied. Such photos are under "No
+  date" and in no found trip, unless the file's time is in the month its folder is named after (`2019/07`, `2019/July`).
+- **Smriti's index isn't changed for this.** Wayleaf reads it through a view (`src/dates.rs`), which Smriti's trip finder sees
+  too. `Library::dated` is for everything about dates, `Library::conn` for the rest.
+- **The folder's month is a hint, not a date.** It shows on the photo and is offered first when asking for a day.
+- **Details from a Google Takeout stay** when all photos are read again: they aren't in the files.
 
 ## The editor
 
