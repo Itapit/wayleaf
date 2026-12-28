@@ -11,18 +11,19 @@
 | 7. Samples, tests, README, portable Windows build | done |
 | 8. Design and speed polish, full verify pass | done |
 | 9. Captions that fit the computer, Hebrew captions, page shapes | done |
-| Wave 1.1. Roadmap update, clearer icons, automatic site design | done |
-| Wave 1.2. Your photos page, consistent Back nav, plain copy, Windows folder picker | done |
-| Wave 1.3. Place names backfill, Israel villages, trip place refresh | done |
-| Wave 1.4. Manual trips, library photo picker with No date, safe Add photos | done |
-| Wave 2.5. Count-only library diagnostic report on Your photos | done |
-| Wave 4.10. Hebrew sites all the way (RTL lightbox and Hebrew home site) | done |
-| Light only, and Claude put away (local models only) | done |
+| Clearer icons, automatic site design (PR 10) | done |
+| Your photos page, Windows folder window (PR 11) | done |
+| Hebrew sites all the way (PR 12) | done |
+| Place names again, finer ones for Israel (PR 13) | done |
+| Counts-only library report (PR 14) | done |
+| Make a trip, add photos (PR 15) | works, with faults on some drives and after a failure: TODO.md, task 1 |
+| Captions one at a time (PR 16) | done |
+| Polish of every page (PR 17) | done |
+| Light only, and Claude put away: local models only (PR 19) | done |
 
 ## Picking this up
 
-- Milestones 1 to 9, Wave 1 (tasks 1 to 4), Wave 2 task 5, and Wave 4 task 10 (Hebrew sites) are done. What comes next, in order, is in [TODO.md](TODO.md). New work goes on a
-  branch from `main`, with one pull request at a time.
+- What comes next, in order, is in [TODO.md](TODO.md). New work goes on a branch from `main`, with one pull request at a time.
 - A new page layout is a template and a style sheet in `src/site/look/`, a `Shape`, and a rule in `src/story/shape.rs`.
 - First time: `./scripts/get_assets.sh`, then `npm ci && npm run build` in `ui/`. Linux needs `libheif-dev` and `libdbus-1-dev`.
 - Try it: `cargo run -- samples /tmp/samples`, then `WAYLEAF_HOME=/tmp/wayleaf cargo run` and choose `/tmp/samples/Photos`.
