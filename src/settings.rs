@@ -1,4 +1,4 @@
-//! What the person chose. Keys and tokens are never here: see `secrets`.
+//! What the person chose.
 
 use std::path::{Path, PathBuf};
 
@@ -18,13 +18,6 @@ pub struct Settings {
     pub home_title: String,
     /// How big a trip's site may get, in megabytes.
     pub site_budget_mb: u32,
-    /// Vercel team to publish under; empty for the person's own account.
-    pub vercel_team: String,
-    /// The home site's Vercel project, once published.
-    pub home_project: Option<String>,
-    pub home_url: Option<String>,
-    /// Which external model captions use, when a trip allows one at all.
-    pub external_model: String,
     /// What captions are written in.
     pub language: String,
     /// Which size of caption model. None: whatever fits the computer.
@@ -38,10 +31,6 @@ impl Default for Settings {
             library_on_app_drive: false,
             home_title: "Our trips".into(),
             site_budget_mb: 20,
-            vercel_team: String::new(),
-            home_project: None,
-            home_url: None,
-            external_model: "claude-opus-5-6".into(),
             language: "English".into(),
             caption_model: None,
         }
@@ -107,5 +96,27 @@ mod tests {
         std::fs::write(paths.settings(), b"{ nope").unwrap();
         assert_eq!(Settings::load(&paths), Settings::default());
         assert!(paths.data.join("settings.broken.json").exists());
+    }
+
+    #[test]
+    fn loads_older_settings_with_removed_connection_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path());
+        paths.create().unwrap();
+        let old = serde_json::json!({
+            "home_title": "Summer",
+            "site_budget_mb": 30,
+            "vercel_team": "team_old",
+            "home_project": "prj_old",
+            "home_url": "https://old.vercel.app",
+            "external_model": "claude-opus-5-6",
+            "language": "Hebrew"
+        });
+        std::fs::write(paths.settings(), serde_json::to_vec(&old).unwrap()).unwrap();
+        let loaded = Settings::load(&paths);
+        assert_eq!(loaded.home_title, "Summer");
+        assert_eq!(loaded.site_budget_mb, 30);
+        assert_eq!(loaded.language, "Hebrew");
+        assert!(!paths.data.join("settings.broken.json").exists());
     }
 }

@@ -209,13 +209,13 @@ Keep Wayleaf local and Windows-first until the app itself is right. Start these 
 
 ### [ ] 17. The Claude connection
 
-Turn on what task 2 put away: captions by Claude, off by default, per trip, and only for photos approved one by one. Before
-that, go through it once with a real key, and check that Settings says what it costs and what is sent.
+Removed completely on 28 December 2026 so Wayleaf relies only on local models. If wanted later, add it fresh, off by
+default, per trip, and only for photos approved one by one. Check that Settings says what it costs and what is sent.
 
 ### [ ] 18. The real Vercel
 
-Write a five-step walkthrough to publish a sample trip, verify against real Vercel, fix any differences from `tests/publish.rs`,
-and never log or copy the token.
+Removed completely on 28 December 2026 so Wayleaf builds and previews sites locally only. If wanted later, add it fresh,
+write a five-step walkthrough to publish a sample trip, verify against real Vercel, and never log or copy the token.
 
 ### [ ] 19. Version 1.0
 

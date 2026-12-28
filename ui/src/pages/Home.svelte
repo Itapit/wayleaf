@@ -82,7 +82,6 @@
               {/if}
               <strong><bdi>{trip.title}</bdi></strong>
               <span class={{ quiet: !trip.cover }}>{trip.photos ? dates(trip.start, trip.end) : "No photos yet. Open to add photos."}</span>
-              {#if trip.published}<span class="tag">{trip.changed_since_published ? "Published, changed since" : "Published"}</span>{/if}
             </span>
           </a>
         </li>
@@ -272,15 +271,6 @@
   }
   .made li:first-child a.blank strong {
     font-size: clamp(1.45rem, 3vw, 2rem);
-  }
-  .tag {
-    justify-self: start;
-    margin-top: 0.4rem;
-    padding: 0.1rem 0.7rem;
-    border-radius: 999px;
-    background: #fff;
-    color: #17623d;
-    font-size: 0.875rem;
   }
   .dates {
     display: grid;

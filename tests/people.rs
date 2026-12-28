@@ -351,12 +351,7 @@ async fn says_when_an_update_does_it_better() {
 async fn the_page_can_ask_for_people_and_faces() {
     let made = two_people().await;
     let home = tempfile::tempdir().unwrap();
-    let app = App::new(
-        Paths::under(home.path()),
-        "test-key".into(),
-        wayleaf::secrets::Secrets::in_memory(),
-    )
-    .unwrap();
+    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     *app.library.write().unwrap() = Some(made.library.clone());
     let ask = |method: &'static str, at: String, body: Value| {
         let app = app.clone();

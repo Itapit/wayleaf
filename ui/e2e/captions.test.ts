@@ -1,4 +1,4 @@
-// Captions from facts, and the screens that keep Claude out until asked in.
+// Captions from facts, without leaving this computer.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { start, type Running } from "./start.ts";
@@ -15,8 +15,7 @@ const api = (path: string, body?: unknown, method = "POST") =>
   );
 
 before(async () => {
-  // Claude is put away; these screens are kept working for when it is back.
-  app = await start({ WAYLEAF_CLAUDE: "on" });
+  app = await start();
   await api("library", { path: app.photos });
   await app.page.evaluate(async () => {
     while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 200));
@@ -53,27 +52,5 @@ test("steer one photo's caption from the photo panel without overwriting your ow
 
   // Return to the trip panel for subsequent tests.
   await page.getByRole("button", { name: "Trip" }).click();
-});
-
-test("Claude is off, and then sees nothing that wasn't approved", async () => {
-  const { page } = app;
-  const box = page.getByLabel(/Let Claude help with this trip/);
-  assert.equal(await box.isChecked(), false);
-  await box.click();
-  await page.getByRole("link", { name: "Add your Claude key" }).click();
-  await page.getByLabel("Claude key").fill("sk-test");
-  await page.getByLabel("Claude key").press("Enter");
-  await page.getByText("Added").waitFor();
-  await page.goBack();
-  await page.getByRole("button", { name: "Choose what Claude may see" }).click();
-  await page.getByText("Nothing approved yet").waitFor();
-  assert.ok(await page.getByRole("button", { name: /^Send/ }).isDisabled());
-  await page.getByRole("dialog").locator('button[aria-pressed="false"]').first().click();
-  await page.getByText("1 photo approved").waitFor();
-  await page.getByRole("button", { name: "Close" }).last().click();
-  await box.click();
-  await page.getByRole("button", { name: "Choose what Claude may see" }).waitFor({ state: "hidden" });
-  const now = await api(`trips/${trip}`, undefined, "GET");
-  assert.deepEqual(now.external, { allowed: false, approved: [] });
   assert.deepEqual(app.errors, []);
 });

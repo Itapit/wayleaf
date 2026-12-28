@@ -1,7 +1,7 @@
 //! Models, captions, and settings.
 
 use axum::extract::{Path, State};
-use axum::routing::{delete, get, post, put};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -12,17 +12,13 @@ use crate::ai::local::{self, Computer, Local, Size};
 use crate::ai::{self};
 use crate::app::App;
 use crate::jobs::{Event, Job};
-use crate::secrets::{Kept, Secret};
-use crate::trips::{External, Trip};
 
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/settings", get(settings).put(change))
         .route("/ai/install", post(install))
         .route("/ai/unused", delete(tidy))
-        .route("/keys/{which}", put(key).delete(forget))
         .route("/trips/{id}/captions", post(captions))
-        .route("/trips/{id}/external", put(external))
 }
 
 async fn settings(State(app): State<App>) -> Answer<Json<Value>> {
@@ -32,14 +28,8 @@ async fn settings(State(app): State<App>) -> Answer<Json<Value>> {
             "home_title": s.home_title,
             "site_budget_mb": s.site_budget_mb,
             "language": s.language,
-            "external_model": s.external_model,
-            "vercel_team": s.vercel_team,
             "models": ai::models(&app.paths, &s),
             "caption_model": s.caption_model,
-            "claude_on": app.claude_on(),
-            // Whether there is one; never the key itself.
-            "claude": app.claude_on() && app.secrets.get(Secret::Claude).is_some(),
-            "vercel": app.secrets.get(Secret::Vercel).is_some(),
         }))
     })
     .await?;
@@ -53,8 +43,6 @@ struct Change {
     home_title: Option<String>,
     site_budget_mb: Option<u32>,
     language: Option<String>,
-    external_model: Option<String>,
-    vercel_team: Option<String>,
     caption_model: Option<Choice>,
 }
 
@@ -83,55 +71,13 @@ async fn change(State(app): State<App>, Json(to): Json<Change>) -> Answer<Json<V
         if let Some(language) = to.language.map(|l| plain(l, 30)).filter(|l| !l.is_empty()) {
             s.language = language;
         }
-        if let Some(model) = to
-            .external_model
-            .map(|m| plain(m, 60))
-            .filter(|m| !m.is_empty())
-        {
-            s.external_model = model;
-        }
         match to.caption_model {
             Some(Choice::Automatic) => s.caption_model = None,
             Some(Choice::Size(size)) => s.caption_model = Some(size),
             None => {}
         }
-        if let Some(team) = to.vercel_team {
-            s.vercel_team = plain(team, 80);
-        }
     })?;
     settings(State(app)).await
-}
-
-fn secret(which: &str) -> anyhow::Result<Secret> {
-    match which {
-        "claude" => Ok(Secret::Claude),
-        "vercel" => Ok(Secret::Vercel),
-        _ => anyhow::bail!("There's no such key"),
-    }
-}
-
-#[derive(Deserialize)]
-struct Key {
-    key: String,
-}
-
-async fn key(
-    State(app): State<App>,
-    Path(which): Path<String>,
-    Json(given): Json<Key>,
-) -> Answer<Json<Value>> {
-    let which = secret(&which)?;
-    if which == Secret::Claude {
-        app.need_claude_on()?;
-    }
-    let kept = blocking(move || app.secrets.set(which, &given.key)).await?;
-    Ok(Json(json!({ "stored": kept == Kept::Stored })))
-}
-
-async fn forget(State(app): State<App>, Path(which): Path<String>) -> Answer<Json<Value>> {
-    let which = secret(&which)?;
-    blocking(move || app.secrets.forget(which)).await?;
-    Ok(Json(json!({})))
 }
 
 #[derive(Deserialize)]
@@ -227,25 +173,9 @@ async fn captions(
             .into());
         }
     }
-    // Said now rather than as a failed job.
-    let claude = match write.with {
-        With::Claude => {
-            app.need_claude_on()?;
-            if !trip.external.allowed {
-                return Err(anyhow::anyhow!("Claude is off for this trip").into());
-            }
-            if let Some(photo_id) = write.photo {
-                if !trip.external.approved.contains(&photo_id) {
-                    return Err(anyhow::anyhow!("Approve this photo for Claude first").into());
-                }
-            }
-            Some(app.claude()?)
-        }
-        With::Local if !local::ready(&app.paths, size_here(&app), &settings.language) => {
-            return Err(anyhow::anyhow!("Install the caption model in Settings first").into());
-        }
-        _ => None,
-    };
+    if write.with == With::Local && !local::ready(&app.paths, size_here(&app), &settings.language) {
+        return Err(anyhow::anyhow!("Install the caption model in Settings first").into());
+    }
     let own = app.clone();
     Ok(Json(app.jobs.start(
         "captions",
@@ -258,9 +188,8 @@ async fn captions(
                 photo: write.photo,
                 rewrite: write.rewrite,
             };
-            let written = match (write.with, claude) {
-                (With::Claude, Some(claude)) => writer.with_claude(&library, &claude, &job).await?,
-                (With::Local, _) => {
+            let written = match write.with {
+                With::Local => {
                     let chosen = std::sync::Arc::new(std::sync::Mutex::new(None));
                     let chosen_pen = chosen.clone();
                     let pen = async || {
@@ -280,37 +209,9 @@ async fn captions(
                     };
                     writer.with_local(&library, pen, tongue, &job).await?
                 }
-                _ => blocking(move || writer.with_facts(&library)).await?,
+                With::Facts => blocking(move || writer.with_facts(&library)).await?,
             };
             Ok(Some(json!({ "written": written })))
         },
     )))
-}
-
-/// Whether Claude may help with this trip, and with which photos.
-async fn external(
-    State(app): State<App>,
-    Path(id): Path<String>,
-    Json(mut leave): Json<External>,
-) -> Answer<Json<Trip>> {
-    if leave.allowed {
-        app.need_claude_on()?;
-    }
-    let trip = blocking(move || {
-        let trip = app.trips.change(&id, None, |trip| {
-            leave.approved.retain(|p| trip.photo(*p).is_some());
-            leave.approved.sort_unstable();
-            leave.approved.dedup();
-            if !leave.allowed {
-                // Switching it off takes back every yes.
-                leave.approved.clear();
-            }
-            trip.external = leave;
-            Ok(())
-        })?;
-        app.jobs.send(Event::Trip { id });
-        Ok(trip)
-    })
-    .await?;
-    Ok(Json(trip))
 }

@@ -18,7 +18,7 @@ use crate::import::{self, FolderLayout, StagedFile};
 use crate::jobs::{Event, Job};
 use crate::story::{self, layout, From};
 use crate::trips::edit::Edit;
-use crate::trips::{files, relink, Built, Published, Style, Track, Trip};
+use crate::trips::{files, relink, Built, Style, Track, Trip};
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -63,11 +63,9 @@ struct Card {
     photos: usize,
     cover: Option<i64>,
     sketch: Vec<[f64; 2]>,
-    /// Changed since the site was built, or published.
+    /// Changed since the site was built.
     changed_since_built: bool,
-    changed_since_published: bool,
     built: Option<Built>,
-    published: Option<Published>,
 }
 
 impl Card {
@@ -87,14 +85,12 @@ impl Card {
             sketch: line.into_iter().map(|p| [p.0, p.1]).collect(),
             style: trip.told_as(),
             changed_since_built: trip.built.as_ref().is_some_and(|b| b.rev != trip.rev),
-            changed_since_published: trip.published.as_ref().is_some_and(|p| p.rev != trip.rev),
             id: trip.id,
             title: trip.title,
             subtitle: trip.subtitle,
             start: trip.start,
             end: trip.end,
             built: trip.built,
-            published: trip.published,
         }
     }
 }

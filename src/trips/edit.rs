@@ -39,7 +39,7 @@ pub struct EditPhoto {
     pub id: i64,
     #[serde(default)]
     pub caption: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "super::deserialize_caption_by")]
     pub caption_by: Option<By>,
     #[serde(default)]
     pub crop: Option<Crop>,
@@ -137,7 +137,6 @@ impl Edit {
         trip.subtitle = cut(&self.subtitle, 200);
         trip.intro = cut(&self.intro, 4000);
         trip.cover = self.cover.filter(|id| used.contains(id));
-        trip.external.approved.retain(|id| used.contains(id));
         trip.days = days;
         trip.tickets = tickets;
         trip.map = self.map;

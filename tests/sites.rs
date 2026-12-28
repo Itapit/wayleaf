@@ -10,7 +10,7 @@ use common::{ask, send};
 use serde_json::{json, Value};
 use wayleaf::app::App;
 use wayleaf::jobs::Handle;
-use wayleaf::site::{self, Home};
+use wayleaf::site;
 use wayleaf::story::{self, From};
 use wayleaf::trips::{Crop, MapDetail, Shape, Style, Ticket, TicketKind, Trip};
 
@@ -243,33 +243,29 @@ async fn the_home_site_and_who_can_see_what() {
     let b = trip(&app, "2026-04-03", "2026-04-04").await;
     for id in [&a.id, &b.id] {
         build(&app, id).await;
+        assert!(!site::folder(&app.paths.trips, id)
+            .join("vercel.json")
+            .exists());
     }
-    app.trips
-        .note(&a.id, |t| {
-            t.published = Some(wayleaf::trips::Published {
-                at: chrono::Utc::now(),
-                rev: t.rev,
-                project: "a".into(),
-                url: "https://a-trip.vercel.app".into(),
-            })
-        })
-        .unwrap();
     let all = app.trips.all();
-    let make = |kind| site::build_home(&app.paths.trips, &all, "Our <trips>", kind, None).unwrap();
-    assert_eq!(make(Home::Preview).photos, 2);
-    assert_eq!(make(Home::Published).photos, 1);
-    let read = |kind: Home| {
-        std::fs::read_to_string(kind.folder(&app.paths.trips).join("index.html")).unwrap()
-    };
-    let here = read(Home::Preview);
+    assert_eq!(
+        site::build_home(&app.paths.trips, &all, "Our <trips>")
+            .unwrap()
+            .photos,
+        2
+    );
+    let home_dir = site::home_folder(&app.paths.trips);
+    assert!(!home_dir.join("vercel.json").exists());
+    let here = std::fs::read_to_string(home_dir.join("index.html")).unwrap();
     assert!(here.contains("Our &lt;trips&gt;"));
+    assert!(
+        here.contains(&format!("{}/site/index.html", a.id).replace('/', "&#x2f;"))
+            || here.contains(&format!("{}/site/index.html", a.id))
+    );
     assert!(
         here.contains(&format!("{}/site/index.html", b.id).replace('/', "&#x2f;"))
             || here.contains(&format!("{}/site/index.html", b.id))
     );
-    // A trip that isn't published isn't hinted at.
-    let there = read(Home::Published);
-    assert!(there.contains("a-trip.vercel.app") && !there.contains(&b.id));
 
     // The preview serves sites and nothing else.
     let get = |path: String| {
@@ -357,9 +353,9 @@ async fn a_hebrew_trip_speaks_hebrew() {
 
     // A Hebrew home title makes the all-trips site Hebrew and right-to-left too.
     let all = app.trips.all();
-    site::build_home(&app.paths.trips, &all, "הטיולים שלנו", Home::Preview, None).unwrap();
+    site::build_home(&app.paths.trips, &all, "הטיולים שלנו").unwrap();
     let home =
-        std::fs::read_to_string(Home::Preview.folder(&app.paths.trips).join("index.html")).unwrap();
+        std::fs::read_to_string(site::home_folder(&app.paths.trips).join("index.html")).unwrap();
     for part in [
         "<html lang=\"he\" dir=\"rtl\"",
         "טיול אחד",
@@ -371,9 +367,9 @@ async fn a_hebrew_trip_speaks_hebrew() {
     for english in ["lang=\"en\"", "trip,", "photos", "<h2>Where</h2>"] {
         assert!(!home.contains(english), "{english}");
     }
-    site::build_home(&app.paths.trips, &[], "הטיולים שלנו", Home::Preview, None).unwrap();
+    site::build_home(&app.paths.trips, &[], "הטיולים שלנו").unwrap();
     let empty_home =
-        std::fs::read_to_string(Home::Preview.folder(&app.paths.trips).join("index.html")).unwrap();
+        std::fs::read_to_string(site::home_folder(&app.paths.trips).join("index.html")).unwrap();
     assert!(empty_home.contains("הטיול הראשון יופיע כאן."));
 }
 

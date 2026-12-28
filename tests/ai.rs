@@ -1,21 +1,16 @@
-//! Captions: from facts, from a model on this computer, and from Claude,
-//! which must never see more than it was given leave to.
+//! Captions: from facts and from a model on this computer.
 
 mod common;
 
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use anthropic::transport::mock::MockHttpClient;
 use axum::http::StatusCode;
 use common::{ask, send};
 use serde_json::{json, Value};
 use wayleaf::ai::captions::Writer;
-use wayleaf::ai::claude::Claude;
 use wayleaf::ai::local::Local;
 use wayleaf::app::App;
 use wayleaf::jobs::Handle;
-use wayleaf::secrets::Secret;
 
 async fn beach(app: &App) -> Value {
     ask(
@@ -487,272 +482,9 @@ async fn the_caption_model_is_chosen_or_automatic() {
     assert!(s["models"]["computer"]["memory"].as_u64().unwrap() > 1_000_000_000);
 }
 
-fn reply(captions: usize) -> Value {
-    let words = json!({ "captions": vec!["Boats at rest"; captions], "story": "The day began by the water." });
-    json!({
-        "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
-        "content": [{ "type": "text", "text": words.to_string() }],
-        "stop_reason": "end_turn", "stop_sequence": null,
-        "usage": { "input_tokens": 1, "output_tokens": 1 }
-    })
-}
-
 #[tokio::test(flavor = "multi_thread")]
-async fn claude_sees_only_approved_photos() {
-    let (app, home) = common::app().await;
-    app.claude_on.store(true, Ordering::Relaxed);
-    let trip = beach(&app).await;
-    let id = trip["id"].as_str().unwrap();
-    let library = app.library().unwrap();
-    let write = writer(&app, &trip);
-    let mock = MockHttpClient::new();
-    let claude = Claude::over(mock.clone(), "claude-opus-5-6").unwrap();
-
-    // Off by default: nothing is sent, whichever way it is asked.
-    assert_eq!(
-        trip["external"],
-        json!({ "allowed": false, "approved": [] })
-    );
-    assert!(write
-        .with_claude(&library, &claude, &Handle::quiet())
-        .await
-        .is_err());
-    let (status, _) = send(
-        &app,
-        "POST",
-        &format!("/api/trips/{id}/captions"),
-        br#"{"with":"claude"}"#.to_vec(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    // Photos approved while it is off don't count either.
-    app.trips
-        .change(id, None, |t| {
-            t.external.approved = t.photos().map(|p| p.photo.id).collect();
-            Ok(())
-        })
-        .unwrap();
-    assert!(write
-        .with_claude(&library, &claude, &Handle::quiet())
-        .await
-        .is_err());
-    assert_eq!(mock.requests().len(), 0);
-
-    // On, with two photos approved, and one that isn't the trip's.
-    let all = photos(&trip);
-    let yes = [all[0]["id"].clone(), all[1]["id"].clone()];
-    let leave = json!({ "allowed": true, "approved": [yes[0], yes[1], 987654] });
-    let saved = ask(
-        &app,
-        "PUT",
-        &format!("/api/trips/{id}/external"),
-        Some(leave),
-    )
-    .await;
-    assert_eq!(saved["external"]["approved"].as_array().unwrap().len(), 2);
-    mock.push_json(200, reply(2).to_string());
-    assert_eq!(
-        write
-            .with_claude(&library, &claude, &Handle::quiet())
-            .await
-            .unwrap(),
-        2
-    );
-
-    let requests = mock.requests();
-    assert_eq!(requests.len(), 1);
-    let sent: Value = serde_json::from_slice(&requests[0].body).unwrap();
-    let content = sent["messages"][0]["content"].as_array().unwrap();
-    let pictures: Vec<&Value> = content.iter().filter(|c| c["type"] == "image").collect();
-    assert_eq!(pictures.len(), 2);
-    assert_eq!(sent["output_config"]["effort"], "low");
-    // Only the picture: no place, camera or time inside, and no file names.
-    for picture in pictures {
-        use base64::Engine;
-        let jpeg = base64::engine::general_purpose::STANDARD
-            .decode(picture["source"]["data"].as_str().unwrap())
-            .unwrap();
-        assert!(!jpeg.windows(4).any(|w| w == b"Exif"));
-        assert!(image::load_from_memory(&jpeg).unwrap().width() <= 860);
-    }
-    let text = sent.to_string();
-    assert!(
-        !text.contains("IMG_") && !text.contains("35.5"),
-        "file names and coordinates stay here"
-    );
-
-    let after = app.trips.load(id).unwrap();
-    let written = after
-        .photos()
-        .filter(|p| p.caption == "Boats at rest")
-        .count();
-    assert_eq!(written, 2);
-    let log = std::fs::read_to_string(home.path().join(format!("Trips/{id}/sent-to-claude.txt")))
-        .unwrap();
-    assert_eq!(log.lines().count(), 2);
-
-    // Second run without rewrite skips photos Claude already captioned.
-    assert_eq!(
-        write
-            .with_claude(&library, &claude, &Handle::quiet())
-            .await
-            .unwrap(),
-        0
-    );
-    assert_eq!(mock.requests().len(), 1);
-
-    // Single-photo regeneration refuses an unapproved photo and works for an approved one.
-    let unapproved_id = all[2]["id"].as_i64().unwrap();
-    let mut bad_one = writer(&app, &trip);
-    bad_one.photo = Some(unapproved_id);
-    assert!(bad_one
-        .with_claude(&library, &claude, &Handle::quiet())
-        .await
-        .is_err());
-    assert_eq!(mock.requests().len(), 1);
-
-    let approved_id = all[0]["id"].as_i64().unwrap();
-    let mut good_one = writer(&app, &trip);
-    good_one.photo = Some(approved_id);
-    let fresh = json!({
-        "id": "msg_2", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
-        "content": [{ "type": "text", "text": json!({ "captions": ["Quiet water before dusk"], "story": "Should not touch day." }).to_string() }],
-        "stop_reason": "end_turn", "stop_sequence": null,
-        "usage": { "input_tokens": 1, "output_tokens": 1 }
-    });
-    mock.push_json(200, fresh.to_string());
-    assert_eq!(
-        good_one
-            .with_claude(&library, &claude, &Handle::quiet())
-            .await
-            .unwrap(),
-        1
-    );
-    assert_eq!(mock.requests().len(), 2);
-    let after_one = app.trips.load(id).unwrap();
-    assert_eq!(
-        after_one.photo(approved_id).unwrap().caption,
-        "Quiet water before dusk"
-    );
-    assert_eq!(
-        after_one
-            .photo(all[1]["id"].as_i64().unwrap())
-            .unwrap()
-            .caption,
-        "Boats at rest"
-    );
-
-    // Switching it off takes the approvals back.
-    let off = ask(
-        &app,
-        "PUT",
-        &format!("/api/trips/{id}/external"),
-        Some(json!({ "allowed": false, "approved": yes })),
-    )
-    .await;
-    assert_eq!(off["external"]["approved"], json!([]));
-}
-
-/// Put away, Claude gets nothing, even with a key and a trip that allowed it.
-#[tokio::test(flavor = "multi_thread")]
-async fn claude_put_away_sends_nothing() {
-    let (app, home) = common::app().await;
-    let trip = beach(&app).await;
-    let id = trip["id"].as_str().unwrap();
-    app.secrets.set(Secret::Claude, "sk-old").unwrap();
-    app.trips
-        .change(id, None, |t| {
-            t.external.allowed = true;
-            t.external.approved = t.photos().map(|p| p.photo.id).collect();
-            Ok(())
-        })
-        .unwrap();
-    assert!(!app.claude_on());
-    assert!(app.claude().is_err());
-
-    let one = photos(&trip)[0]["id"].clone();
-    for (method, uri, body) in [
-        (
-            "POST",
-            format!("/api/trips/{id}/captions"),
-            json!({ "with": "claude" }),
-        ),
-        (
-            "POST",
-            format!("/api/trips/{id}/captions"),
-            json!({ "with": "claude", "photo": one }),
-        ),
-        (
-            "PUT",
-            format!("/api/trips/{id}/external"),
-            json!({ "allowed": true, "approved": [one] }),
-        ),
-        (
-            "PUT",
-            "/api/keys/claude".to_string(),
-            json!({ "key": "sk-new" }),
-        ),
-    ] {
-        let (status, said) = send(&app, method, &uri, body.to_string().into_bytes()).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {uri}");
-        assert!(!said.to_string().contains("Claude"));
-    }
-    assert!(!app.jobs.running("captions"));
-    assert!(!home
-        .path()
-        .join(format!("Trips/{id}/sent-to-claude.txt"))
-        .exists());
-    let settings = ask(&app, "GET", "/api/settings", None).await;
-    assert_eq!(settings["claude_on"], false);
-    assert_eq!(settings["claude"], false);
-
-    // An old key can still be taken off this computer.
-    ask(&app, "DELETE", "/api/keys/claude", None).await;
-    assert!(app.secrets.get(Secret::Claude).is_none());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn claudes_troubles_are_said_plainly() {
-    let mock = MockHttpClient::new();
-    let claude = Claude::over(mock.clone(), "claude-opus-5-6").unwrap();
-    let write = || claude.write("rules", "day", &[]);
-    mock.push_json(
-        401,
-        json!({ "type": "error", "error": { "type": "authentication_error", "message": "x" } })
-            .to_string(),
-    );
-    assert!(write()
-        .await
-        .unwrap_err()
-        .to_string()
-        .contains("refused the key"));
-    let mut refused = reply(0);
-    refused["stop_reason"] = json!("refusal");
-    mock.push_json(200, refused.to_string());
-    assert!(write()
-        .await
-        .unwrap_err()
-        .to_string()
-        .contains("didn't caption"));
-    mock.push_json(200, reply(3).to_string());
-    assert!(write()
-        .await
-        .unwrap_err()
-        .to_string()
-        .contains("didn't match"));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn keys_are_never_given_back_or_written_down() {
-    let (app, home) = common::app().await;
-    app.claude_on.store(true, Ordering::Relaxed);
-    ask(
-        &app,
-        "PUT",
-        "/api/keys/claude",
-        Some(json!({ "key": "sk-secret-1" })),
-    )
-    .await;
+async fn settings_update_and_omit_removed_connections() {
+    let (app, _home) = common::app().await;
     let settings = ask(
         &app,
         "PUT",
@@ -760,31 +492,78 @@ async fn keys_are_never_given_back_or_written_down() {
         Some(json!({ "language": "Hebrew", "site_budget_mb": 1 })),
     )
     .await;
-    assert_eq!(settings["claude"], true);
-    assert_eq!(settings["vercel"], false);
     assert_eq!(settings["language"], "Hebrew");
     assert_eq!(settings["site_budget_mb"], 5);
-    assert!(!settings.to_string().contains("sk-secret"));
-    for entry in walkdir::WalkDir::new(home.path())
-        .into_iter()
-        .flatten()
-        .filter(|e| e.file_type().is_file())
-    {
-        assert!(
-            !String::from_utf8_lossy(&std::fs::read(entry.path()).unwrap()).contains("sk-secret")
-        );
+    let obj = settings.as_object().unwrap();
+    for removed in [
+        "claude",
+        "claude_on",
+        "vercel",
+        "vercel_team",
+        "external_model",
+    ] {
+        assert!(!obj.contains_key(removed), "{removed} should be gone");
+    }
+    for body in [
+        json!({ "vercel_team": "team_x" }),
+        json!({ "external_model": "claude-opus-5-6" }),
+    ] {
+        let (status, _) = send(&app, "PUT", "/api/settings", body.to_string().into_bytes()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removed_external_endpoints_are_gone() {
+    let (app, _home) = common::app().await;
+    let trip = beach(&app).await;
+    let id = trip["id"].as_str().unwrap();
+    for (method, uri, body) in [
+        ("PUT", "/api/keys/claude".to_string(), json!({ "key": "x" })),
+        ("PUT", "/api/keys/vercel".to_string(), json!({ "key": "x" })),
+        (
+            "PUT",
+            format!("/api/trips/{id}/external"),
+            json!({ "allowed": true, "approved": [] }),
+        ),
+        ("POST", format!("/api/trips/{id}/publish"), json!({})),
+        ("POST", "/api/home/publish".to_string(), json!({})),
+    ] {
+        let (status, _) = send(&app, method, &uri, body.to_string().into_bytes()).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}");
     }
     let (status, _) = send(
         &app,
-        "PUT",
-        "/api/keys/claude",
-        br#"{"key":"two words"}"#.to_vec(),
+        "POST",
+        &format!("/api/trips/{id}/captions"),
+        br#"{"with":"claude"}"#.to_vec(),
     )
     .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    ask(&app, "DELETE", "/api/keys/claude", None).await;
-    assert_eq!(
-        ask(&app, "GET", "/api/settings", None).await["claude"],
-        false
-    );
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn older_trip_with_legacy_fields_still_opens() {
+    let (app, home) = common::app().await;
+    let trip = beach(&app).await;
+    let id = trip["id"].as_str().unwrap();
+    let file = home.path().join(format!("Trips/{id}/trip.json"));
+    let mut saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    saved["external"] = json!({ "allowed": true, "approved": [1] });
+    saved["published"] = json!({
+        "at": "2026-07-15T10:00:00Z",
+        "rev": saved["rev"],
+        "project": "prj_old",
+        "url": "https://old.vercel.app"
+    });
+    saved["days"][0]["photos"][0]["caption"] = json!("Boats at rest");
+    saved["days"][0]["photos"][0]["caption_by"] = json!("claude");
+    std::fs::write(&file, serde_json::to_vec_pretty(&saved).unwrap()).unwrap();
+
+    let loaded = ask(&app, "GET", &format!("/api/trips/{id}"), None).await;
+    assert_eq!(loaded["days"][0]["photos"][0]["caption"], "Boats at rest");
+    assert_eq!(loaded["days"][0]["photos"][0]["caption_by"], Value::Null);
+    let obj = loaded.as_object().unwrap();
+    assert!(!obj.contains_key("external"));
+    assert!(!obj.contains_key("published"));
 }

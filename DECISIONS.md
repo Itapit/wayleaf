@@ -113,8 +113,10 @@ search on 27 December 2026; not a trademark search).
 
 ## AI
 
-- **Local models only for now.** Itamar decided on 28 December 2026 that the Claude connection waits, like Vercel. It stays
-  in the code and gets hidden (TODO.md, tasks 2 and 17).
+- **Local models only.** On 28 December 2026 Itamar decided to remove the Claude API connection completely for now, like
+  Vercel, and rely only on local models. The Claude client, key store, approval state and routes are gone. Older
+  `trip.json` and `settings.json` files that contain those fields still open cleanly, and captions that Claude wrote
+  earlier keep their text with no author mark.
 - **Two local models, both optional downloads.** One sees what photos show (Smriti's own visual model, about 790 MB); one
   writes sentences (Gemma 4, through llama.cpp). Every download is pinned to an exact file and checked. Without them,
   captions are places and times.
@@ -123,18 +125,8 @@ search on 27 December 2026; not a trademark search).
   shows which and why, and the person can choose. Models live on the drive, so another computer may use another size.
 - **Hebrew goes by way of English.** No model tried, up to 12 billion parameters, wrote dependable Hebrew itself. So the
   photo is captioned in English and TranslateGemma translates, one model in memory at a time. In tests the 12B translator
-  got about 10 of 12 right, the 4B one fewer: captions need a look before publishing.
+  got about 10 of 12 right, the 4B one fewer: captions need a look before sharing.
 - **The processor does the work, not the graphics card.** The llama.cpp that Smriti ships is built that way.
-- **Claude is put away for now** (Itamar, 28 December 2026): only local models write captions. The code stays behind one
-  switch, `App::claude_on`. While it is off, no page mentions Claude and the program refuses to send, also for a trip that
-  allowed it before. Only a test build can switch it on (`WAYLEAF_CLAUDE=on`). The next three points hold for when it is back.
-- **The outside model is Claude, and it is off.** It is switched on per trip, and then sees only photos approved one by
-  one; switching it off takes back every approval. The program enforces this, not only the page.
-- **What Claude gets:** a copy of at most 860 pixels with nothing hidden in it, the town, and the time of day. Never the
-  original, its name or its exact place. `sent-to-claude.txt` in the trip's folder lists everything that was sent.
-- **Claude Opus 5.6 keeps what it receives for 30 days**, so Settings says so. Another model can be set.
-- **Keys live in the computer's key store**, never on the drive, so a lost drive gives nobody access.
-
 - **The small caption model writes captions only, not the days.** Told more than it could see, it made things up: moonlight
   at noon. It gets one short question a photo; an answer that isn't a caption is asked again, then replaced by place and time.
 
@@ -173,19 +165,15 @@ search on 27 December 2026; not a trademark search).
   wrote itself stay English until someone rewrites them.
 - **At most 20 MB a site** (Settings changes it). Photos start at 1800 pixels and step down only when a trip needs it.
 - **Copies are drawn anew**, in web colours, so no place, camera or time is left inside a photo.
-- **Hidden from search engines** unless the trip says otherwise. Anyone with the address can still open a published site.
+- **Hidden from search engines** unless the trip says otherwise. Anyone with the address can still open a shared site.
 - **Without the visual model, the cover is picked among photos with a sky**, or it could well be a plate of food.
 
 ## Publishing
 
-- **The person's own Vercel account and token.** Wayleaf has no server, so nothing of a trip passes through anyone else.
-- **A project of its own for each trip.** If the name is taken in the account, a free one is used: a project that was
-  there before is never written to.
-- **Only changed files are sent**, so a new caption is a moment's work.
-- **The first time a site goes up twice**: its page names its own address, for the picture shown in chats, and that is
-  only known once it is up.
-- **Previewed first.** Publish is on the preview page, and says what will be sent and who can see it.
-- **The home site lists published trips only**, and is brought up to date whenever a trip is published or taken down.
+- **Local site folders only for now.** On 28 December 2026 Itamar decided to remove the Vercel connection completely for
+  now. Wayleaf builds plain local sites in `Trips/<trip>/site` and the all-trips preview in `Trips/.home/preview`, with
+  no `vercel.json`, token store or publishing routes. Older `trip.json` and `settings.json` files that mention Vercel
+  still open cleanly.
 
 ## The Windows version
 

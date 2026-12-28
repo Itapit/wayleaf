@@ -284,12 +284,7 @@ async fn library_find_and_trip_refresh_update_places_without_touching_user_words
         .unwrap();
 
     let home = tempfile::tempdir().unwrap();
-    let app = App::new(
-        Paths::under(home.path()),
-        "test-key".into(),
-        wayleaf::secrets::Secrets::in_memory(),
-    )
-    .unwrap();
+    let app = App::new(Paths::under(home.path()), "test-key".into()).unwrap();
     *app.library.write().unwrap() = Some(library.clone());
 
     let start = chrono::NaiveDate::from_ymd_opt(2026, 4, 3).unwrap();

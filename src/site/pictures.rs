@@ -9,7 +9,6 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{anyhow, Context, Result};
-use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageDecoder, ImageReader, RgbImage};
 use moxcms::{ColorProfile, Layout, TransformOptions};
@@ -327,20 +326,6 @@ pub fn make_all(
             skipped,
         });
     }
-}
-
-/// The picture shown when the site's address is shared: 1200 by 630, JPEG,
-/// since not every chat app knows WebP.
-pub fn share(site: &Path, cover: &Picture) -> Result<Vec<u8>> {
-    let image = image::open(site.join("img").join(format!("{}.webp", cover.name)))
-        .context("The cover can't be opened")?;
-    let mut out = Cursor::new(Vec::new());
-    JpegEncoder::new_with_quality(&mut out, 80).encode_image(
-        &image
-            .resize_to_fill(1200, 630, FilterType::Triangle)
-            .to_rgb8(),
-    )?;
-    Ok(out.into_inner())
 }
 
 /// A trip's cover for the home site, taken from the trip's own site.
