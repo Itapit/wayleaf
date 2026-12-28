@@ -17,8 +17,10 @@
     files?: () => void;
     /** It isn't there, or was made before its photos could be clicked. */
     lost?: (how: "gone" | "old") => void;
+    /** The site at this address has loaded all it needs and is on show. */
+    arrived?: (src: string) => void;
   }
-  let { src, title, full = $bindable(), selected = null, pick, key, files, lost }: Props = $props();
+  let { src, title, full = $bindable(), selected = null, pick, key, files, lost, arrived }: Props = $props();
 
   let box: HTMLElement;
   let frames = $state<{ src: string; ready: boolean }[]>([]);
@@ -48,6 +50,7 @@
     }
     frames = [{ src: own, ready: true }];
     shown = node;
+    arrived?.(own);
   }
 
   function prepare(site: Window, doc: Document) {

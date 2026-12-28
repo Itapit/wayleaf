@@ -33,6 +33,9 @@
   /** The site as last made. */
   let built = $state.raw<Built | null>(null);
   let asking = $state(false);
+  /** The address of the site that is on show, once it has loaded. */
+  let arrived = $state("");
+  const address = $derived(built ? `/site/${id}/site/index.html?${encodeURIComponent(built.at)}` : "");
   /** Making it failed or was stopped at this state of the trip: not tried again by itself. */
   let halted = $state<number | null>(null);
 
@@ -76,6 +79,8 @@
     if (!outdated || away || !editing.trip.days.length || halted === editing.trip.rev) return;
     // Many changes in a row: one new site after them is enough.
     if (built && (busy || importing)) return;
+    // Making another one takes away files that this one may still be loading.
+    if (built && arrived !== address) return;
     void make();
   });
   async function make() {
@@ -185,7 +190,7 @@
     <div class="page">
       <main class={{ still: drag.id !== null }}>
         {#if built}
-          <SiteView bind:this={site} bind:full src="/site/{id}/site/index.html?{encodeURIComponent(built.at)}" title={trip.title} {selected} {pick} {key} lost={remake} files={() => adding === null && (dropping = true)} />
+          <SiteView bind:this={site} bind:full src={address} title={trip.title} {selected} {pick} {key} lost={remake} arrived={(src) => (arrived = src)} files={() => adding === null && (dropping = true)} />
         {:else if !trip.days.length}
           <div class="middle">
             <Icon name="photo" size={32} />

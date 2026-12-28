@@ -55,6 +55,30 @@ test("a change is on the site by itself, without a jump", async () => {
   assert.equal(await field("Opening words").inputValue(), "");
 });
 
+test("a site that is still loading keeps its files until it is there", async () => {
+  const { page } = app;
+  let loading = 0;
+  const early: string[] = [];
+  const watch = (r: { method(): string; url(): string }) => {
+    if (r.method() === "POST" && r.url().endsWith(`/trips/${trip}/site`) && loading) early.push(r.url());
+  };
+  page.on("request", watch);
+  await page.route("**/site/assets/style-*.css", async (route) => {
+    loading += 1;
+    await new Promise((r) => setTimeout(r, 2500));
+    await route.continue();
+    loading -= 1;
+  });
+  await field("Line under the title").fill("First");
+  while (!loading) await page.waitForTimeout(50);
+  // Another change while the site with the first one is on its way.
+  await field("Line under the title").fill("Second");
+  await site().getByText("Second", { exact: true }).waitFor();
+  await page.unroute("**/site/assets/style-*.css");
+  page.off("request", watch);
+  assert.deepEqual(early, []);
+});
+
 test("clicking the site opens what was clicked at the side", async () => {
   const { page } = app;
   const second = site().locator("a.ph").nth(1);
