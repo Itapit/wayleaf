@@ -3,7 +3,7 @@
 //   node --experimental-strip-types e2e/portable.ts <drive folder> [--models]
 // The drive folder holds the unpacked Wayleaf folder. On Windows it becomes
 // drive S: and then T: (both must be free); elsewhere it is used as it is.
-// --models also downloads both local models and uses them, about 2.3 GB.
+// --models also downloads both local models and uses them, about 7.5 GB with 16 GB of memory.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -121,7 +121,7 @@ async function first(page: Page, ask: Ask) {
   await page.getByText("Saved", { exact: true }).waitFor();
   trip = new URL(page.url()).pathname.split("/").at(-1)!;
   const began = Date.now();
-  await page.frameLocator("iframe").getByRole("heading", { name: "On the drive" }).waitFor();
+  await page.frameLocator("main iframe:not(.behind)").getByRole("heading", { name: "On the drive" }).waitFor();
   say(`made a trip and its site in ${((Date.now() - began) / 1000).toFixed(1)} s`);
   await addPhotos(page, ask);
 }
@@ -160,7 +160,7 @@ async function again(page: Page, ask: Ask) {
   await page.getByLabel("Title", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Title", { exact: true }).inputValue(), "On the drive");
   await wait("its photos", 30, () => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>("[data-index] img")].some((i) => i.naturalWidth > 0)));
-  await page.frameLocator("iframe").getByRole("heading", { name: "On the drive" }).waitFor();
+  await page.frameLocator("main iframe:not(.behind)").getByRole("heading", { name: "On the drive" }).waitFor();
   say("the trip, its photos and its site are still there");
 
   // Windows won't move a folder with an open file in it: all must be let go.
@@ -196,7 +196,7 @@ async function models(_: Page, ask: Ask) {
   const photos = (await ask(`trips/${day.id}`)).days.flatMap((d: any) => d.photos);
   say(`the caption model wrote ${result.written} of ${photos.length} captions in ${Math.round((Date.now() - began) / 1000)} s`);
   for (const p of photos) say(`  ${p.caption_by}: ${p.caption}`);
-  assert.ok(result.written * 2 >= photos.length);
+  assert.ok(result.written > 0 && result.written <= 3);
 }
 
 const letters = windows ? ["S:", "T:"] : [disk, disk];

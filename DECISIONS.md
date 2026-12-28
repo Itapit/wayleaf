@@ -139,17 +139,46 @@ search on 27 December 2026; not a trademark search).
   `trip.json` and `settings.json` files that contain those fields still open cleanly, and captions that Claude wrote
   earlier keep their text with no author mark.
 - **Two local models, both optional downloads.** One sees what photos show (Smriti's own visual model, about 790 MB); one
-  writes sentences (Gemma 4, through llama.cpp). Every download is pinned to an exact file and checked. Without them,
-  captions are places and times.
-- **The caption model fits the computer.** Gemma 4 comes in three sizes; Wayleaf looks at the memory and processor and
-  takes the largest that runs well. When memory is short at that moment, a smaller one already here steps in. Settings
-  shows which and why, and the person can choose. Models live on the drive, so another computer may use another size.
-- **Hebrew goes by way of English.** No model tried, up to 12 billion parameters, wrote dependable Hebrew itself. So the
-  photo is captioned in English and TranslateGemma translates, one model in memory at a time. In tests the 12B translator
-  got about 10 of 12 right, the 4B one fewer: captions need a look before sharing.
+  writes sentences (Qwen, through llama.cpp). Every download is pinned to an exact file and checked. Without them, photos
+  have no captions but the person's own.
+- **The caption model fits the computer.** There are three sizes; Wayleaf looks at the memory and takes the largest that
+  fits. When memory is short at that moment, a smaller one already here steps in. Settings shows which and why, and the
+  person can choose. Models live on the drive, so another computer may use another size.
+- **Qwen replaced Gemma 4** on 28 December 2026. Each was asked about the same 20 public photos of people, with names made up
+  for them, on four processor threads and with no graphics card. With the two threads that Wayleaf takes there, a photo takes
+  about half a minute. All of these are under Apache 2.0.
+
+  | Model | Download | A photo | What it did |
+  | --- | --- | --- | --- |
+  | Gemma 4 E2B, small until then | 4.3 GB | 3 s | Named people who weren't told to be there, vague |
+  | Gemma 4 E4B, medium until then | 6.1 GB | 4 s | A goat became a small dog, a shopping cart a ride |
+  | Gemma 4 12B, large until then | 7.2 GB | 14 s | Mostly right but flat, a goat became a dog too |
+  | **Qwen3.5 4B, small** | 3.4 GB | 9 s | Mostly right, now and then mixes up who does what |
+  | **Qwen3.5 9B, medium** | 6.6 GB | 12 s | Right about nearly all, and says what is going on |
+  | **Qwen3.6 35B A3B, large** | 18.6 GB | 11 to 17 s | As good or better, and sees small things |
+
+  The large one is as quick as the medium one because only a part of it works at a time. It takes 24 GB of memory. The first
+  time was measured with it shrunk to 2 bits, which fits the test computer, the second with the file Wayleaf downloads.
+- **Not taken:** Qwen4 35B (3 December 2026, Apache 2.0) needs a newer llama.cpp than the one Smriti ships, so it is to be
+  tried with task 14. Muse Glimmer 30B and Qwen3.8 27B do all their work at once and need a graphics card.
+- **Hebrew goes by way of English.** The photo is captioned in English and Hy-MT3 7B translates (5.1 GB, Apache 2.0), one model
+  in memory at a time. Of 16 lines it got all but a word or two right, with he and she as they should be. TranslateGemma
+  12B, used until then, spelled the same name in different ways and made Tal a man in one line and a woman in the next. Hy-MT3
+  1.8B turned a lamb into a cow. So every size uses the 7B one, slow as it may be with 8 GB of memory.
+- **Names never pass through the models as final text.** Qwen respells a Hebrew name in an English sentence, and Hy-MT3 puts a
+  Latin one in Hebrew letters, now and then wrong. So the caption is written with a stand-in that the model does well with,
+  and Wayleaf puts the name back as it was typed. When a name got lost on the way, the photo has no caption. A
+  Hebrew line that begins with a Latin name gets an unseen right to left mark, or the page would turn it around.
 - **The processor does the work, not the graphics card.** The llama.cpp that Smriti ships is built that way.
-- **The small caption model writes captions only, not the days.** Told more than it could see, it made things up: moonlight
-  at noon. It gets one short question a photo; an answer that isn't a caption is asked again, then replaced by place and time.
+- **A few captions a day.** One for every three photos and three at most, counting the person's own. Photos with named people
+  go first, then a birthday or a feast, the trip's first and last photo, and favourites. Two of the same people within ten
+  minutes never both get one. A photo with nothing of that has none, and "Write a caption" on the photo still makes one.
+- **The caption model writes captions only, not the days.** It gets one short question a photo, with who is in it, where they
+  stand, and what that day's other captions say.
+- **Every answer is checked, and no caption is better than a poor one.** Out goes one that names someone who isn't in the photo,
+  nobody although someone is known, a town or country of the trip, any other name nobody gave, a relation such as "his father",
+  or the same as another that day. It is asked twice more, then the photo stays bare.
+- **"Write them again" takes away what Wayleaf wrote before**, places and times too, except where it writes a new one.
 
 ## People
 
@@ -167,7 +196,9 @@ search on 27 December 2026; not a trademark search).
   the day a folder was copied a birthday. Any birthday can be typed in too. The year isn't kept.
 - **A person seen in only a few photos is folded away**, so passers-by don't fill the page. Nobody is deleted.
 - **"This isn't Dana" also takes out faces of hers that look just like the wrong one**, and says how many. It can be undone.
-- **No name goes on a site** or to any model.
+- **Names are in captions**, and so on the site (Itamar, 28 December 2026). Only names the person typed, for faces found in
+  that photo, spelled as typed, in Hebrew too. Someone set aside is never named. Only the models on this computer get a
+  name, and no log has one.
 
 ## The sites
 

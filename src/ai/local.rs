@@ -100,8 +100,9 @@ impl Computer {
     /// The best size this computer runs well.
     pub fn fits(&self, language: &str) -> Size {
         let holds = |size: Size| size.memory(language) + OTHERS <= self.memory;
-        // The large one is slow without many cores.
-        if self.cores >= 8 && self.memory >= 24_000_000_000 && holds(Size::Large) {
+        // The large one is many small experts, a few at work at a time. So it is
+        // as quick as the medium one, once it fits.
+        if holds(Size::Large) {
             Size::Large
         } else if holds(Size::Medium) {
             Size::Medium
@@ -355,15 +356,27 @@ impl Local {
     /// Ask for one text, in answer to words and maybe a picture (JPEG).
     pub async fn ask(&self, words: &str, jpeg: &[u8], most: u32, warmth: f32) -> Result<String> {
         let data = base64::engine::general_purpose::STANDARD.encode(jpeg);
+        let content = json!([
+            { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{data}") } },
+            { "type": "text", "text": words },
+        ]);
+        self.say(content, most, warmth).await
+    }
+
+    /// The same without a picture, when `content` is only words.
+    pub(super) async fn say(
+        &self,
+        content: impl Into<Value>,
+        most: u32,
+        warmth: f32,
+    ) -> Result<String> {
+        let content: Value = content.into();
         let body = json!({
-            "messages": [{ "role": "user", "content": [
-                { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{data}") } },
-                { "type": "text", "text": words },
-            ]}],
+            "messages": [{ "role": "user", "content": content }],
             "max_tokens": most,
             "temperature": warmth,
             "stop": ["\n"],
-            // Without this, Gemma may think aloud where the caption belongs.
+            // Without this, a model may think aloud where the caption belongs.
             "chat_template_kwargs": { "enable_thinking": false },
         });
         let answer = self.post("/v1/chat/completions", &body).await?;
@@ -378,33 +391,29 @@ impl Local {
             .to_string())
     }
 
-    /// An English caption in another language.
-    pub async fn translate(&self, text: &str, language: &str) -> Result<String> {
-        let code = match language {
-            "Hebrew" => "he",
-            _ => bail!("Wayleaf doesn't translate into {language}"),
+    /// English words in another language. `names` are how names in it are
+    /// written there.
+    pub async fn translate(
+        &self,
+        text: &str,
+        language: &str,
+        names: &[(String, String)],
+    ) -> Result<String> {
+        // Word for word what Hy-MT3 was taught to answer.
+        let terms = if names.is_empty() {
+            String::new()
+        } else {
+            let each: Vec<String> = names
+                .iter()
+                .map(|(from, to)| format!("{from} translates to {to}\n"))
+                .collect();
+            format!("Reference the following translations:\n{}\n", each.concat())
         };
-        // Word for word what TranslateGemma was taught to answer.
-        let prompt = format!(
-            "<start_of_turn>user\n\
-             You are a professional English (en) to {language} ({code}) translator. Your goal is to accurately convey \
-             the meaning and nuances of the original English text while adhering to {language} grammar, vocabulary, \
-             and cultural sensitivities.\n\
-             Produce only the {language} translation, without any additional explanations or commentary. Please \
-             translate the following English text into {language}:\n\n\n\
-             {text}<end_of_turn>\n<start_of_turn>model\n"
+        let words = format!(
+            "{terms}Translate the following text into {language}. Note that you should only output the translated \
+             result without any additional explanation:\n\n{text}"
         );
-        let body = json!({
-            "prompt": prompt,
-            "n_predict": 120,
-            "temperature": 0.0,
-            "stop": ["<end_of_turn>", "\n"],
-        });
-        let answer = self.post("/completion", &body).await?;
-        if answer["stop_type"] == "limit" {
-            return Ok(String::new());
-        }
-        Ok(answer["content"].as_str().unwrap_or("").to_string())
+        self.say(words, 120, 0.0).await
     }
 
     async fn post(&self, path: &str, body: &Value) -> Result<Value> {
@@ -496,10 +505,10 @@ mod tests {
     fn the_size_fits_the_computer() {
         for (memory, cores, english, hebrew) in [
             (8, 4, Size::Small, Size::Small),
-            (12, 6, Size::Medium, Size::Small),
+            (12, 6, Size::Medium, Size::Medium),
             (16, 4, Size::Medium, Size::Medium),
             (17, 16, Size::Medium, Size::Medium),
-            (34, 4, Size::Medium, Size::Medium),
+            (25, 4, Size::Large, Size::Large),
             (34, 8, Size::Large, Size::Large),
         ] {
             let c = computer(memory, memory, cores);
@@ -543,10 +552,13 @@ mod tests {
         let (_dir, both) = drive(&[Size::Small, Size::Medium]);
         let has = |f: &File| both.ai().join(f.name).is_file();
         std::fs::write(both.ai().join("notes.txt"), b"x").unwrap();
+        // From an older Wayleaf.
+        let older = both.ai().join("gemma-4-E4B_q4_0-it.gguf");
+        std::fs::write(&older, b"x").unwrap();
         assert_eq!(unused(&both, Size::Medium), 3);
         remove_unused(&both, Size::Medium).unwrap();
         assert!(ready(&both, Size::Medium, "Hebrew"));
-        assert!(!has(&SMALL.pen) && !has(&SMALL.eyes) && !has(&SMALL.tongue));
+        assert!(!has(&SMALL.pen) && !has(&SMALL.eyes) && !older.exists());
         assert!(both.ai().join("notes.txt").exists());
     }
 }

@@ -3,7 +3,6 @@
   import { ask, type Settings } from "../lib/api";
   import { app, link } from "../lib/app.svelte";
   import type { Editing } from "../lib/editing.svelte";
-  import { count } from "../lib/words";
   import Icon from "./Icon.svelte";
   import Working from "./Working.svelte";
   let { editing }: { editing: Editing } = $props();
@@ -37,14 +36,14 @@
       <p class="quiet">Every photo has words of yours.</p>
     {:else if settings?.models.pen.installed}
       <p class="quiet">
-        {needingLocal ? `${count(needingLocal, "photo")} without one. ` : ""}Your own words are never replaced.
+        Up to three a day, with the names you gave people. Your own words are never replaced.
       </p>
       <div class="stack">
         {#if needingLocal}
           <button class="button" onclick={() => write(false)}><Icon name="wand" size={18} />Write them on this computer</button>
         {/if}
         {#if modelWritten}
-          <button class="button" onclick={() => write(true)}>Write all captions again</button>
+          <button class="button" onclick={() => write(true)}>Write them again</button>
         {/if}
       </div>
     {:else if settings}

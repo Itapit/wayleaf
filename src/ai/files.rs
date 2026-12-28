@@ -65,11 +65,11 @@ pub const SERVER: File = File {
     what: "Downloading what runs the caption model",
 };
 
-macro_rules! gemma {
-    ($from:literal, $name:literal, $sha:literal, $bytes:literal, $what:literal) => {
+macro_rules! model {
+    ($from:literal, $file:literal, $name:literal, $sha:literal, $bytes:literal, $what:literal) => {
         File {
             name: $name,
-            url: concat!("https://huggingface.co/", $from, "/", $name),
+            url: concat!("https://huggingface.co/", $from, "/", $file),
             sha256: $sha,
             bytes: $bytes,
             what: $what,
@@ -78,77 +78,79 @@ macro_rules! gemma {
 }
 
 /// A caption model and what goes with it. Each file is pinned to one commit.
+/// How they were chosen is in DECISIONS.md. All are under Apache 2.0.
 pub struct Kit {
-    /// Gemma 4 (Apache 2.0), as Google shrank it, and its eyes.
+    /// Qwen, and its eyes.
     pub pen: File,
     pub eyes: File,
-    /// TranslateGemma (Gemma terms), for Hebrew. No caption model this size
-    /// writes Hebrew one could publish; this one translates it well.
+    /// Hy-MT3, for Hebrew. No caption model this size writes Hebrew one could
+    /// publish; this one translates it well. Its smaller brother turns lambs
+    /// into cows, so every size of kit has this one.
     pub tongue: File,
 }
 
-const SMALL_TONGUE: File = gemma!(
-    "mradermacher/translategemma-4b-it-GGUF/resolve/d37868f759d2f817a43d28dd80cf9f982ffa62fd",
-    "translategemma-4b-it.Q4_K_M.gguf",
-    "81200d03e843d2ec1ece6eeafe7d13cb6e5211e1fcd336ade55790b683a08330",
-    2_489_909_760,
-    "Downloading the translation model"
-);
-const TONGUE: File = gemma!(
-    "mradermacher/translategemma-12b-it-GGUF/resolve/41d7c8aa650b26791225ad9d0597e674e680da96",
-    "translategemma-12b-it.Q4_K_M.gguf",
-    "b7aac4b4be7ab0c49b6556c29c4467e74313df7f1e95d9f9676bb2adf0afa528",
-    7_300_794_112,
+const TONGUE: File = model!(
+    "tencent/Hy-MT3-7B-GGUF/resolve/4447cb3fa166b0a9b7219fe942a7fa979ac46423",
+    "Hy-MT3-7B-Q4_K_M.gguf",
+    "Hy-MT3-7B-Q4_K_M.gguf",
+    "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9",
+    5_145_531_232,
     "Downloading the translation model"
 );
 
 pub static SMALL: Kit = Kit {
-    pen: gemma!(
-        "google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93",
-        "gemma-4-E2B_q4_0-it.gguf",
-        "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
-        3_349_516_256,
+    pen: model!(
+        "unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523",
+        "Qwen3.5-4B-Q4_K_M.gguf",
+        "Qwen3.5-4B-Q4_K_M.gguf",
+        "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+        2_740_937_888,
         "Downloading the caption model"
     ),
-    eyes: gemma!(
-        "google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93",
-        "gemma-4-E2B-it-mmproj.gguf",
-        "021059cce659fe7f9170d5599761d7bbaf644b798dab9503aca30dc43e6beb14",
-        986_833_664,
+    eyes: model!(
+        "unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523",
+        "mmproj-F16.gguf",
+        "Qwen3.5-4B-eyes.gguf",
+        "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
+        672_423_616,
         "Downloading the caption model's eyes"
     ),
-    tongue: SMALL_TONGUE,
+    tongue: TONGUE,
 };
 pub static MEDIUM: Kit = Kit {
-    pen: gemma!(
-        "google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c",
-        "gemma-4-E4B_q4_0-it.gguf",
-        "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
-        5_154_941_280,
+    pen: model!(
+        "unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5",
+        "Qwen3.5-9B-Q4_K_M.gguf",
+        "Qwen3.5-9B-Q4_K_M.gguf",
+        "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+        5_680_522_464,
         "Downloading the caption model"
     ),
-    eyes: gemma!(
-        "google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c",
-        "gemma-4-E4B-it-mmproj.gguf",
-        "7498a37cb619e55f2fcf87eb931f56e99389ed6d432e4c5c66110694c0d65578",
-        991_552_256,
+    eyes: model!(
+        "unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5",
+        "mmproj-F16.gguf",
+        "Qwen3.5-9B-eyes.gguf",
+        "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
+        918_166_080,
         "Downloading the caption model's eyes"
     ),
     tongue: TONGUE,
 };
 pub static LARGE: Kit = Kit {
-    pen: gemma!(
-        "google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537",
-        "gemma-4-12b-it-qat-q4_0.gguf",
-        "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
-        6_975_879_296,
+    pen: model!(
+        "unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c",
+        "Qwen3.6-35B-A3B-UD-IQ4_XS.gguf",
+        "Qwen3.6-35B-A3B-UD-IQ4_XS.gguf",
+        "649d7508507b84638732c4f52c24c8b15843c6dca2f3ff793ae07c14a67ebbb3",
+        17_730_509_792,
         "Downloading the caption model"
     ),
-    eyes: gemma!(
-        "google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537",
-        "mmproj-gemma-4-12b-it-qat-q4_0.gguf",
-        "cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7",
-        175_115_616,
+    eyes: model!(
+        "unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c",
+        "mmproj-F16.gguf",
+        "Qwen3.6-35B-A3B-eyes.gguf",
+        "8971ee4f331ff0a4c609374f32984b3d4e6dc086c0aa35f1d637fad1829e887f",
+        899_283_680,
         "Downloading the caption model's eyes"
     ),
     tongue: TONGUE,

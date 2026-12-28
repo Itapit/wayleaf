@@ -1,25 +1,21 @@
-//! Writing a trip's captions with the model on this computer, or with no model
-//! at all.
+//! Writing a trip's captions with the model on this computer: a few a day,
+//! with the names of the people in them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
-use chrono::{NaiveDateTime, Timelike};
+use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
+use super::choose::{choose, stays, Known};
 use super::local::{translated, Local};
+use super::names::{self, Faces};
+use super::said::Rules;
+use super::spell::{self, Called};
 use crate::app::App;
-use crate::engine::{Library, Seen};
+use crate::engine::Library;
 use crate::jobs::{Event, Handle};
-use crate::trips::{By, TripPhoto};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum With {
-    Local,
-    Facts,
-}
+use crate::trips::{By, Trip, TripPhoto};
 
 /// English captions finished by the vision model and waiting for translation.
 /// Saved in the trip's folder so stopping a Hebrew job halfway keeps finished work.
@@ -28,6 +24,9 @@ pub enum With {
 struct Drafts {
     #[serde(default)]
     english: BTreeMap<String, String>,
+    /// What names are called in them.
+    #[serde(default)]
+    called: Called,
 }
 
 impl Drafts {
@@ -51,34 +50,44 @@ impl Drafts {
     }
 }
 
-pub fn part_of_day(taken: NaiveDateTime) -> &'static str {
-    match taken.hour() {
-        5..=10 => "in the morning",
-        11..=13 => "around midday",
-        14..=17 => "in the afternoon",
-        18..=21 => "in the evening",
-        _ => "at night",
-    }
-}
-
-/// What the small model is asked. It does best with one plain question, and
-/// makes things up when told more than it can see.
-fn question(language: &str) -> String {
-    let example = match language {
-        "Hebrew" => "סירות קטנות עוגנות מול הבתים הצבעוניים",
-        "French" => "Petits bateaux amarrés devant les maisons colorées",
-        "German" => "Kleine Boote liegen vor den bunten Häusern",
-        "Spanish" => "Barcas pequeñas frente a las casas de colores",
-        _ => "Small boats moored in front of the colourful houses",
+/// What the model is asked. Told more than this, small ones make things up.
+/// `said` are the captions already on that day.
+fn question(language: &str, faces: &Faces, said: &[&str]) -> String {
+    let who = if faces.named.is_empty() {
+        "Nobody in it is known by name, so don't name anyone.".to_string()
+    } else {
+        format!(
+            "People in it: {}. Use their names, and call nobody else by a name.",
+            faces.described()
+        )
+    };
+    let before = if said.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\nAlready written for this day:\n- {}\nSay something different, in other words.",
+            said.join("\n- ")
+        )
     };
     format!(
-        "Write one caption in {language} for this travel photo: a single phrase of 5 to 12 words saying what is in it, \
-         like \"{example}\". Only what you see. Answer with the caption alone, in {language}."
+        "Write the caption for this photo in a family's travel album, in {language}: one short, plain sentence of \
+         4 to 14 words about what is happening.\n\
+         {who}\n\
+         The page already says where and when, so leave out the place, the date and the weather.\n\
+         Say only what you can clearly see. No guesses about feelings or how people are related.\
+         {before}\n\
+         Answer with the caption alone."
     )
 }
 
 /// Whether that is a phrase someone could put under a photo.
-fn is_caption(text: &str, language: &str) -> bool {
+/// `names` may be in other letters than the language's.
+fn is_caption(text: &str, language: &str, names: &[&str]) -> bool {
+    let mut text = text.to_string();
+    for name in names.iter().flat_map(|n| n.split_whitespace()) {
+        text = text.replace(name, "אאא");
+    }
+    let text = text.as_str();
     let words = text.split_whitespace().count();
     let letters = text.chars().filter(|c| c.is_alphabetic()).count();
     let hebrew = text.chars().filter(|c| ('א'..='ת').contains(c)).count();
@@ -95,7 +104,8 @@ fn is_caption(text: &str, language: &str) -> bool {
         && if language == "Hebrew" {
             hebrew * 10 >= letters * 8
         } else {
-            hebrew == 0
+            // A name typed in Hebrew is fine in an English caption.
+            hebrew * 2 < letters
         }
 }
 
@@ -134,33 +144,6 @@ pub fn tidy(text: &str) -> String {
     }
 }
 
-/// The words for a photo from facts alone. `None` when they'd say nothing.
-pub fn from_facts(p: &TripPhoto, seen: Option<&Seen>) -> Option<String> {
-    let thing = seen.and_then(|s| {
-        let scene = match s.scene.as_deref()? {
-            "sunset" => "Sunset",
-            "beach" => "The beach",
-            "waterfall" => "A waterfall",
-            "snow" => "Snow",
-            "night_lights" => "Lights",
-            "temple" => "A temple",
-            "museum" => "A museum",
-            "mountains" => "Mountains",
-            _ => return None,
-        };
-        Some(scene)
-    });
-    let place = p.photo.city.as_deref();
-    let when = p.photo.taken.map(part_of_day);
-    match (thing, place, when) {
-        (Some("Sunset"), Some(place), _) => Some(format!("Sunset, {place}")),
-        (Some(thing), Some(place), Some(when)) => Some(format!("{thing} {when}, {place}")),
-        (Some(thing), None, Some(when)) => Some(format!("{thing} {when}")),
-        (None, Some(place), Some(when)) => Some(format!("{place} {when}")),
-        _ => None,
-    }
-}
-
 /// The photo as a model gets it: cut as the person cut it, small, and drawn
 /// anew, so nothing of the original file but its picture is left.
 pub fn picture(library: &Library, p: &TripPhoto) -> Result<Vec<u8>> {
@@ -181,24 +164,14 @@ pub fn picture(library: &Library, p: &TripPhoto) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 
-/// Photos that may get a caption: nobody's own words are ever replaced.
-fn open(p: &TripPhoto) -> bool {
-    !p.missing && (p.caption.is_empty() || p.caption_by != Some(By::You))
-}
-
-/// Whether the photo already has a caption written by a model.
-fn has_model_caption(p: &TripPhoto) -> bool {
-    !p.caption.is_empty() && p.caption_by == Some(By::Local)
-}
-
 pub struct Writer {
     pub app: App,
     pub trip: String,
     pub language: String,
     /// When set, write or rewrite only this one photo's caption.
     pub photo: Option<i64>,
-    /// When true, also rewrite photos that already have a model-written caption.
-    /// The person's own words are still never replaced.
+    /// When true, choose again and write again what Wayleaf wrote before. The
+    /// person's own words are still never replaced.
     pub rewrite: bool,
 }
 
@@ -211,31 +184,15 @@ impl Writer {
             .join("caption-drafts.json"))
     }
 
-    /// Whether this photo should be captioned in the current run.
-    fn wants(&self, p: &TripPhoto, with: With) -> bool {
-        if !open(p) {
-            return false;
-        }
-        if let Some(target) = self.photo {
-            return p.photo.id == target;
-        }
-        if self.rewrite {
-            return true;
-        }
-        match with {
-            With::Facts => p.caption.is_empty(),
-            With::Local => !has_model_caption(p),
-        }
-    }
-
-    fn caption(&self, id: i64, text: String, by: By) -> Result<()> {
-        if text.is_empty() {
-            return Ok(());
-        }
+    fn caption(&self, id: i64, text: String) -> Result<()> {
         self.app.trips.change(&self.trip, None, |trip| {
-            if let Some(p) = trip.photos_mut().find(|p| p.photo.id == id && open(p)) {
+            // The person may have written something meanwhile.
+            if let Some(p) = trip
+                .photos_mut()
+                .find(|p| p.photo.id == id && !p.missing && self.may_write(p))
+            {
                 p.caption = text;
-                p.caption_by = Some(by);
+                p.caption_by = Some(By::Local);
             }
             Ok(())
         })?;
@@ -245,24 +202,54 @@ impl Writer {
         Ok(())
     }
 
-    pub fn with_facts(&self, library: &Library) -> Result<usize> {
-        let trip = self.app.trips.load(&self.trip)?;
-        let ids: Vec<i64> = trip.photos().map(|p| p.photo.id).collect();
-        let seen = library.seen(&ids);
-        let mut n = 0;
-        let mut before = String::new();
-        for p in trip.photos().filter(|p| self.wants(p, With::Facts)) {
-            // The same words under four photos in a row say it once.
-            match from_facts(p, seen.get(&p.photo.id)) {
-                Some(text) if self.photo.is_some() || text != before => {
-                    self.caption(p.photo.id, text.clone(), By::Facts)?;
-                    before = text;
-                    n += 1;
-                }
-                _ => {}
-            }
+    /// Whether what is there may be replaced. Only asking for that one photo
+    /// replaces words that don't say who wrote them.
+    fn may_write(&self, p: &TripPhoto) -> bool {
+        match self.photo {
+            Some(_) => p.caption.is_empty() || p.caption_by != Some(By::You),
+            None => !stays(p),
         }
-        Ok(n)
+    }
+
+    /// The photos to write for, in the order of the trip.
+    fn chosen<'a>(&self, trip: &'a Trip, known: &Known, drafts: &Drafts) -> Vec<&'a TripPhoto> {
+        let ids: HashSet<i64> = match self.photo {
+            Some(id) => [id].into(),
+            None => {
+                let begun = trip
+                    .photos()
+                    .filter(|p| drafts.english.contains_key(&p.photo.hash))
+                    .map(|p| p.photo.id)
+                    .collect();
+                choose(trip, known, &begun, self.rewrite)
+            }
+        };
+        trip.photos()
+            .filter(|p| ids.contains(&p.photo.id) && !p.missing && self.may_write(p))
+            .collect()
+    }
+
+    /// After everything was written again: take away Wayleaf's older captions
+    /// on photos that aren't among those worth one now.
+    fn clear_others(&self, kept: &HashSet<i64>) -> Result<()> {
+        let mut any = false;
+        self.app.trips.change(&self.trip, None, |trip| {
+            for p in trip.photos_mut() {
+                let ours = matches!(p.caption_by, Some(By::Local | By::Facts));
+                if ours && !p.missing && !kept.contains(&p.photo.id) {
+                    p.caption.clear();
+                    p.caption_by = None;
+                    any = true;
+                }
+            }
+            Ok(())
+        })?;
+        if any {
+            self.app.jobs.send(Event::Trip {
+                id: self.trip.clone(),
+            });
+        }
+        Ok(())
     }
 
     /// `pen` starts the vision model only if there are photos without a draft,
@@ -276,20 +263,17 @@ impl Writer {
         job: &Handle,
     ) -> Result<usize> {
         let trip = self.app.trips.load(&self.trip)?;
-        let photos: Vec<&TripPhoto> = trip
-            .photos()
-            .filter(|p| self.wants(p, With::Local))
-            .collect();
-        if photos.is_empty() {
-            return Ok(0);
-        }
+        let ids: Vec<i64> = trip.photos().map(|p| p.photo.id).collect();
+        let known = Known {
+            faces: names::faces(library, trip.photos())?,
+            seen: library.seen(&ids),
+        };
         let by_way_of_english = translated(&self.language);
         let language = if by_way_of_english {
             "English"
         } else {
             self.language.as_str()
         };
-        let words = question(language);
         let drafts_path = self.drafts_path()?;
         let mut drafts = if by_way_of_english {
             Drafts::load(&drafts_path)
@@ -297,37 +281,63 @@ impl Writer {
             Drafts::default()
         };
         if by_way_of_english {
-            // Rewriting or regenerating asks the vision model anew rather than
-            // reusing an older draft.
-            if self.rewrite || self.photo.is_some() {
-                for p in &photos {
-                    drafts.english.remove(&p.photo.hash);
-                }
+            // Writing again asks the vision model anew rather than reusing an
+            // older draft.
+            if self.rewrite {
+                drafts.english.clear();
+            }
+            if let Some(p) = self.photo.and_then(|id| trip.photo(id)) {
+                drafts.english.remove(&p.photo.hash);
             }
             // Drop drafts for photos that are no longer in the trip or now have
             // the person's own caption.
             drafts
                 .english
-                .retain(|hash, _| trip.photos().any(|p| p.photo.hash == *hash && open(p)));
+                .retain(|hash, _| trip.photos().any(|p| p.photo.hash == *hash && !stays(p)));
             drafts.save(&drafts_path)?;
         }
+        let photos = self.chosen(&trip, &known, &drafts);
+        let mut written: HashSet<i64> = HashSet::new();
 
-        let need_pen: Vec<&TripPhoto> = if by_way_of_english {
-            photos
-                .iter()
-                .copied()
-                .filter(|p| !drafts.english.contains_key(&p.photo.hash))
-                .collect()
-        } else {
-            photos.clone()
-        };
-
+        let need_pen: Vec<&TripPhoto> = photos
+            .iter()
+            .copied()
+            .filter(|p| !drafts.english.contains_key(&p.photo.hash))
+            .collect();
         let total = photos.len() as u64;
         let already_drafted = photos.len().saturating_sub(need_pen.len()) as u64;
-        let mut n = 0;
 
+        let nobody = Faces::default();
         if !need_pen.is_empty() {
+            let mut every_name = names::all(library)?;
+            let places = trip
+                .photos()
+                .flat_map(|p| [p.photo.city.clone(), p.photo.country.clone()])
+                .flatten()
+                .collect();
+            // What each day says so far, in the language the model writes.
+            let mut said: Vec<(i64, String)> = trip
+                .photos()
+                .filter(|p| {
+                    !p.caption.is_empty() && !photos.iter().any(|c| c.photo.id == p.photo.id)
+                })
+                .filter(|p| !self.rewrite || stays(p))
+                .filter(|p| !by_way_of_english || is_caption(&p.caption, language, &[]))
+                .map(|p| (p.photo.id, p.caption.clone()))
+                .collect();
+            for p in &photos {
+                if let Some(text) = drafts.english.get(&p.photo.hash) {
+                    said.push((p.photo.id, text.clone()));
+                }
+            }
             let pen = pen().await?;
+            let names: Vec<&str> = need_pen
+                .iter()
+                .filter_map(|p| known.faces.get(&p.photo.id))
+                .flat_map(|f| f.named.iter().map(|n| n.name.as_str()))
+                .collect();
+            spell::call(&mut drafts.called, &names, &pen).await?;
+            every_name.extend(drafts.called.values().cloned());
             for (i, p) in need_pen.into_iter().enumerate() {
                 job.check()?;
                 job.step(
@@ -342,91 +352,106 @@ impl Writer {
                         continue;
                     }
                 };
-                // A small model now and then answers with a list, a code or in
-                // another language. Asked again it mostly doesn't; else, facts.
-                // When rewriting an existing caption, start a little warmer so
-                // it tries a fresh phrasing.
-                let warmths = if !p.caption.is_empty() && (self.photo.is_some() || self.rewrite) {
-                    [0.6, 0.85]
-                } else {
-                    [0.2, 0.7]
+                let day = trip
+                    .days
+                    .iter()
+                    .find(|d| d.photos.iter().any(|q| q.photo.id == p.photo.id));
+                let today: Vec<&str> = said
+                    .iter()
+                    .filter(|(id, _)| {
+                        day.is_some_and(|d| d.photos.iter().any(|q| q.photo.id == *id))
+                    })
+                    .map(|(_, text)| text.as_str())
+                    .collect();
+                let faces = known.faces.get(&p.photo.id).unwrap_or(&nobody);
+                let called = spell::as_called(faces, &drafts.called);
+                let rules = Rules {
+                    language,
+                    faces: &called,
+                    names: &every_name,
+                    places: &places,
                 };
+                let words = question(language, &called, &today);
                 let mut text = String::new();
-                for (attempt, warmth) in warmths.into_iter().enumerate() {
-                    let said = tidy(&pen.ask(&words, &picture, 60, warmth).await?);
-                    if is_caption(&said, language) {
-                        // If rewriting and the first attempt repeated the old
-                        // caption verbatim, give the warmer second try a chance.
-                        if attempt == 0
-                            && !p.caption.is_empty()
-                            && (self.photo.is_some() || self.rewrite)
-                            && said == p.caption
-                        {
-                            text = said;
-                            continue;
+                // Asked again, a model mostly does better. When there is a
+                // caption already, start a little warmer for a fresh one.
+                let warmths = if p.caption.is_empty() {
+                    [0.2, 0.6, 0.9]
+                } else {
+                    [0.6, 0.8, 0.95]
+                };
+                for warmth in warmths {
+                    let new = tidy(&pen.ask(&words, &picture, 60, warmth).await?);
+                    if !is_caption(&new, language, &[]) {
+                        tracing::info!("an answer that is no caption");
+                    } else if let Some(why) = rules.broken(&new, &today) {
+                        tracing::info!("a caption that {why}");
+                    } else {
+                        let same = new == p.caption;
+                        text = new;
+                        if !same {
+                            break;
                         }
-                        text = said;
-                        break;
                     }
-                    tracing::info!("not a caption: {said}");
                 }
+                // No caption is better than a poor one.
                 if text.is_empty() {
-                    self.caption_from_facts(library, p)?;
-                } else if by_way_of_english {
+                    continue;
+                }
+                said.push((p.photo.id, text.clone()));
+                if by_way_of_english {
                     drafts.english.insert(p.photo.hash.clone(), text);
                     drafts.save(&drafts_path)?;
                 } else {
-                    n += 1;
-                    self.caption(p.photo.id, text, By::Local)?;
+                    self.caption(p.photo.id, spell::as_typed(&text, faces, &drafts.called))?;
+                    written.insert(p.photo.id);
                 }
             }
             drop(pen);
         }
 
-        if !by_way_of_english {
-            return Ok(n);
-        }
-
         let to_translate: Vec<(&TripPhoto, String)> = photos
-            .into_iter()
-            .filter_map(|p| {
-                drafts
-                    .english
-                    .get(&p.photo.hash)
-                    .cloned()
-                    .map(|text| (p, text))
-            })
+            .iter()
+            .filter_map(|p| Some((*p, drafts.english.get(&p.photo.hash).cloned()?)))
             .collect();
-        if to_translate.is_empty() {
-            return Ok(n);
-        }
-
-        let tongue = tongue().await?;
-        let total = to_translate.len() as u64;
-        for (i, (p, text)) in to_translate.into_iter().enumerate() {
-            job.check()?;
-            let step = format!("Translating captions into {}", self.language);
-            job.step(&step, i as u64, total);
-            let said = tidy(&tongue.translate(&text, &self.language).await?);
-            drafts.english.remove(&p.photo.hash);
-            drafts.save(&drafts_path)?;
-            if is_caption(&said, &self.language) {
-                n += 1;
-                self.caption(p.photo.id, said, By::Local)?;
-            } else {
-                tracing::info!("not a translation of \"{text}\": {said}");
-                self.caption_from_facts(library, p)?;
+        if !to_translate.is_empty() {
+            let tongue = tongue().await?;
+            let mut in_hebrew = BTreeMap::new();
+            let total = to_translate.len() as u64;
+            for (i, (p, text)) in to_translate.into_iter().enumerate() {
+                job.check()?;
+                let step = format!("Translating captions into {}", self.language);
+                job.step(&step, i as u64, total);
+                let faces = known.faces.get(&p.photo.id).unwrap_or(&nobody);
+                let new = spell::translate(
+                    &text,
+                    &self.language,
+                    faces,
+                    &drafts.called,
+                    &mut in_hebrew,
+                    &tongue,
+                )
+                .await?
+                .map(|t| tidy(&t))
+                .unwrap_or_default();
+                drafts.english.remove(&p.photo.hash);
+                let names: Vec<&str> = faces.named.iter().map(|n| n.name.as_str()).collect();
+                if is_caption(&new, &self.language, &names) {
+                    self.caption(p.photo.id, new)?;
+                    written.insert(p.photo.id);
+                } else {
+                    tracing::info!("an answer that is no translation");
+                }
+                drafts.save(&drafts_path)?;
             }
         }
-        Ok(n)
-    }
-
-    fn caption_from_facts(&self, library: &Library, p: &TripPhoto) -> Result<()> {
-        let seen = library.seen(&[p.photo.id]);
-        match from_facts(p, seen.get(&p.photo.id)) {
-            Some(facts) => self.caption(p.photo.id, facts, By::Facts),
-            None => Ok(()),
+        if self.rewrite && self.photo.is_none() {
+            self.clear_others(&written)?;
         }
+        if self.photo.is_some() && written.is_empty() {
+            bail!("Wayleaf found no good caption for this photo. Try again, or write your own");
+        }
+        Ok(written.len())
     }
 }
 
@@ -452,10 +477,12 @@ mod tests {
             "Four bowls of green and purple on a wooden table",
             "White boats on a calm sea, with an island far behind",
         ] {
-            assert!(is_caption(good, "English"), "{good}");
-            assert!(!is_caption(good, "Hebrew"), "{good}");
+            assert!(is_caption(good, "English", &[]), "{good}");
+            assert!(!is_caption(good, "Hebrew", &[]), "{good}");
         }
-        assert!(is_caption("שמשיות צבעוניות על החול", "Hebrew"));
+        assert!(is_caption("שמשיות צבעוניות על החול", "Hebrew", &[]));
+        assert!(is_caption("Dana אוכלת גלידה", "Hebrew", &["Dana"]));
+        assert!(is_caption("דנה eats an ice cream", "English", &[]));
         for bad in [
             "",
             ":[{",
@@ -465,7 +492,7 @@ mod tests {
             "sailboats",
             "The user wants a single English caption for the provided travel photo",
         ] {
-            assert!(!is_caption(bad, "English"), "{bad}");
+            assert!(!is_caption(bad, "English", &[]), "{bad}");
         }
     }
 }
