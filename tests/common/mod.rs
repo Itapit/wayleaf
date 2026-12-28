@@ -153,6 +153,18 @@ pub fn fingerprint(dir: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
     out
 }
 
+/// Wait for work to end. Tests run side by side, so on a busy machine what
+/// takes a second alone can take a minute: only something stuck is given up.
+pub async fn until(what: &str, done: impl Fn() -> bool) {
+    for _ in 0..3600 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("still waiting after three minutes: {what}");
+}
+
 /// Ask the app something as its own page would.
 pub async fn send(
     app: &App,
