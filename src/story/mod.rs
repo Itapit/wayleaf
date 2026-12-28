@@ -29,6 +29,8 @@ pub enum From {
     Found(String),
     /// Everything between two days.
     Dates(NaiveDate, NaiveDate),
+    /// A blank trip with only a name; days follow once photos are added.
+    Named(String),
 }
 
 fn days_of(start: NaiveDate, end: NaiveDate) -> Result<Vec<NaiveDate>> {
@@ -43,6 +45,38 @@ fn days_of(start: NaiveDate, end: NaiveDate) -> Result<Vec<NaiveDate>> {
 
 /// Make a trip, with its photos chosen and its story begun. Not saved yet.
 pub fn make(library: &Library, from: From) -> Result<Trip> {
+    if let From::Named(title) = from {
+        let title: String = title.trim().chars().take(120).collect();
+        if title.is_empty() {
+            bail!("Give your trip a name");
+        }
+        let today = chrono::Local::now().date_naive();
+        return Ok(Trip {
+            id: String::new(),
+            rev: 0,
+            made: Utc::now(),
+            title,
+            subtitle: String::new(),
+            intro: String::new(),
+            start: today,
+            end: today,
+            journey: None,
+            style: None,
+            shape: None,
+            fits: Style::Classic,
+            fits_because: String::new(),
+            cover: None,
+            days: Vec::new(),
+            tickets: Vec::new(),
+            tracks: Vec::new(),
+            map: MapDetail::Exact,
+            searchable: false,
+            external: Default::default(),
+            built: None,
+            published: None,
+            wrote: Default::default(),
+        });
+    }
     let (photos, journey, start, end) = match from {
         From::Found(id) => {
             let Some(journey) = library.journey(&id) else {
@@ -60,6 +94,7 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
                 end,
             )
         }
+        From::Named(_) => unreachable!(),
     };
     let mut trip = Trip {
         id: String::new(),
@@ -320,7 +355,12 @@ pub fn facts(
     photos: &[Photo],
     tracks: &[DayTrack],
 ) -> Vec<DayFacts> {
-    let ids: Vec<i64> = photos.iter().map(|p| p.id).collect();
+    let mut ids: Vec<i64> = photos.iter().map(|p| p.id).collect();
+    for p in trip.photos() {
+        ids.push(p.photo.id);
+    }
+    ids.sort_unstable();
+    ids.dedup();
     let seen = library.seen(&ids);
     trip.days
         .iter()
@@ -334,10 +374,11 @@ pub fn facts(
                 ..Default::default()
             };
             let mut stays: Vec<(String, usize)> = Vec::new();
-            for photo in photos
-                .iter()
-                .filter(|p| p.taken.is_some_and(|t| t.date() == day.date))
-            {
+            let mut counted_ids: HashSet<i64> = HashSet::new();
+            let mut add = |photo: &Photo| {
+                if !counted_ids.insert(photo.id) {
+                    return;
+                }
                 out.photos += 1;
                 if let Some(at) = photo.lat.zip(photo.lon) {
                     out.at.push(at);
@@ -359,6 +400,15 @@ pub fn facts(
                         *out.things.entry(thing.clone()).or_default() += 1;
                     }
                 }
+            };
+            for photo in photos
+                .iter()
+                .filter(|p| p.taken.is_some_and(|t| t.date() == day.date))
+            {
+                add(photo);
+            }
+            for chosen in &day.photos {
+                add(&chosen.photo);
             }
             for (city, _) in stays {
                 if !out.places.contains(&city) {
@@ -463,6 +513,70 @@ pub fn change_dates(
     let photos = material(library, trip)?;
     choose(library, trip, &photos, &new)?;
     tell(library, trip, tracks)
+}
+
+/// Add photos to a trip, creating days from each photo's date (or the chosen
+/// day when a photo has no date) and updating the trip's span and cover.
+pub fn attach_photos(
+    library: &Library,
+    trip: &mut Trip,
+    items: &[(Photo, Option<NaiveDate>)],
+    tracks: &[Gpx],
+) -> Result<usize> {
+    let mut existing: HashSet<i64> = trip.photos().map(|p| p.photo.id).collect();
+    let mut added = 0usize;
+    let mut by_date: HashMap<NaiveDate, Day> = trip.days.drain(..).map(|d| (d.date, d)).collect();
+
+    // Default fallback if an undated photo has no explicit day: first existing
+    // day, or earliest dated photo in this batch, or trip.start.
+    let batch_earliest = items
+        .iter()
+        .filter_map(|(p, explicit)| p.taken.map(|t| t.date()).or(*explicit))
+        .min();
+    let fallback_day = by_date
+        .keys()
+        .copied()
+        .min()
+        .or(batch_earliest)
+        .unwrap_or(trip.start);
+
+    for (photo, explicit_day) in items {
+        if !existing.insert(photo.id) {
+            continue;
+        }
+        let target = (*explicit_day)
+            .or_else(|| photo.taken.map(|t| t.date()))
+            .unwrap_or(fallback_day);
+        let day = by_date.entry(target).or_insert_with(|| Day {
+            date: target,
+            title: String::new(),
+            text: String::new(),
+            yours: false,
+            photos: Vec::new(),
+        });
+        let pos = day
+            .photos
+            .iter()
+            .position(|p| p.photo.taken > photo.taken)
+            .unwrap_or(day.photos.len());
+        day.photos.insert(pos, TripPhoto::new(photo.clone()));
+        added += 1;
+    }
+
+    let mut days: Vec<Day> = by_date.into_values().collect();
+    days.sort_by_key(|d| d.date);
+    if let (Some(first), Some(last)) = (days.first(), days.last()) {
+        trip.start = first.date;
+        trip.end = last.date;
+    }
+    trip.days = days;
+    if trip.cover.is_none_or(|id| trip.photo(id).is_none()) {
+        trip.cover = cover(library, trip);
+    }
+    if !trip.days.is_empty() {
+        tell(library, trip, tracks)?;
+    }
+    Ok(added)
 }
 
 /// A day's collage.

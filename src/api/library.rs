@@ -32,6 +32,9 @@ pub fn routes() -> Router<App> {
         .route("/library/places", post(rename_places))
         .route("/library/reread", post(reread))
         .route("/library/report", get(report))
+        .route("/library/months", get(months))
+        .route("/library/photos", get(browse_photos))
+        .route("/library/layout", get(layout))
         .route("/found", get(found))
         .route("/photos/{id}/{size}", get(photo))
         .route("/jobs/{id}/stop", post(stop))
@@ -145,6 +148,49 @@ async fn report(State(app): State<App>) -> Answer<Json<crate::report::LibraryRep
     let jobs = app.jobs.clone();
     Ok(Json(
         blocking(move || crate::report::build(&library, &jobs)).await?,
+    ))
+}
+
+async fn months(State(app): State<App>) -> Answer<Json<engine::PhotoMonths>> {
+    let library = app.need_library()?;
+    Ok(Json(blocking(move || library.photo_months()).await?))
+}
+
+#[derive(Deserialize)]
+struct BrowsePhotos {
+    year: Option<i32>,
+    month: Option<u32>,
+    #[serde(default)]
+    undated: bool,
+    #[serde(default)]
+    offset: usize,
+    limit: Option<usize>,
+}
+
+async fn browse_photos(
+    State(app): State<App>,
+    Query(q): Query<BrowsePhotos>,
+) -> Answer<Json<engine::PhotoPage>> {
+    let library = app.need_library()?;
+    let limit = q.limit.unwrap_or(120).clamp(1, 500);
+    let page = blocking(move || {
+        if q.undated {
+            library.undated_photos(q.offset, limit)
+        } else if let (Some(year), Some(month)) = (q.year, q.month) {
+            anyhow::ensure!((1..=12).contains(&month), "Choose a valid month");
+            library.photos_in_month(year, month, q.offset, limit)
+        } else {
+            anyhow::bail!("Choose a month or undated photos")
+        }
+    })
+    .await?;
+    Ok(Json(page))
+}
+
+async fn layout(State(app): State<App>) -> Answer<Json<crate::import::LayoutInfo>> {
+    let library = app.need_library()?;
+    Ok(Json(
+        blocking(move || Ok(crate::import::detect_layout(&library))).await?,
     ))
 }
 

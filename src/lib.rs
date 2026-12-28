@@ -6,6 +6,7 @@ pub mod app;
 pub mod engine;
 pub mod geo;
 pub mod gpx;
+pub mod import;
 pub mod jobs;
 pub mod paths;
 pub mod picker;

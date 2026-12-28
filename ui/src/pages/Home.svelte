@@ -7,7 +7,7 @@
   import Sketch from "../parts/Sketch.svelte";
   import Working from "../parts/Working.svelte";
 
-  const scan = $derived(app.jobs.find((j) => ["scan", "places", "reread"].includes(j.kind)));
+  const scan = $derived(app.jobs.find((j) => ["scan", "places", "reread", "import"].includes(j.kind)));
   const years = $derived.by(() => {
     const out = new Map<string, NonNullable<typeof app.found>>();
     for (const trip of (app.found ?? []).filter((t) => !t.trip)) {
@@ -19,15 +19,31 @@
   const made = $derived(app.trips ?? []);
 
   let making = $state<string | null>(null);
-  let dating = $state<{ start: string; end: string } | null>(null);
-  async function make(from: { journey: string } | { start: string; end: string }) {
-    making = "journey" in from ? from.journey : "dates";
+  let creating = $state<{ mode: "name" | "dates"; title: string; start: string; end: string } | null>(null);
+  async function make(from: { title: string } | { journey: string } | { start: string; end: string }) {
+    making = "journey" in from ? from.journey : "new";
     const trip = await app.attempt(() => ask<Trip>("trips", from));
     making = null;
     if (trip) {
-      dating = null;
+      creating = null;
       void app.lists();
       app.go(`/trip/${trip.id}`);
+    }
+  }
+  const canCreate = $derived(
+    !!creating &&
+      making === null &&
+      (creating.mode === "name"
+        ? !!creating.title.trim()
+        : !!creating.start && !!creating.end && creating.end >= creating.start),
+  );
+  function submitNew(e?: Event) {
+    e?.preventDefault();
+    if (!creating || !canCreate) return;
+    if (creating.mode === "name") {
+      void make({ title: creating.title.trim() });
+    } else {
+      void make({ start: creating.start, end: creating.end });
     }
   }
 </script>
@@ -52,7 +68,12 @@
   {#if made.length}
     <div class="head own">
       <h1 class="big">Your trips</h1>
-      <a class="button" href="/preview" {@attach link}><Icon name="globe" size={18} />Site with all trips</a>
+      <div class="head-actions">
+        <button class="button main" onclick={() => (creating = { mode: "name", title: "", start: "", end: "" })}>
+          <Icon name="plus" size={18} />New trip
+        </button>
+        <a class="button" href="/preview" {@attach link}><Icon name="globe" size={18} />Site with all trips</a>
+      </div>
     </div>
     <ul class="made">
       {#each made as trip (trip.id)}
@@ -62,7 +83,7 @@
             <span class="words">
               <span class="sketch"><Sketch line={trip.sketch} size={56} /></span>
               <strong><bdi>{trip.title}</bdi></strong>
-              <span>{dates(trip.start, trip.end)}</span>
+              <span>{trip.photos ? dates(trip.start, trip.end) : "No photos yet"}</span>
               {#if trip.published}<span class="tag">{trip.changed_since_published ? "Published, changed since" : "Published"}</span>{/if}
             </span>
           </a>
@@ -74,7 +95,11 @@
   <section>
     <div class="head">
       <h2 class="big">{!years.length && app.found?.length ? "Every trip found is above" : made.length ? "More trips in your photos" : "Trips in your photos"}</h2>
-      <button class="button" onclick={() => (dating = { start: "", end: "" })}><Icon name="plus" size={18} />Trip from dates</button>
+      {#if !made.length}
+        <button class="button main" onclick={() => (creating = { mode: "name", title: "", start: "", end: "" })}>
+          <Icon name="plus" size={18} />New trip
+        </button>
+      {/if}
     </div>
     {#each years as [year, trips] (year)}
       <div class="year">
@@ -103,15 +128,32 @@
   </section>
 </main>
 
-{#if dating}
-  <Dialog title="Trip from dates" close={() => (dating = null)}>
-    <div class="dates">
-      <label><span class="label">First day</span><input class="field" type="date" bind:value={dating.start} /></label>
-      <label><span class="label">Last day</span><input class="field" type="date" bind:value={dating.end} min={dating.start} /></label>
+{#if creating}
+  <Dialog title="New trip" close={() => (creating = null)}>
+    <div class="modes" role="tablist" aria-label="How to start">
+      <button type="button" role="tab" aria-selected={creating.mode === "name"} class={["mode", { on: creating.mode === "name" }]} onclick={() => creating && (creating.mode = "name")}>By name</button>
+      <button type="button" role="tab" aria-selected={creating.mode === "dates"} class={["mode", { on: creating.mode === "dates" }]} onclick={() => creating && (creating.mode = "dates")}>From dates</button>
     </div>
+    <form id="new-trip-form" onsubmit={submitNew}>
+      {#if creating.mode === "name"}
+        <label class="name-field">
+          <span class="label">Trip name</span>
+          <input class="field" type="text" dir="auto" maxlength="120" placeholder="Summer in the Galilee" bind:value={creating.title} />
+        </label>
+        <p class="quiet hint">Then choose photos already in Wayleaf, or add new ones.</p>
+      {:else}
+        <div class="dates">
+          <label><span class="label">First day</span><input class="field" type="date" bind:value={creating.start} /></label>
+          <label><span class="label">Last day</span><input class="field" type="date" bind:value={creating.end} min={creating.start} /></label>
+        </div>
+        <p class="quiet hint">Wayleaf will choose the best photos from those days.</p>
+      {/if}
+    </form>
     {#snippet foot()}
-      <button class="button" onclick={() => (dating = null)}>Cancel</button>
-      <button class="button main" disabled={!dating?.start || !dating?.end || dating.end < dating.start || making !== null} onclick={() => make($state.snapshot(dating!))}>Make a trip</button>
+      <button class="button" onclick={() => (creating = null)}>Cancel</button>
+      <button class="button main" type="submit" form="new-trip-form" disabled={!canCreate}>
+        {making ? "Creating trip" : "Create trip"}
+      </button>
     {/snippet}
   </Dialog>
 {/if}
@@ -294,6 +336,39 @@
   }
   h3 {
     font-size: 1.1rem;
+  }
+  .head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .modes {
+    display: inline-flex;
+    gap: 0.25rem;
+    margin-bottom: 1rem;
+    padding: 0.2rem;
+    border-radius: 999px;
+    background: var(--panel);
+  }
+  .mode {
+    padding: 0.35rem 0.9rem;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--quiet);
+    font-weight: 500;
+  }
+  .mode.on {
+    background: var(--page);
+    color: var(--ink);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+  }
+  .name-field {
+    display: block;
+  }
+  .hint {
+    margin-top: 0.65rem;
+    font-size: 0.9rem;
   }
   .empty {
     max-width: 36rem;

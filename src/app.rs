@@ -62,6 +62,7 @@ fn vercel_api() -> String {
 impl App {
     pub fn new(paths: Paths, key: String, secrets: Secrets) -> Result<Self> {
         paths.create()?;
+        crate::import::clean_stale_staging(&paths.data);
         let settings = Settings::load(&paths);
         Ok(Self(Arc::new(Inner {
             trips: Store::new(&paths.trips),
@@ -148,7 +149,7 @@ impl App {
     fn ensure_library_idle(&self) -> Result<()> {
         let busy = self.jobs.list().into_iter().any(|j| {
             j.state == crate::jobs::JobState::Running
-                && matches!(j.kind, "scan" | "places" | "reread")
+                && matches!(j.kind, "scan" | "places" | "reread" | "import")
         });
         if busy {
             anyhow::bail!(
@@ -156,6 +157,35 @@ impl App {
             );
         }
         Ok(())
+    }
+
+    pub fn import_photos(
+        &self,
+        trip_id: String,
+        batch_id: String,
+        layout: Option<crate::import::FolderLayout>,
+        undated_day: Option<chrono::NaiveDate>,
+    ) -> Result<Job> {
+        let library = self.need_library()?;
+        self.ensure_library_idle()?;
+        // Verify trip exists before starting background work.
+        self.trips.load(&trip_id)?;
+        let app = self.clone();
+        Ok(self
+            .jobs
+            .start("import", Some(trip_id.clone()), move |job| async move {
+                let summary = crate::import::commit_batch(
+                    app,
+                    library,
+                    trip_id,
+                    batch_id,
+                    layout,
+                    undated_day,
+                    job,
+                )
+                .await?;
+                Ok(Some(serde_json::to_value(summary)?))
+            }))
     }
 
     pub fn scan(&self) -> Result<Job> {

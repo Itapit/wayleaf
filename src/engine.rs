@@ -86,6 +86,25 @@ pub struct LibraryStats {
     pub last_looked: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MonthCount {
+    pub year: i32,
+    pub month: u32,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PhotoMonths {
+    pub months: Vec<MonthCount>,
+    pub undated: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PhotoPage {
+    pub photos: Vec<Photo>,
+    pub total: i64,
+}
+
 /// A photo as Wayleaf needs it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Photo {
@@ -230,6 +249,147 @@ impl Library {
             no_place,
             last_looked,
         }
+    }
+
+    pub fn get_meta(&self, key: &str) -> Option<String> {
+        self.conn()
+            .query_row(
+                "SELECT value FROM library_meta WHERE key = ?1",
+                [key],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+    }
+
+    pub fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        let db = self.db.blocking_lock();
+        db.conn.execute(
+            "INSERT INTO library_meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            rusqlite::params![key, value],
+        )?;
+        Ok(())
+    }
+
+    pub fn cache_content_hash(&self, photo_id: i64, content_hash: &str) -> Result<()> {
+        let db = self.db.blocking_lock();
+        db.conn.execute(
+            "UPDATE photos SET content_hash = ?1 WHERE id = ?2 AND content_hash IS NULL",
+            rusqlite::params![content_hash, photo_id],
+        )?;
+        Ok(())
+    }
+
+    /// Look up a photo by its stored relative path (with `/`).
+    pub fn find_by_path(&self, rel_path: &str) -> Option<Photo> {
+        let conn = self.conn();
+        let found = conn
+            .query_row(
+                &format!(
+                    "SELECT {PHOTO_COLUMNS} FROM photos
+                     WHERE file_path = ?1 AND is_trashed = FALSE LIMIT 1"
+                ),
+                [rel_path],
+                photo_from,
+            )
+            .ok();
+        if let Some(mut photo) = found {
+            drop(conn);
+            self.name_places(std::slice::from_mut(&mut photo));
+            return Some(photo);
+        }
+        None
+    }
+
+    /// Year/month buckets for browsing the whole library, newest first, plus
+    /// how many photos have no date.
+    pub fn photo_months(&self) -> Result<PhotoMonths> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT CAST(strftime('%Y', date_taken) AS INTEGER) AS y,
+                    CAST(strftime('%m', date_taken) AS INTEGER) AS m,
+                    COUNT(*)
+             FROM photos
+             WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NOT NULL
+             GROUP BY y, m
+             ORDER BY y DESC, m DESC",
+        )?;
+        let months: Vec<MonthCount> = stmt
+            .query_map([], |r| {
+                Ok(MonthCount {
+                    year: r.get(0)?,
+                    month: r.get(1)?,
+                    count: r.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let undated: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM photos
+             WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(PhotoMonths { months, undated })
+    }
+
+    /// Photos taken in one year and month, paginated.
+    pub fn photos_in_month(
+        &self,
+        year: i32,
+        month: u32,
+        offset: usize,
+        limit: usize,
+    ) -> Result<PhotoPage> {
+        let prefix = format!("{year:04}-{month:02}");
+        let conn = self.conn();
+        let total: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM photos
+             WHERE is_trashed = FALSE AND media_type = 'photo'
+               AND strftime('%Y-%m', date_taken) = ?1",
+            [&prefix],
+            |r| r.get(0),
+        )?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {PHOTO_COLUMNS} FROM photos
+             WHERE is_trashed = FALSE AND media_type = 'photo'
+               AND strftime('%Y-%m', date_taken) = ?1
+             ORDER BY date_taken, id
+             LIMIT ?2 OFFSET ?3"
+        ))?;
+        let mut photos: Vec<Photo> = stmt
+            .query_map(
+                rusqlite::params![prefix, limit as i64, offset as i64],
+                photo_from,
+            )?
+            .collect::<rusqlite::Result<_>>()?;
+        drop(stmt);
+        drop(conn);
+        self.name_places(&mut photos);
+        Ok(PhotoPage { photos, total })
+    }
+
+    /// Photos without a date, paginated.
+    pub fn undated_photos(&self, offset: usize, limit: usize) -> Result<PhotoPage> {
+        let conn = self.conn();
+        let total: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM photos
+             WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {PHOTO_COLUMNS} FROM photos
+             WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NULL
+             ORDER BY id DESC
+             LIMIT ?1 OFFSET ?2"
+        ))?;
+        let mut photos: Vec<Photo> = stmt
+            .query_map(rusqlite::params![limit as i64, offset as i64], photo_from)?
+            .collect::<rusqlite::Result<_>>()?;
+        drop(stmt);
+        drop(conn);
+        self.name_places(&mut photos);
+        Ok(PhotoPage { photos, total })
     }
 
     fn note_looked(&self) {

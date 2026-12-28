@@ -66,7 +66,7 @@ Itamar's fork (`Itapit/photovault`), which fixes them, but two parts live in Smr
 - **Check:** a test library with wrong names and an old version gets the right ones, once. Add the GeoNames download to the
   table in `README.md` of what leaves the computer: it asks for a whole country's list and sends nothing about the photos.
 
-### [ ] 4. Make a trip yourself, and add photos to it
+### [x] 4. Make a trip yourself, and add photos to it
 
 - **Do:** a "New trip" button on the first page that asks only for a name. Then choose photos already in Wayleaf, or add new
   ones by dragging them in or picking files. Copied in the background into the photo folder by year and month, matching the
