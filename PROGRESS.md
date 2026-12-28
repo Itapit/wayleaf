@@ -17,6 +17,7 @@
 | Wave 1.4. Manual trips, library photo picker with No date, safe Add photos | done |
 | Wave 2.5. Count-only library diagnostic report on Your photos | done |
 | Wave 4.10. Hebrew sites all the way (RTL lightbox and Hebrew home site) | done |
+| Light only, and Claude put away (local models only) | done |
 
 ## Picking this up
 

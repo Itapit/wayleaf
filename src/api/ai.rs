@@ -8,7 +8,6 @@ use serde_json::{json, Value};
 
 use super::{blocking, Answer};
 use crate::ai::captions::{With, Writer};
-use crate::ai::claude::Claude;
 use crate::ai::local::{self, Computer, Local, Size};
 use crate::ai::{self};
 use crate::app::App;
@@ -37,8 +36,9 @@ async fn settings(State(app): State<App>) -> Answer<Json<Value>> {
             "vercel_team": s.vercel_team,
             "models": ai::models(&app.paths, &s),
             "caption_model": s.caption_model,
+            "claude_on": app.claude_on(),
             // Whether there is one; never the key itself.
-            "claude": app.secrets.get(Secret::Claude).is_some(),
+            "claude": app.claude_on() && app.secrets.get(Secret::Claude).is_some(),
             "vercel": app.secrets.get(Secret::Vercel).is_some(),
         }))
     })
@@ -121,6 +121,9 @@ async fn key(
     Json(given): Json<Key>,
 ) -> Answer<Json<Value>> {
     let which = secret(&which)?;
+    if which == Secret::Claude {
+        app.need_claude_on()?;
+    }
     let kept = blocking(move || app.secrets.set(which, &given.key)).await?;
     Ok(Json(json!({ "stored": kept == Kept::Stored })))
 }
@@ -227,6 +230,7 @@ async fn captions(
     // Said now rather than as a failed job.
     let claude = match write.with {
         With::Claude => {
+            app.need_claude_on()?;
             if !trip.external.allowed {
                 return Err(anyhow::anyhow!("Claude is off for this trip").into());
             }
@@ -235,10 +239,7 @@ async fn captions(
                     return Err(anyhow::anyhow!("Approve this photo for Claude first").into());
                 }
             }
-            let Some(key) = app.secrets.get(Secret::Claude) else {
-                return Err(anyhow::anyhow!("Add your Claude key in Settings first").into());
-            };
-            Some(Claude::new(&key, &settings.external_model)?)
+            Some(app.claude()?)
         }
         With::Local if !local::ready(&app.paths, size_here(&app), &settings.language) => {
             return Err(anyhow::anyhow!("Install the caption model in Settings first").into());
@@ -292,6 +293,9 @@ async fn external(
     Path(id): Path<String>,
     Json(mut leave): Json<External>,
 ) -> Answer<Json<Trip>> {
+    if leave.allowed {
+        app.need_claude_on()?;
+    }
     let trip = blocking(move || {
         let trip = app.trips.change(&id, None, |trip| {
             leave.approved.retain(|p| trip.photo(*p).is_some());

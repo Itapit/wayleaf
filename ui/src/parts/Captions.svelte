@@ -95,21 +95,23 @@
         <p class="note quiet">For real sentences, <a href="/settings" {@attach link}>install the caption model</a>. It runs on this computer.</p>
       {/if}
     {/if}
-    <label class="switch">
-      <input type="checkbox" checked={trip.external.allowed} onchange={(e) => allow(e.currentTarget.checked)} />
-      <span>Let Claude help with this trip<small>Off, nothing is sent anywhere. On, only photos you approve are.</small></span>
-    </label>
-    {#if trip.external.allowed}
-      {#if settings?.claude}
-        <button class="button" onclick={() => { rewriteClaude = false; choosing = true; }}>Choose what Claude may see</button>
-      {:else}
-        <p class="note"><a href="/settings" {@attach link}>Add your Claude key</a> first.</p>
+    {#if settings?.claude_on}
+      <label class="switch">
+        <input type="checkbox" checked={trip.external.allowed} onchange={(e) => allow(e.currentTarget.checked)} />
+        <span>Let Claude help with this trip<small>Off, nothing is sent anywhere. On, only photos you approve are.</small></span>
+      </label>
+      {#if trip.external.allowed}
+        {#if settings?.claude}
+          <button class="button" onclick={() => { rewriteClaude = false; choosing = true; }}>Choose what Claude may see</button>
+        {:else}
+          <p class="note"><a href="/settings" {@attach link}>Add your Claude key</a> first.</p>
+        {/if}
       {/if}
     {/if}
   {/if}
 </section>
 
-{#if choosing}
+{#if choosing && settings?.claude_on}
   <Dialog title="What Claude may see" close={() => (choosing = false)} wide>
     <p>
       Each photo you approve is sent to Anthropic as a small copy with its town and time of day. The original, its exact
