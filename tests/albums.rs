@@ -1,24 +1,20 @@
 //! Favourites and albums, as the pages ask for them.
 
-mod common;
-
+use crate::common::{app_on, ask, fingerprint, scanned_into, send};
 use axum::http::StatusCode;
-use common::{app_on, ask, copy_dir, fingerprint, samples, send};
 use serde_json::{json, Value};
 use smriti::db::album_repo::AlbumRepo;
 use std::sync::Arc;
 use wayleaf::app::App;
 use wayleaf::engine::Library;
 use wayleaf::gallery::Which;
-use wayleaf::jobs::Handle;
 
 /// The samples in a place of their own: these tests change the index.
 async fn own() -> (App, String, Vec<i64>, [tempfile::TempDir; 2]) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("Photos");
-    copy_dir(&samples().photos, &root);
+    scanned_into(&root).await;
     let library = Arc::new(Library::open(&root, &[]).unwrap());
-    library.clone().scan(Handle::quiet()).await.unwrap();
     let ids = in_gallery(&library, Which::All);
     let of = library.id().to_string();
     let (app, home) = app_on(library);

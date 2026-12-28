@@ -4,6 +4,7 @@ mod common;
 
 mod again;
 mod ai;
+mod albums;
 mod dates;
 mod engine;
 mod found;
