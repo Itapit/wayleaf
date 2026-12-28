@@ -53,10 +53,10 @@
   const better = $derived(
     s && !s.caption_model && s.models.pen.installed && s.models.fits !== s.models.size ? s.models : null,
   );
-  const keys = [
+  const keys = $derived(([
     { id: "vercel", name: "Vercel token", where: "https://vercel.com/account/settings/tokens", why: "Needed to publish. Make one on Vercel's site and paste it here." },
     { id: "claude", name: "Claude key", where: "https://platform.claude.com/settings/keys", why: "Only for trips where you let Claude help. Claude Opus 5.6 keeps what it's sent for 30 days." },
-  ] as const;
+  ] as const).filter((k) => k.id !== "claude" || s?.claude_on));
 </script>
 
 <svelte:head><title>Settings | Wayleaf</title></svelte:head>

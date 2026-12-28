@@ -20,6 +20,7 @@
 | Captions one at a time (PR 16) | done |
 | Polish of every page (PR 17) | done |
 | "Add photos" on every drive (exFAT too), and safe after a failure or a stop | done |
+| Light only, and Claude put away: local models only (PR 19) | done |
 
 ## Picking this up
 
