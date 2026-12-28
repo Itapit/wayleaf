@@ -54,7 +54,7 @@
         <button class="button main" onclick={() => (creating = { mode: "name", title: "", start: "", end: "" })}>
           <Icon name="plus" size={18} />New trip
         </button>
-        <a class="button" href="/preview" {@attach link}><Icon name="globe" size={18} />Site with all trips</a>
+        <a class="button" href="/trips/site" {@attach link}><Icon name="globe" size={18} />Site with all trips</a>
       </div>
     </div>
     <ul class="made">

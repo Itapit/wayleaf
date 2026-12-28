@@ -79,7 +79,7 @@ After 28. One box over the photos: people by face and name, trips, places, dates
 several at once, such as a person and a year. Smriti's `services/search.rs` has most of it. With the visual model installed,
 also what a photo shows. Works without it, and says nothing technical.
 
-### [ ] 22. A trip opens as its finished site
+### [x] 22. A trip opens as its finished site
 
 One page in place of `Editor.svelte` and `Preview.svelte`. The site fills most of it, and the side holds what can be changed:
 words and captions, photos, route, flights and tickets. A "Full screen" button shows the site alone, and Escape comes back.

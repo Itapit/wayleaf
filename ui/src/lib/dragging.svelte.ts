@@ -19,11 +19,13 @@ class Drag {
     let last = { x: x0, y: y0 };
     let frame = 0;
 
+    const list = (e.currentTarget as HTMLElement).closest("[data-scrolls]");
     const scroll = () => {
       const edge = 90;
-      const by = last.y < edge ? last.y - edge : last.y > innerHeight - edge ? last.y - innerHeight + edge : 0;
+      const box = list?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+      const by = last.y < box.top + edge ? last.y - box.top - edge : last.y > box.bottom - edge ? last.y - box.bottom + edge : 0;
       if (by) {
-        scrollBy(0, by / 5);
+        (list ?? window).scrollBy(0, by / 5);
         this.over = this.#at(last.x, last.y);
       }
       frame = requestAnimationFrame(scroll);

@@ -51,7 +51,7 @@
         <div class="col" style="--a:{{ c.aspect }}">
           {% for p in c.photos %}
           <figure>
-            <a class="ph" href="img/{{ p.name }}.webp" data-w="{{ p.w }}" data-h="{{ p.h }}" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, img/{{ p.name }}.webp {{ p.w }}w" sizes="(max-width:45rem) {% if p.share < 45 %}50vw{% else %}{{ p.share }}vw{% endif %}, (max-width:80rem) {{ p.share }}vw, {{ (p.share * 12.8)|round|int }}px" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
+            <a class="ph" data-photo="{{ p.id }}" href="img/{{ p.name }}.webp" data-w="{{ p.w }}" data-h="{{ p.h }}" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, img/{{ p.name }}.webp {{ p.w }}w" sizes="(max-width:45rem) {% if p.share < 45 %}50vw{% else %}{{ p.share }}vw{% endif %}, (max-width:80rem) {{ p.share }}vw, {{ (p.share * 12.8)|round|int }}px" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
             {% if p.caption %}<figcaption dir="auto">{{ p.caption }}</figcaption>{% endif %}
           </figure>
           {% endfor %}
