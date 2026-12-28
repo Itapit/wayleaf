@@ -36,6 +36,17 @@ search on 27 December 2026; not a trademark search).
 - **Black around a large photo** isn't dark mode: it is only there, so that nothing competes with the photo.
 - **Finding trips has its own connection to the index**, or photos would wait while it runs.
 
+## Favourites and albums
+
+- **They are Smriti's.** Both are in its index and written through its own functions, so either app shows what the other did.
+  "Start fresh" clears them, as it says, and "Go back" brings them back.
+- **A chosen cover is a note beside them.** Smriti picks covers by itself and has no way to choose one, so Wayleaf keeps the
+  choice in the index's own notes. The Smriti app goes on showing the cover it picked.
+- **A page says which reading of the photos its numbers are from.** After "Start fresh" the same numbers are other photos, so a
+  page that was open before is refused.
+- **A photo that is open stays open** when its heart goes. The Favourites page leaves it out once it is closed.
+- **On a phone Favourites is the first album.** Six places don't fit along the bottom.
+
 ## Reading photos again
 
 - **Start fresh moves the index aside, it doesn't delete it.** `.photovault` becomes `.photovault-old-<date and time>`, and

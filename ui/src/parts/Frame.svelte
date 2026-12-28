@@ -9,6 +9,9 @@
 
   const places = [
     { name: "Photos", href: "/", icon: "photo", of: /^\/$/ },
+    // On a phone there is no room: it is the first of the albums there.
+    { name: "Favourites", href: "/favourites", icon: "heart", of: /^\/favourites$/ },
+    { name: "Albums", href: "/albums", icon: "album", of: /^\/albums/ },
     { name: "Trips", href: "/trips", icon: "route", of: /^\/(trips.*|trip\/.*|preview.*)$/ },
     { name: "People", href: "/people", icon: "people", of: /^\/people/ },
     { name: "Settings", href: "/settings", icon: "gear", of: /^\/(settings|photos|folder)$/ },
@@ -22,7 +25,7 @@
   <nav aria-label="Wayleaf">
     <span class="brand"><img src="/leaf.svg" alt="" width="30" height="30" /><span>Wayleaf</span></span>
     {#each places as { name, href, icon, of } (name)}
-      <a {href} title={narrow ? name : undefined} aria-current={of.test(app.path) ? "page" : undefined} onclickcapture={() => again(href)} {@attach link}>
+      <a {href} title={narrow ? name : undefined} aria-current={of.test(app.path) ? "page" : undefined} onclickcapture={() => again(href)} class={{ roomy: name === "Favourites", holds: name === "Albums" && app.path === "/favourites" }} {@attach link}>
         <span class="icon"><Icon name={icon} /></span><span class="name">{name}</span>
       </a>
     {/each}
@@ -150,6 +153,9 @@
       background: none;
       font-size: 0.8125rem;
     }
+    .frame a.roomy {
+      display: none;
+    }
     .narrow .name {
       position: static;
       width: auto;
@@ -160,6 +166,7 @@
       padding: 0.1rem 1.1rem;
       border-radius: 999px;
     }
+    a.holds .icon,
     a[aria-current] .icon {
       background: var(--leaf-soft);
     }

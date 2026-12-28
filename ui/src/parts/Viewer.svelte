@@ -5,11 +5,12 @@
 
 <script lang="ts">
   import { ask, face, type About } from "../lib/api";
+  import { hearts, setHearts } from "../lib/albums.svelte";
   import { app, link, photo } from "../lib/app.svelte";
   import { clock, count, dates, megabytes, monthName, weekday } from "../lib/words";
   import Icon from "./Icon.svelte";
 
-  let { ids, at, move, close }: { ids: number[]; at: number; move: (at: number) => void; close: () => void } = $props();
+  let { ids, at, move, close, add }: { ids: number[]; at: number; move: (at: number) => void; close: () => void; add: (id: number) => void } = $props();
 
   const id = $derived(ids[at]!);
   let about = $state<About | null>(null);
@@ -21,13 +22,26 @@
     return () => node.close();
   };
 
+  // Its albums can change while it is open.
+  let changed = $state(0);
+  $effect(() =>
+    app.watch((e) => {
+      if (e.type === "albums") changed++;
+    }),
+  );
   $effect(() => {
-    const wanted = id;
+    void changed;
     let here = true;
-    ask<About>(`photos/${wanted}/about`).then(
+    ask<About>(`photos/${id}/about`).then(
       (a) => here && (about = a),
       (e) => here && app.say((e as Error).message, true),
     );
+    return () => (here = false);
+  });
+
+  $effect(() => {
+    const wanted = id;
+    let here = true;
     // The small one shows at once. The sharp one follows when nobody is
     // flicking past, and only once all of it is there.
     const wait = setTimeout(async () => {
@@ -51,10 +65,13 @@
   const size = (bytes: number) => (bytes < 1e5 ? `${Math.ceil(bytes / 1000)} KB` : megabytes(bytes));
   const step = (by: number) => ids[at + by] !== undefined && move(at + by);
 
+  const loved = $derived(hearts.has(id));
   function key(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "ArrowRight") step(1);
     else if (e.key === "ArrowLeft") step(-1);
     else if (e.key === "i") details = !details;
+    else if (e.key === "f") void setHearts([id], !loved);
     else return;
     e.preventDefault();
   }
@@ -74,6 +91,9 @@
     <div class="stage">
       <div class="bar">
         <button class="round" aria-label="Close" title="Close" onclick={close}><Icon name="left" /></button>
+        <span class="space"></span>
+        <button class={["round", { loved }]} aria-label="Favourite" title={loved ? "Not a favourite" : "Favourite"} aria-pressed={loved} onclick={() => setHearts([id], !loved)}><Icon name="heart" filled={loved} /></button>
+        <button class="round" aria-label="Add to album" title="Add to album" onclick={() => add(id)}><Icon name="album" /></button>
         <button class="round" aria-label="Details" title="Details" aria-pressed={details} onclick={() => (details = !details)}><Icon name="info" /></button>
       </div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -105,6 +125,12 @@
             <h3>Trips</h3>
             {#each it.trips as trip (trip.id)}
               <a class="line" href="/trip/{trip.id}" {@attach link}><Icon name="route" /><bdi>{trip.title}</bdi></a>
+            {/each}
+          {/if}
+          {#if it.albums.length}
+            <h3>Albums</h3>
+            {#each it.albums as album (album.id)}
+              <a class="line" href="/albums/{album.id}" {@attach link}><Icon name="album" /><bdi>{album.name}</bdi></a>
             {/each}
           {/if}
           {#if it.people.length}
@@ -164,9 +190,12 @@
     z-index: 2;
     inset: 0 0 auto;
     display: flex;
-    justify-content: space-between;
+    gap: 0.4rem;
     padding: 0.6rem;
     pointer-events: none;
+  }
+  .space {
+    flex: 1;
   }
   .stage .round {
     background: rgb(13 18 16 / 0.55);
@@ -175,6 +204,12 @@
   .stage .round:hover,
   .stage .round[aria-pressed="true"] {
     background: rgb(80 95 88 / 0.75);
+  }
+  .stage .round.loved:not(:hover) {
+    background: rgb(13 18 16 / 0.55);
+  }
+  .round.loved {
+    color: #ff8f86;
   }
   .picture {
     display: grid;

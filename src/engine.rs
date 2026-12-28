@@ -282,6 +282,11 @@ impl Library {
         Ok(())
     }
 
+    /// Another index, another id: photo numbers only mean something in one.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     pub fn conn(&self) -> MutexGuard<'_, Connection> {
         self.read.lock().unwrap_or_else(|e| e.into_inner())
     }
