@@ -121,7 +121,7 @@ async function first(page: Page, ask: Ask) {
   await page.getByText("Saved", { exact: true }).waitFor();
   trip = new URL(page.url()).pathname.split("/").at(-1)!;
   const began = Date.now();
-  await page.frameLocator("iframe").getByRole("heading", { name: "On the drive" }).waitFor();
+  await page.frameLocator("main iframe:not(.behind)").getByRole("heading", { name: "On the drive" }).waitFor();
   say(`made a trip and its site in ${((Date.now() - began) / 1000).toFixed(1)} s`);
   await addPhotos(page, ask);
 }
@@ -160,7 +160,7 @@ async function again(page: Page, ask: Ask) {
   await page.getByLabel("Title", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Title", { exact: true }).inputValue(), "On the drive");
   await wait("its photos", 30, () => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>("[data-index] img")].some((i) => i.naturalWidth > 0)));
-  await page.frameLocator("iframe").getByRole("heading", { name: "On the drive" }).waitFor();
+  await page.frameLocator("main iframe:not(.behind)").getByRole("heading", { name: "On the drive" }).waitFor();
   say("the trip, its photos and its site are still there");
 
   // Windows won't move a folder with an open file in it: all must be let go.
