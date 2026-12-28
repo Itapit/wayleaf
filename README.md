@@ -50,7 +50,7 @@ Keys are kept in Windows Credential Manager, not on the SSD.
 ## Work on it
 
 Rust and Svelte, on [Smriti](https://github.com/Itapit/photovault)'s engine. [DECISIONS.md](DECISIONS.md) says why things
-are as they are; [PROGRESS.md](PROGRESS.md) says how to build and test, and what is left.
+are as they are; [PROGRESS.md](PROGRESS.md) says how to build and test, and [TODO.md](TODO.md) what is left.
 
 Apache 2.0. The Windows zip lists the licences of everything inside. Place names are from
 [GeoNames](https://www.geonames.org) (CC BY 4.0), borders from [Natural Earth](https://www.naturalearthdata.com).

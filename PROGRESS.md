@@ -1,32 +1,7 @@
-# Progress
+# Building and testing
 
-| Milestone | State |
-| --- | --- |
-| 1. Engine, scan, found trips, app shell | done |
-| 2. Trip store and editor | done |
-| 3. Story engine, GPX, collages, tickets | done |
-| 4. Local AI, opt-in external AI | done |
-| 5. Site generator and index site | done |
-| 6. Preview and publish to Vercel | done |
-| 7. Samples, tests, README, portable Windows build | done |
-| 8. Design and speed polish, full verify pass | done |
-| 9. Captions that fit the computer, Hebrew captions, page shapes | done |
-| Clearer icons, automatic site design (PR 10) | done |
-| Your photos page, Windows folder window (PR 11) | done |
-| Hebrew sites all the way (PR 12) | done |
-| Place names again, finer ones for Israel (PR 13) | done |
-| Dates that are only a file time no longer count | done |
-| Counts-only library report (PR 14) | done |
-| Make a trip, add photos (PR 15) | done |
-| Captions one at a time (PR 16) | done |
-| Polish of every page (PR 17) | done |
-| Task 7. People: finding faces, names, same person, birthdays | done |
-| "Add photos" on every drive (exFAT too), and safe after a failure or a stop | done |
-| Light only, and Claude put away: local models only (PR 19) | done |
+What is done and what comes next is in [TODO.md](TODO.md), and only there. This page says how to build, run and test.
 
-## Picking this up
-
-- What comes next, in order, is in [TODO.md](TODO.md). New work goes on a branch from `main`, with one pull request at a time.
 - A new page layout is a template and a style sheet in `src/site/look/`, a `Shape`, and a rule in `src/story/shape.rs`.
 - First time: `./scripts/get_assets.sh`, then `npm ci && npm run build` in `ui/`. Linux needs `libheif-dev` and `libdbus-1-dev`.
 - Try it: `cargo run -- samples /tmp/samples`, then `WAYLEAF_HOME=/tmp/wayleaf cargo run` and choose `/tmp/samples/Photos`.

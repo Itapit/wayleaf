@@ -14,7 +14,8 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
   set to a scratch folder.
 - Add an outside service, tracker, map server or web font, to the app or to the sites it makes.
 - Replace words the person wrote.
-- Merge a pull request, publish a site, push a `v*` tag, or spend money. Those are the owner's to do.
+- Publish a site, push a `v*` tag, or spend money. Those are the owner's to do.
+- Merge a pull request the owner hasn't said yes to (see below).
 - Weaken, skip or delete a test to get it green.
 - Leave `main` red. After a merge, look at its Test run, and if it failed, fix that before the next task.
 
@@ -27,6 +28,32 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
   desktop width, and say in plain words what changed.
 - Words in the app and on the sites are short and plain: sentences, no dashes, no exclamation marks. Hebrew is read right to
   left, so look at every visual change in both languages.
+
+## Merging
+
+Itamar decided on 28 December 2026 that Claude merges, after a yes.
+
+- Show one pull request at a time, up to date with `main` and with its checks passed: screenshots or a demo that opens on a
+  phone, and what changed in plain words. Merge only after the owner says yes to that pull request, in
+  a message or on a card.
+- One that changes only TODO.md is Claude's to handle, without asking. Changes to these rules are shown like any other.
+- A yes covers what was shown. Bringing in `main` and fixing a conflict is fine after it. If what the owner would see or what
+  happens to their photos changes, show it again.
+- Merge one, wait for the Test run on `main`, bring `main` into the next one, and only then show or merge that.
+
+## Keeping pull requests from clashing
+
+On 28 December 2026 pull requests clashed with `main` five times. Each time it was the status list that PROGRESS.md used to
+have, and twice also big files that several of them changed at once.
+
+- Take a task only when no open pull request is on the same row of the table in TODO.md.
+- In TODO.md change only your own task. In DECISIONS.md change only the section your work belongs to, or add a new one beside
+  it, never at the end. Don't write a status list anywhere else: the ticks in TODO.md are the status.
+- Put new code in a file of its own. `src/engine.rs`, `src/app.rs` and `ui/src/lib/api.ts` get only the few lines that connect
+  it, next to what they belong with rather than at the end.
+- Don't tidy, rename or reformat what your task doesn't need.
+- Before saying a pull request is ready, bring `main` into its branch and run the tests again. When another one is merged
+  first, do that again the same hour, without waiting for the owner to find the conflict.
 
 ## Things that will trip you up
 
