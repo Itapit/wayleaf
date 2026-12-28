@@ -228,7 +228,7 @@
 <svelte:window onpopstate={went} onresize={() => (small = innerWidth <= 640)} onkeydown={(e) => e.key === "Escape" && choosing && !making && !adding && at < 0 && stop()} />
 <svelte:head><title>{set === null ? "Photos" : set === "favourites" ? "Favourites" : (album?.name ?? "Album")} | Wayleaf</title></svelte:head>
 
-{#snippet act(icon: "heart" | "album" | "photo" | "close" | "route", label: string, run: () => void, off = false)}
+{#snippet act(icon: "heart" | "album" | "photo" | "minus" | "route", label: string, run: () => void, off = false)}
   <button class={["button act", { main: icon === "route" }]} aria-label={label} title={label} disabled={!chosen.size || off} onclick={run}><Icon name={icon} size={18} /><span>{label}</span></button>
 {/snippet}
 
@@ -237,13 +237,15 @@
     <button class="round" aria-label="Stop choosing" title="Stop choosing" onclick={stop}><Icon name="close" /></button>
     <span class="many" role="status">{chosen.size.toLocaleString("en-GB")} chosen</span>
     <span class="space"></span>
-    {@render act("heart", loved ? "Not favourites" : "Favourite", heart)}
-    {@render act("album", "Add to album", () => (adding = picked()))}
-    {#if album}
-      {@render act("photo", "Use as cover", cover, chosen.size !== 1)}
-      {@render act("close", "Take out", takeOut)}
-    {/if}
-    {@render act("route", "Make a trip", () => (making = { title: "", day: "", busy: false }))}
+    <div class="acts">
+      {@render act("heart", loved ? "Not favourites" : "Favourite", heart)}
+      {@render act("album", "Add to album", () => (adding = picked()))}
+      {#if album}
+        {@render act("photo", "Use as cover", cover, chosen.size !== 1)}
+        {@render act("minus", "Take out", takeOut)}
+      {/if}
+      {@render act("route", "Make a trip", () => (making = { title: "", day: "", busy: false }))}
+    </div>
   {:else if set !== null}
     <a class="round" href="/albums" aria-label="All albums" title="All albums" {@attach link}><Icon name="left" /></a>
     <h1 class="name"><bdi>{set === "favourites" ? "Favourites" : gone ? "Album" : (album?.name ?? "")}</bdi></h1>
@@ -297,7 +299,7 @@
 </main>
 
 {#if at >= 0}<Viewer {ids} {at} {move} {close} add={(id) => (adding = [id])} />{/if}
-{#if adding}<AddToAlbum photos={adding} close={() => (adding = null)} done={stop} />{/if}
+{#if adding}<AddToAlbum photos={adding} close={() => (adding = null)} done={stop} over={at >= 0} />{/if}
 {#if editing && album}<EditAlbum {album} close={() => (editing = false)} renamed={(to) => (album = to)} />{/if}
 
 {#if making}
@@ -402,7 +404,11 @@
     display: grid;
     gap: 1rem;
   }
-  @media (max-width: 76rem) {
+  .acts {
+    display: flex;
+    gap: 0.5rem;
+  }
+  @media (min-width: 40.01rem) and (max-width: 76rem) {
     .act {
       width: 2.6rem;
       padding: 0;
@@ -412,6 +418,34 @@
     }
   }
   @media (max-width: 40rem) {
+    /* In reach of the thumb, in place of the way around the app. */
+    header.choosing {
+      z-index: 26;
+    }
+    .acts {
+      position: fixed;
+      inset: auto 0 0;
+      display: grid;
+      grid-auto-columns: 1fr;
+      grid-auto-flow: column;
+      gap: 0;
+      height: var(--foot);
+      padding: 0 0.25rem env(safe-area-inset-bottom, 0px);
+      border-top: 1px solid var(--line);
+      background: var(--page);
+    }
+    .act.act {
+      flex-direction: column;
+      gap: 0.2rem;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      color: var(--ink);
+      font-size: 0.75rem;
+      line-height: 1.1;
+      white-space: normal;
+    }
     header {
       gap: 0.15rem;
       min-height: 3.5rem;

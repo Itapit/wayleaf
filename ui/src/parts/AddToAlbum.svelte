@@ -7,7 +7,7 @@
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
 
-  let { photos, close, done }: { photos: number[]; close: () => void; done?: () => void } = $props();
+  let { photos, close, done, over = false }: { photos: number[]; close: () => void; done?: () => void; /** Over a large photo. */ over?: boolean } = $props();
 
   let albums = $state.raw<Album[] | null>(null);
   let name = $state("");
@@ -17,7 +17,7 @@
   function finish(album: Album, added: number) {
     close();
     done?.();
-    sayAdded(album, added);
+    sayAdded(album, added, !over);
   }
   async function make(e: Event) {
     e.preventDefault();

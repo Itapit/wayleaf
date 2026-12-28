@@ -52,8 +52,6 @@ export const fillAlbum = (id: number, photos: number[], yes: boolean) =>
 /** A name in a line of text: the person's own, so it can be in Hebrew, and mustn't turn the words around it. */
 export const asOne = (name: string) => `\u2068${name}\u2069`;
 
-export const sayAdded = (album: Album, added: number) =>
-  app.say(added ? `Added ${count(added, "photo")} to ${asOne(album.name)}.` : `Already in ${asOne(album.name)}.`, false, {
-    label: "Open",
-    run: () => app.go(`/albums/${album.id}`),
-  });
+/** With a way to go there, unless a large photo is open: nothing outside it can be pressed. */
+export const sayAdded = (album: Album, added: number, go: boolean) =>
+  app.say(added ? `Added ${count(added, "photo")} to ${asOne(album.name)}.` : `Already in ${asOne(album.name)}.`, false, go ? { label: "Open", run: () => app.go(`/albums/${album.id}`) } : undefined);
