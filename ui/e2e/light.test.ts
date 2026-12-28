@@ -52,13 +52,15 @@ test("the same light pages on a computer set to dark, with no Claude or Vercel i
       ["one photo", "/#photo-1", "dialog aside h2"],
       ["trips", "/trips", "h1, h2"],
       ["settings", "/settings", "text=On this computer"],
-      ["trip", `/trip/${trip}`, "text=/Fill in places and times|Write them on this computer/"],
+      ["trip", `/trip/${trip}`, "text=/add the caption model|Write them on this computer/"],
       ["photo", "", "label:has-text('Caption')"],
-      ["preview", `/preview/${trip}`, "main iframe"],
+      ["all trips", "/trips/site", "main iframe"],
     ] as const) {
       if (path) await page.goto(address + path);
       else await page.locator('[data-day="0"] [data-index]').first().click();
       await page.locator(ready).first().waitFor();
+      // The trip's site makes itself first.
+      if (name === "trip") await page.locator("main iframe").waitFor();
       assert.doesNotMatch(await page.locator("body").innerText(), /claude|anthropic|vercel|publish/i, name);
       looks[scheme]!.push(
         await page.evaluate(() =>

@@ -2,21 +2,22 @@
   import { app } from "./lib/app.svelte";
   import Icon from "./parts/Icon.svelte";
   import Frame from "./parts/Frame.svelte";
+  import AllTrips from "./pages/AllTrips.svelte";
   import Editor from "./pages/Editor.svelte";
   import Gallery from "./pages/Gallery.svelte";
   import Home from "./pages/Home.svelte";
   import People from "./pages/People.svelte";
   import Person from "./pages/Person.svelte";
   import Photos from "./pages/Photos.svelte";
-  import Preview from "./pages/Preview.svelte";
   import Settings from "./pages/Settings.svelte";
   import Setup from "./pages/Setup.svelte";
 
   app.start();
   const notice = $derived(app.notice);
-  const trip = $derived(app.path.match(/^\/trip\/([a-z0-9-]+)$/)?.[1]);
+  // Both were under /preview once: old addresses still open.
+  const trip = $derived(app.path.match(/^\/(?:trip|preview)\/([a-z0-9-]+)$/)?.[1]);
   const person = $derived(app.path.match(/^\/people\/(\d+)$/)?.[1]);
-  const preview = $derived(app.path.match(/^\/preview(?:\/([a-z0-9-]+))?$/));
+  const allTrips = $derived(/^\/(trips\/site|preview)$/.test(app.path));
   const choosing = $derived(app.path === "/folder" || (app.state !== null && !app.state.library));
 </script>
 
@@ -27,12 +28,12 @@
 {#if app.state}
   {#if choosing}
     <Setup />
-  {:else if preview}
-    {#key app.path}<Preview id={preview[1] ?? null} />{/key}
   {:else}
-    <Frame narrow={!!trip}>
+    <Frame narrow={!!trip || allTrips}>
       {#if app.path === "/trips"}
         <Home />
+      {:else if allTrips}
+        <AllTrips />
       {:else if app.path === "/people"}
         <People />
       {:else if person}

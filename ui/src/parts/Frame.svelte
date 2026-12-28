@@ -9,7 +9,7 @@
 
   const places = [
     { name: "Photos", href: "/", icon: "photo", of: /^\/$/ },
-    { name: "Trips", href: "/trips", icon: "route", of: /^\/(trips|trip\/.*)$/ },
+    { name: "Trips", href: "/trips", icon: "route", of: /^\/(trips.*|trip\/.*|preview.*)$/ },
     { name: "People", href: "/people", icon: "people", of: /^\/people/ },
     { name: "Settings", href: "/settings", icon: "gear", of: /^\/(settings|photos|folder)$/ },
   ] as const;

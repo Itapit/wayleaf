@@ -29,7 +29,7 @@
     <button
       class={["photo", { selected: selected === p.id, moving: drag.id === p.id, before: drag.over?.day === day && drag.over.index === index, after: drag.over?.day === day && drag.over.index === photos.length && index === photos.length - 1 }]}
       style:flex-grow={aspect(p)}
-      style:flex-basis="{aspect(p) * 10.5}rem"
+      style:flex-basis="{aspect(p) * 6.5}rem"
       style:aspect-ratio={aspect(p)}
       data-index={index}
       aria-label={`${p.caption || p.city || "Photo"} ${clock(p.taken)}. Hold Control and press an arrow to move it.`}
@@ -58,7 +58,7 @@
   }
   .photo {
     position: relative;
-    max-height: 19rem;
+    max-height: 14rem;
     padding: 0;
     overflow: hidden;
     border: 0;
@@ -121,7 +121,7 @@
     overflow: hidden;
     background: linear-gradient(transparent, rgb(0 0 0 / 0.72));
     color: #fff;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     line-height: 1.25;
     text-align: start;
     -webkit-box-orient: vertical;
@@ -133,8 +133,8 @@
     display: grid;
     place-content: center;
     justify-items: center;
-    width: 6.5rem;
-    min-height: 6.5rem;
+    width: 5rem;
+    min-height: 5rem;
     border: 1.5px dashed var(--line);
     border-radius: 6px;
     background: none;

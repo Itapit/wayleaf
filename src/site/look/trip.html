@@ -9,7 +9,7 @@
 {% endmacro %}
 {% macro picture(p, sizes) %}
 <figure{% if p.size != "auto" %} class="{{ p.size }}"{% endif %} style="--a:{{ p.aspect|round(3) }}">
-  <a class="ph" href="img/{{ p.name }}.webp" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, img/{{ p.name }}.webp {{ p.w }}w" sizes="{{ sizes }}" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
+  <a class="ph" data-photo="{{ p.id }}" href="img/{{ p.name }}.webp" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, img/{{ p.name }}.webp {{ p.w }}w" sizes="{{ sizes }}" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
   {% if p.caption %}<figcaption dir="auto">{{ p.caption }}</figcaption>{% endif %}
 </figure>
 {% endmacro %}

@@ -1,4 +1,4 @@
-// Captions from facts, without leaving this computer.
+// Captions at the side of the site, on a computer without the caption model.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { start, type Running } from "./start.ts";
@@ -25,32 +25,28 @@ before(async () => {
 });
 after(() => app?.stop());
 
-test("fill in places and times", async () => {
+test("nothing offers places and times as captions, only the model", async () => {
   const { page } = app;
-  await page.getByRole("button", { name: /Fill in places and times|Write them on this computer/ }).waitFor();
-  await page.getByRole("button", { name: "Fill in places and times" }).click();
-  await page.locator(".caption").filter({ hasText: "Chania" }).first().waitFor();
+  await page.getByRole("link", { name: "add the caption model" }).waitFor();
+  assert.equal(await page.getByText(/fill in/i).count(), 0);
+  assert.equal(await page.getByRole("button", { name: /Write/ }).count(), 0);
 });
 
-test("steer one photo's caption from the photo panel without overwriting your own words", async () => {
+test("your own words are on the site, and stay when captions are written", async () => {
   const { page } = app;
-  // Click the first photo to open the photo panel.
   await page.locator('[data-day="0"] [data-index]').first().click();
-  const box = page.getByLabel("Caption");
-  await box.waitFor();
+  await page.getByLabel("Caption").fill("Our morning coffee");
+  await page.getByText("Saved", { exact: true }).waitFor();
+  await page.frameLocator("main iframe").getByText("Our morning coffee").waitFor();
+  await page.getByRole("button", { name: "Trip", exact: true }).click();
 
-  // Clear any existing caption so the single-photo button offers to fill it in.
-  await box.fill("");
-  await page.getByRole("button", { name: "Fill in place and time" }).click();
-  await page.getByRole("button", { name: "Fill in again" }).waitFor();
-  const filled = await box.inputValue();
-  assert.ok(filled.includes("Chania"), `expected Chania in "${filled}"`);
-
-  // Writing your own words hides the regenerate button so they stay safe.
-  await box.fill("Our morning coffee");
-  await page.getByRole("button", { name: /Fill in/ }).waitFor({ state: "hidden" });
-
-  // Return to the trip panel for subsequent tests.
-  await page.getByRole("button", { name: "Trip" }).click();
+  await api(`trips/${trip}/captions`, { with: "facts", rewrite: true });
+  await page.locator(".caption").filter({ hasText: "Chania" }).first().waitFor();
+  await page.locator(".caption").filter({ hasText: "Our morning coffee" }).waitFor();
+  // One that Wayleaf wrote says so, and becomes yours when edited.
+  await page.locator('[data-day="0"] [data-index]').nth(1).click();
+  await page.getByText("Edit it to make it yours.").waitFor();
+  await page.getByLabel("Caption").fill("The harbour");
+  await page.getByText("Edit it to make it yours.").waitFor({ state: "detached" });
   assert.deepEqual(app.errors, []);
 });

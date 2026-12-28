@@ -27,8 +27,10 @@ test("make the trek and add its track", async () => {
   const { page, gpx } = app;
   await page.locator("li").filter({ hasText: "April 2026" }).getByRole("button", { name: /Make this trip/ }).click();
   await page.getByLabel("Title", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Route and tickets" }).click();
   await page.locator('input[type="file"]').setInputFiles(gpx);
   await page.getByText(/^\d+\.\d km, up/).waitFor();
+  await page.getByRole("tab", { name: "Story" }).click();
   assert.match(await page.getByLabel("Line under the title").inputValue(), /km on foot in Israel/);
 });
 
@@ -36,7 +38,7 @@ test("drag a photo, undo it, do it again, and find it so after loading", async (
   const { page } = app;
   const before = await titles();
   const tiles = page.locator('[data-day="0"] [data-index]');
-  // Away from the window's edge, where dragging scrolls.
+  // Away from the list's edge, where dragging scrolls.
   await tiles.first().evaluate((n) => n.scrollIntoView({ block: "center" }));
   const [first, last] = [await tiles.first().boundingBox(), await tiles.last().boundingBox()];
   await page.mouse.move(first!.x + 40, first!.y + 40);
@@ -63,12 +65,13 @@ test("crop, caption and cover", async () => {
   await page.getByRole("button", { name: "Crop", exact: true }).click();
   await page.getByRole("button", { name: "Square" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Crop", exact: true }).click();
-  const box = await page.locator('[data-day="1"] [data-index]').first().boundingBox();
-  assert.ok(Math.abs(box!.width / box!.height - 1) < 0.35, "about square in the grid");
+  const box = await page.locator("aside .view").boundingBox();
+  assert.ok(Math.abs(box!.width / box!.height - 1) < 0.05, "square at the side");
   await page.getByLabel("Caption").fill("בוקר במאהל");
   await page.getByRole("button", { name: "Make cover" }).click();
   await page.getByRole("button", { name: "This is the cover" }).waitFor();
   await page.getByText("Saved", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Trip", exact: true }).click();
 });
 
 test("choose photos, a day fewer, a flight", async () => {
@@ -88,7 +91,7 @@ test("choose photos, a day fewer, a flight", async () => {
   await page.getByRole("button", { name: "3 to 5 April 2026" }).waitFor();
   assert.equal(await page.locator("[data-day]").count(), 3);
 
-  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Route and tickets" }).click();
   await page.getByRole("button", { name: "Flight" }).click();
   await page.getByLabel("From").fill("Tel Aviv");
   await page.getByLabel("To", { exact: true }).fill("Chania");
@@ -105,7 +108,9 @@ test("editor has no style or page shape choices", async () => {
 
 test("delete the trip and bring it back", async () => {
   const { page } = app;
+  await page.getByRole("tab", { name: "Story" }).click();
   await page.getByLabel("Line under the title").fill("Changed just before");
+  await page.getByRole("tab", { name: "Route and tickets" }).click();
   await page.getByRole("button", { name: "Delete this trip" }).click();
   await page.getByRole("button", { name: "Bring it back" }).waitFor();
   await page.waitForTimeout(300);

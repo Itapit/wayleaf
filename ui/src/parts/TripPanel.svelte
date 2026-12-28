@@ -3,7 +3,6 @@
   import { ask, type Ticket, type TicketKind, type Trip } from "../lib/api";
   import type { Editing } from "../lib/editing.svelte";
   import { app } from "../lib/app.svelte";
-  import Captions from "./Captions.svelte";
   import Icon from "./Icon.svelte";
   import TicketForm from "./TicketForm.svelte";
   let { editing }: { editing: Editing } = $props();
@@ -42,9 +41,7 @@
   }
 </script>
 
-<Captions {editing} />
-
-<section class="after">
+<section>
   <h2>Route</h2>
   {#each trip.tracks as track (track.file)}
     <div class="row">
@@ -92,8 +89,7 @@
 {#if ticket}<TicketForm {editing} id={ticket} close={() => (ticket = null)} />{/if}
 
 <style>
-  section + section,
-  .after {
+  section + section {
     margin-top: 1.75rem;
     padding-top: 1.5rem;
     border-top: 1px solid var(--line);

@@ -25,11 +25,11 @@
   const from = { you: "", local: "Written by the model on this computer", facts: "Put together from the place and time" };
   const yours = $derived(!!p?.caption && p.caption_by === "you");
 
-  async function writeCaption(kind: "local" | "facts") {
+  async function writeCaption() {
     if (!p) return;
     await editing.save();
     if (editing.saving !== "saved") return;
-    await app.attempt(() => ask(`trips/${editing.trip.id}/captions`, { with: kind, photo: p.id }));
+    await app.attempt(() => ask(`trips/${editing.trip.id}/captions`, { with: "local", photo: p.id }));
   }
 
   function go(by: number) {
@@ -96,17 +96,11 @@
 
   {#if job}
     <div class="caption-job"><Working {job} /></div>
-  {:else if !yours && !p.missing && settings}
+  {:else if !yours && !p.missing && settings?.models.pen.installed}
     <div class="caption-actions">
-      {#if settings.models.pen.installed}
-        <button class="button small" onclick={() => writeCaption("local")}>
-          <Icon name="wand" size={16} />{p.caption ? "Write again" : "Write a caption"}
-        </button>
-      {:else}
-        <button class="button small" onclick={() => writeCaption("facts")}>
-          <Icon name="wand" size={16} />{p.caption ? "Fill in again" : "Fill in place and time"}
-        </button>
-      {/if}
+      <button class="button small" onclick={writeCaption}>
+        <Icon name="wand" size={16} />{p.caption ? "Write again" : "Write a caption"}
+      </button>
     </div>
   {/if}
 
