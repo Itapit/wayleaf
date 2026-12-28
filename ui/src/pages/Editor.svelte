@@ -110,7 +110,7 @@
 <svelte:head><title>{trip ? `${trip.title} | Wayleaf` : "Wayleaf"}</title></svelte:head>
 
 <header>
-  <a class="button bare back-link" href="/" aria-label="Trips" {@attach link}><Icon name="back" size={18} /><span>Trips</span></a>
+  <a class="button bare back-link" href="/trips" aria-label="Trips" {@attach link}><Icon name="back" size={18} /><span>Trips</span></a>
   {#if editing}
     <span class={["said", editing.saving]} role="status">{said[editing.saving]}</span>
     <span class="space"></span>
@@ -122,7 +122,7 @@
 </header>
 
 {#if missing}
-  <p class="lost">{missing}. <a href="/" {@attach link}>All trips</a></p>
+  <p class="lost">{missing}. <a href="/trips" {@attach link}>All trips</a></p>
 {:else if editing && trip}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="page" ondragenter={onDragEnter} ondragover={onDragOver} ondragleave={onDragLeave} ondrop={onDrop}>

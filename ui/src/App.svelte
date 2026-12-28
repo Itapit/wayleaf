@@ -1,7 +1,9 @@
 <script lang="ts">
   import { app } from "./lib/app.svelte";
   import Icon from "./parts/Icon.svelte";
+  import Frame from "./parts/Frame.svelte";
   import Editor from "./pages/Editor.svelte";
+  import Gallery from "./pages/Gallery.svelte";
   import Home from "./pages/Home.svelte";
   import People from "./pages/People.svelte";
   import Person from "./pages/Person.svelte";
@@ -25,20 +27,26 @@
 {#if app.state}
   {#if choosing}
     <Setup />
-  {:else if app.path === "/photos"}
-    <Photos />
-  {:else if app.path === "/people"}
-    <People />
-  {:else if person}
-    {#key person}<Person id={Number(person)} />{/key}
-  {:else if app.path === "/settings"}
-    <Settings />
   {:else if preview}
     {#key app.path}<Preview id={preview[1] ?? null} />{/key}
-  {:else if trip}
-    {#key trip}<Editor id={trip} />{/key}
   {:else}
-    <Home />
+    <Frame narrow={!!trip}>
+      {#if app.path === "/trips"}
+        <Home />
+      {:else if app.path === "/people"}
+        <People />
+      {:else if person}
+        {#key person}<Person id={Number(person)} />{/key}
+      {:else if app.path === "/photos"}
+        <Photos />
+      {:else if app.path === "/settings"}
+        <Settings />
+      {:else if trip}
+        {#key trip}<Editor id={trip} />{/key}
+      {:else}
+        <Gallery />
+      {/if}
+    </Frame>
   {/if}
 {/if}
 
@@ -64,7 +72,7 @@
   .notice {
     position: fixed;
     z-index: 70;
-    bottom: 1.25rem;
+    bottom: calc(1.25rem + var(--foot, 0px));
     left: 50%;
     display: flex;
     align-items: center;

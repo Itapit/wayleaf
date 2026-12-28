@@ -104,6 +104,11 @@ async fn all(State(app): State<App>) -> Answer<Json<Vec<Card>>> {
 #[derive(Deserialize)]
 struct Make {
     title: Option<String>,
+    /// With a title: the photos chosen for it.
+    #[serde(default)]
+    photo_ids: Vec<i64>,
+    /// The day for those without a date.
+    undated_day: Option<NaiveDate>,
     journey: Option<String>,
     start: Option<NaiveDate>,
     end: Option<NaiveDate>,
@@ -118,7 +123,19 @@ async fn make(State(app): State<App>, Json(what): Json<Make>) -> Answer<Json<Tri
             (None, None, Some(start), Some(end)) => From::Dates(start, end),
             _ => anyhow::bail!("Give the trip a name, or choose its first and last day"),
         };
-        let trip = app.trips.add(story::make(&library, from)?)?;
+        let mut trip = story::make(&library, from)?;
+        if !what.photo_ids.is_empty() {
+            let items: Vec<(Photo, Option<NaiveDate>)> = library
+                .photos(&what.photo_ids)?
+                .into_iter()
+                .map(|p| {
+                    let day = what.undated_day.filter(|_| p.taken.is_none());
+                    (p, day)
+                })
+                .collect();
+            story::attach_photos(&library, &mut trip, &items, &[])?;
+        }
+        let trip = app.trips.add(trip)?;
         app.jobs.send(Event::Trip {
             id: trip.id.clone(),
         });

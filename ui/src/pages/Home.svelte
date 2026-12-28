@@ -10,6 +10,8 @@
 
   const scan = $derived(libraryJob());
   const made = $derived(app.trips ?? []);
+  // What changed in a trip while it was open.
+  if (app.trips) void app.attempt(() => app.lists());
 
   let making = $state<string | null>(null);
   let creating = $state<{ mode: "name" | "dates"; title: string; start: string; end: string } | null>(null);
@@ -41,21 +43,7 @@
   }
 </script>
 
-<svelte:head><title>Wayleaf</title></svelte:head>
-<header>
-  <span class="brand"><img src="/leaf.svg" alt="" width="30" height="30" />Wayleaf</span>
-  <span class="space"></span>
-  <a class="library quiet people" href="/people" aria-label="People" title="People" {@attach link}><Icon name="people" size={20} /><span>People</span></a>
-  <a class="library quiet" href="/photos" {@attach link} title={app.state?.library?.root}>
-    <Icon name="folder" size={20} />
-    <span>{count(app.state?.library?.photos ?? 0, "photo")}</span>
-  </a>
-  <button class="round" aria-label="Look for new photos" title="Look for new photos" disabled={!!scan} onclick={() => app.attempt(() => ask("library/scan", {}))}>
-    <Icon name="refresh" />
-  </button>
-  <a class="round" href="/settings" aria-label="Settings" title="Settings" {@attach link}><Icon name="gear" /></a>
-</header>
-
+<svelte:head><title>Trips | Wayleaf</title></svelte:head>
 <main>
   {#if scan}<Working job={scan} />{/if}
 
@@ -137,41 +125,8 @@
 {/if}
 
 <style>
-  header {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    max-width: 78rem;
-    margin: 0 auto;
-    padding: 0.8rem var(--gap);
-  }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    font-size: 1.25rem;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-  .space {
-    flex: 1;
-  }
-  .library {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.5rem 0.8rem;
-    border-radius: 999px;
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .library:hover {
-    background: var(--panel);
-  }
   main {
-    max-width: 78rem;
-    margin: 0 auto;
-    padding: 0.5rem var(--gap) 5rem;
+    padding: 0.9rem var(--gap) 5rem;
   }
   .head {
     display: flex;
@@ -188,42 +143,24 @@
   }
   .made {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
+    grid-auto-rows: 15rem;
     gap: 10px;
     margin-bottom: 3rem;
-  }
-  .made li {
-    grid-column: span 2;
-  }
-  /* The newest trip opens the page; the rest follow in threes, with the
-     odd ones out made wider. */
-  .made li:first-child,
-  .made li:nth-child(2):nth-last-child(3n + 1) {
-    grid-column: 1 / -1;
-  }
-  .made li:nth-child(2):nth-last-child(3n + 2),
-  .made li:nth-child(3):nth-last-child(3n + 1) {
-    grid-column: span 3;
   }
   .made a {
     position: relative;
     display: block;
-    height: 19rem;
+    height: 100%;
     overflow: hidden;
     border-radius: 16px;
     background: var(--panel);
     color: #fff;
     text-decoration: none;
   }
-  .made li:first-child a {
-    height: clamp(20rem, 52vh, 32rem);
-  }
-  .made a.blank,
-  .made li:first-child a.blank {
+  .made a.blank {
     display: flex;
     align-items: center;
-    height: auto;
-    min-height: 9rem;
     border: 1.5px dashed var(--line);
     background: var(--panel);
     color: var(--ink);
@@ -266,11 +203,14 @@
     line-height: 1.2;
     text-align: start;
   }
-  .made li:first-child strong {
-    font-size: clamp(1.8rem, 4vw, 3rem);
-  }
-  .made li:first-child a.blank strong {
-    font-size: clamp(1.45rem, 3vw, 2rem);
+  /* The newest trip opens the page, where there is room for that. */
+  @media (min-width: 60rem) {
+    .made li:first-child:not(:has(.blank)) {
+      grid-area: span 2 / span 2;
+    }
+    .made li:first-child :not(.blank) strong {
+      font-size: clamp(1.8rem, 3vw, 2.75rem);
+    }
   }
   .dates {
     display: grid;
@@ -319,32 +259,7 @@
     max-width: 36rem;
     margin-top: 0.75rem;
   }
-  @media (max-width: 52rem) {
-    .made li {
-      grid-column: 1 / -1 !important;
-    }
-  }
   @media (max-width: 34rem) {
-    header {
-      gap: 0.2rem;
-      padding-inline: 0.75rem;
-    }
-    .brand {
-      gap: 0.4rem;
-      font-size: 1.1rem;
-    }
-    .brand img {
-      width: 26px;
-      height: 26px;
-    }
-    .library {
-      min-height: 2.5rem;
-      padding: 0.45rem 0.6rem;
-      font-size: 0.9rem;
-    }
-    .people span {
-      display: none;
-    }
     .dates {
       grid-template-columns: 1fr;
     }

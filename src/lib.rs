@@ -8,6 +8,7 @@ pub mod app;
 pub mod dates;
 pub mod engine;
 pub mod found;
+pub mod gallery;
 pub mod geo;
 pub mod gpx;
 pub mod import;

@@ -31,7 +31,7 @@
     await editing.save();
     // Leave first, and wait until this page is gone and has stopped asking
     // for the trip: an answer that comes later is that there's none.
-    app.go("/");
+    app.go("/trips");
     await tick();
     if ((await app.attempt(() => ask(`trips/${id}`, undefined, "DELETE"))) === undefined) return;
     await app.lists();

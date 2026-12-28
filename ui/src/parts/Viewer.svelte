@@ -1,0 +1,275 @@
+<script module lang="ts">
+  // Open beside the photo, as it was left. A phone starts without.
+  let details = $state(innerWidth > 900);
+</script>
+
+<script lang="ts">
+  import { ask, face, type About } from "../lib/api";
+  import { app, link, photo } from "../lib/app.svelte";
+  import { clock, count, dates, megabytes, monthName, weekday } from "../lib/words";
+  import Icon from "./Icon.svelte";
+
+  let { ids, at, move, close }: { ids: number[]; at: number; move: (at: number) => void; close: () => void } = $props();
+
+  const id = $derived(ids[at]!);
+  let about = $state<About | null>(null);
+  let sharp = $state<number | null>(null);
+  let failed = $state<number | null>(null);
+
+  const show = (node: HTMLDialogElement) => {
+    node.showModal();
+    return () => node.close();
+  };
+
+  $effect(() => {
+    const wanted = id;
+    let here = true;
+    ask<About>(`photos/${wanted}/about`).then(
+      (a) => here && (about = a),
+      (e) => here && app.say((e as Error).message, true),
+    );
+    // The small one shows at once. The sharp one follows when nobody is
+    // flicking past, and only once all of it is there.
+    const wait = setTimeout(async () => {
+      const image = new Image();
+      image.src = photo(wanted, "sharpest");
+      try {
+        await image.decode();
+        if (here) sharp = wanted;
+      } catch {
+        // The small one stays.
+      }
+      for (const next of [ids[at + 1], ids[at - 1]]) if (here && next) new Image().src = photo(next, "m");
+    }, 200);
+    return () => {
+      here = false;
+      clearTimeout(wait);
+    };
+  });
+
+  const it = $derived(about?.photo.id === id ? about : null);
+  const step = (by: number) => ids[at + by] !== undefined && move(at + by);
+
+  function key(e: KeyboardEvent) {
+    if (e.key === "ArrowRight") step(1);
+    else if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === "i") details = !details;
+    else return;
+    e.preventDefault();
+  }
+
+  let from: { x: number; y: number } | null = null;
+  function lift(e: PointerEvent) {
+    if (!from) return;
+    const [x, y] = [e.clientX - from.x, e.clientY - from.y];
+    from = null;
+    if ((visualViewport?.scale ?? 1) > 1.05) return;
+    if (Math.abs(x) > 50 && Math.abs(x) > Math.abs(y) * 1.5) step(x < 0 ? 1 : -1);
+  }
+</script>
+
+<dialog {@attach show} aria-label="Photo" onkeydown={key} oncancel={(e) => { e.preventDefault(); close(); }}>
+  <div class={["all", { details }]}>
+    <div class="stage">
+      <div class="bar">
+        <button class="round" aria-label="Close" title="Close" onclick={close}><Icon name="left" /></button>
+        <button class="round" aria-label="Details" title="Details" aria-pressed={details} onclick={() => (details = !details)}><Icon name="info" /></button>
+      </div>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="picture" onpointerdown={(e) => (from = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY })} onpointerup={lift} onpointercancel={() => (from = null)}>
+        {#if failed === id}
+          <p>This photo can't be shown.</p>
+        {:else}
+          {#key id}<img src={photo(id, sharp === id ? "sharpest" : "m")} alt="" draggable="false" onerror={() => (failed = id)} />{/key}
+        {/if}
+      </div>
+      {#if at > 0}<button class="round side back" aria-label="Newer photo" onclick={() => step(-1)}><Icon name="back" /></button>{/if}
+      {#if at < ids.length - 1}<button class="round side next" aria-label="Older photo" onclick={() => step(1)}><Icon name="next" /></button>{/if}
+    </div>
+    {#if details}
+      <aside aria-label="Details">
+        <button class="round shut" aria-label="Close details" onclick={() => (details = false)}><Icon name="close" /></button>
+        {#if it}
+          {#if it.photo.taken}
+            <h2>{dates(it.photo.taken, it.photo.taken)}</h2>
+            <p class="quiet">{weekday(it.photo.taken).split(" ")[0]!.replace(",", "")}, {clock(it.photo.taken)}</p>
+          {:else}
+            <h2>No date</h2>
+            {#if it.photo.folder_month}<p class="quiet">In a folder for {monthName(it.photo.folder_month)}</p>{/if}
+          {/if}
+          {#if it.photo.city || it.photo.country}
+            <p class="line"><Icon name="pin" /><bdi>{[it.photo.city, it.photo.country].filter(Boolean).join(", ")}</bdi></p>
+          {/if}
+          {#if it.trips.length}
+            <h3>Trips</h3>
+            {#each it.trips as trip (trip.id)}
+              <a class="line" href="/trip/{trip.id}" {@attach link}><Icon name="route" /><bdi>{trip.title}</bdi></a>
+            {/each}
+          {/if}
+          {#if it.people.length}
+            <h3>People</h3>
+            <ul>
+              {#each it.people as who (who.id)}
+                <li>
+                  <a href="/people/{who.id}" {@attach link}>
+                    {#if who.face}<img src={face(who.face)} alt="" />{/if}
+                    <span>{#if who.name}<bdi>{who.name}</bdi>{:else if who.you}You{:else}Add a name{/if}</span>
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <h3>File</h3>
+          <p class="file"><bdi>{it.photo.path.split("/").at(-1)}</bdi></p>
+          <p class="quiet">{[it.photo.w && it.photo.h ? `${it.photo.w} × ${it.photo.h}` : "", megabytes(it.bytes)].filter(Boolean).join(", ")}</p>
+          {#if it.photo.path.includes("/")}<p class="quiet file"><bdi>{it.photo.path.split("/").slice(0, -1).join("/")}</bdi></p>{/if}
+          {#if it.camera}<p class="quiet">{it.camera}</p>{/if}
+        {/if}
+      </aside>
+    {/if}
+  </div>
+  <p class="hidden" aria-live="polite">{it ? `${it.photo.taken ? dates(it.photo.taken, it.photo.taken) : "No date"}. Photo ${at + 1} of ${count(ids.length, "photo")}.` : ""}</p>
+</dialog>
+
+<style>
+  dialog {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: #0d1210;
+    color: #fff;
+  }
+  dialog::backdrop {
+    background: #0d1210;
+  }
+  .all {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: 100%;
+  }
+  .all.details {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+  .stage {
+    position: relative;
+    min-height: 0;
+  }
+  .bar {
+    position: absolute;
+    z-index: 2;
+    inset: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    padding: 0.6rem;
+    pointer-events: none;
+  }
+  .stage .round {
+    background: rgb(13 18 16 / 0.55);
+    pointer-events: auto;
+  }
+  .stage .round:hover,
+  .stage .round[aria-pressed="true"] {
+    background: rgb(80 95 88 / 0.75);
+  }
+  .picture {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    touch-action: pan-y pinch-zoom;
+  }
+  .picture img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .side {
+    position: absolute;
+    top: calc(50% - 1.5rem);
+    width: 3rem;
+    height: 3rem;
+  }
+  .back {
+    left: 0.75rem;
+  }
+  .next {
+    right: 0.75rem;
+  }
+  aside {
+    position: relative;
+    overflow: auto;
+    padding: 1.1rem 1.4rem 2rem;
+    background: var(--page);
+    color: var(--ink);
+  }
+  .shut {
+    position: absolute;
+    top: 0.6rem;
+    right: 0.6rem;
+  }
+  h2 {
+    padding-right: 2.5rem;
+    font-size: 1.25rem;
+  }
+  h3 {
+    margin: 1.5rem 0 0.4rem;
+    color: var(--quiet);
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.8rem;
+  }
+  h3 + .line,
+  .line + .line {
+    margin-top: 0;
+    min-height: 2.6rem;
+  }
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  li a {
+    display: grid;
+    justify-items: center;
+    gap: 0.25rem;
+    width: 5rem;
+    font-size: 0.9rem;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  li img {
+    width: 4rem;
+    height: 4rem;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .file {
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 56rem) {
+    .all.details {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) minmax(0, 46dvh);
+    }
+    aside {
+      border-radius: 20px 20px 0 0;
+    }
+  }
+  /* A finger swipes. */
+  @media (hover: none) {
+    .side {
+      display: none;
+    }
+  }
+</style>

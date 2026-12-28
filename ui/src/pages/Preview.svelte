@@ -62,7 +62,7 @@
 
 <main class={{ phone }}>
   {#if missing}
-    <p class="quiet">{missing}. <a href="/" {@attach link}>All trips</a></p>
+    <p class="quiet">{missing}. <a href="/trips" {@attach link}>All trips</a></p>
   {:else if making}
     <div class="making"><Working job={making} /></div>
   {:else if shown}

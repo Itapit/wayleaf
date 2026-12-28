@@ -1,0 +1,206 @@
+//! All the photos, to look through: every one by day, and what there is to
+//! say about one of them.
+
+use anyhow::{anyhow, Context, Result};
+use rusqlite::OptionalExtension;
+use serde::Serialize;
+use smriti::services::thumbnail::ThumbnailSize;
+
+use crate::engine::{Library, Photo};
+use crate::people::{self, Person};
+use crate::trips::Trip;
+
+/// The photos of one day, the newest first. Lists of numbers and not of
+/// photos: a page asks for all of them at once, and there can be 25,000.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct GalleryDay {
+    /// Nothing for the photos without a date, which come last.
+    pub day: Option<String>,
+    pub ids: Vec<i64>,
+    /// How wide each is for its height, in hundredths, as shown.
+    pub shapes: Vec<u32>,
+}
+
+/// One photo, looked at large.
+#[derive(Debug, Serialize)]
+pub struct About {
+    pub photo: Photo,
+    pub camera: Option<String>,
+    pub bytes: i64,
+    pub people: Vec<Person>,
+    pub trips: Vec<InTrip>,
+}
+
+/// A trip the photo was chosen for.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct InTrip {
+    pub id: String,
+    pub title: String,
+}
+
+/// A photo as the browser gets it.
+pub struct Picture {
+    pub kind: &'static str,
+    pub bytes: Vec<u8>,
+}
+
+fn shape(w: i64, h: i64, orientation: i32) -> u32 {
+    let (w, h) = match orientation {
+        5..=8 => (h, w),
+        _ => (w, h),
+    };
+    if w <= 0 || h <= 0 {
+        return 100;
+    }
+    (w * 100 / h).clamp(10, 1000) as u32
+}
+
+impl Library {
+    /// Every photo by day, the newest first.
+    pub fn gallery(&self) -> Result<Vec<GalleryDay>> {
+        // A connection of its own: this reads all of them, and the pictures
+        // on the page mustn't wait for it.
+        let conn = self.apart()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, substr(date_taken, 1, 10), COALESCE(width, 0), COALESCE(height, 0),
+                    COALESCE(orientation, 1)
+             FROM (SELECT id, date_taken, width, height, orientation FROM photos
+                   WHERE is_trashed = FALSE AND media_type = 'photo')
+             ORDER BY date_taken IS NULL, date_taken DESC, id DESC",
+        )?;
+        let mut days: Vec<GalleryDay> = Vec::new();
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let day: Option<String> = row.get(1)?;
+            if days.last().is_none_or(|d| d.day != day) {
+                days.push(GalleryDay {
+                    day,
+                    ids: Vec::new(),
+                    shapes: Vec::new(),
+                });
+            }
+            let last = days.last_mut().expect("just added");
+            last.ids.push(row.get(0)?);
+            last.shapes
+                .push(shape(row.get(2)?, row.get(3)?, row.get(4)?));
+        }
+        Ok(days)
+    }
+
+    /// What there is to say about a photo. `trips` are all those made.
+    pub fn about(&self, id: i64, trips: &[Trip]) -> Result<About> {
+        const GONE: &str = "That photo isn't in the folder any more";
+        let photo = self.photos(&[id])?.pop().context(GONE)?;
+        let (make, model, bytes) = self
+            .conn()
+            .query_row(
+                "SELECT camera_make, camera_model, file_size FROM photos WHERE id = ?1",
+                [id],
+                |r| {
+                    Ok((
+                        r.get::<_, Option<String>>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                },
+            )
+            .optional()?
+            .context(GONE)?;
+        Ok(About {
+            camera: camera(make, model),
+            bytes,
+            people: people::in_photo(self, id)?,
+            trips: trips
+                .iter()
+                .filter(|t| {
+                    t.photos()
+                        .any(|p| p.photo.id == id && p.photo.hash == photo.hash)
+                })
+                .map(|t| InTrip {
+                    id: t.id.clone(),
+                    title: t.title.clone(),
+                })
+                .collect(),
+            photo,
+        })
+    }
+
+    /// A photo in a smaller size. Only what that takes is looked up: a page
+    /// of the gallery asks for a hundred at once.
+    pub fn picture(&self, id: i64, size: ThumbnailSize) -> Result<Picture> {
+        let (path, hash, orientation) = self.file(id)?;
+        let original = self.on_disk(&path)?;
+        let small = self
+            .thumbs
+            .generate_thumbnail(&original, &hash, orientation, size)
+            .map_err(|e| anyhow!("{e}"))?;
+        Ok(Picture {
+            kind: "image/jpeg",
+            bytes: std::fs::read(small)?,
+        })
+    }
+
+    /// A photo as sharp as it is: the file itself where a browser can show
+    /// it, which also turns it the right way up, or a copy where it can't.
+    pub fn sharpest(&self, id: i64) -> Result<Picture> {
+        let (path, ..) = self.file(id)?;
+        let kind = match path.rsplit('.').next().map(str::to_ascii_lowercase) {
+            Some(end) if end == "jpg" || end == "jpeg" => "image/jpeg",
+            Some(end) if end == "png" => "image/png",
+            Some(end) if end == "webp" => "image/webp",
+            _ => return self.picture(id, ThumbnailSize::Original),
+        };
+        Ok(Picture {
+            kind,
+            bytes: std::fs::read(self.on_disk(&path)?).context("That photo can't be opened")?,
+        })
+    }
+
+    fn file(&self, id: i64) -> Result<(String, String, i32)> {
+        self.conn()
+            .query_row(
+                "SELECT file_path, file_hash, COALESCE(orientation, 1) FROM photos
+                 WHERE id = ?1 AND is_trashed = FALSE AND media_type = 'photo'",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?
+            .context("That photo isn't in the folder any more")
+    }
+}
+
+/// "Apple iPhone 13", without the maker twice.
+fn camera(make: Option<String>, model: Option<String>) -> Option<String> {
+    let make = make.unwrap_or_default().trim().to_string();
+    let model = model.unwrap_or_default().trim().to_string();
+    let said = make
+        .split_whitespace()
+        .next()
+        .is_some_and(|first| model.to_lowercase().starts_with(&first.to_lowercase()));
+    let name = if said {
+        model
+    } else {
+        format!("{make} {model}").trim().to_string()
+    };
+    (!name.is_empty()).then_some(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_photo_turned_on_its_side_is_upright() {
+        assert_eq!(shape(4000, 3000, 1), 133);
+        assert_eq!(shape(4000, 3000, 6), 75);
+        assert_eq!(shape(0, 0, 1), 100);
+    }
+
+    #[test]
+    fn a_camera_says_its_maker_once() {
+        let name = |a: &str, b: &str| camera(Some(a.into()), Some(b.into()));
+        assert_eq!(name("Apple", "iPhone 13").unwrap(), "Apple iPhone 13");
+        assert_eq!(name("NIKON CORPORATION", "NIKON D90").unwrap(), "NIKON D90");
+        assert_eq!(name("", " "), None);
+    }
+}

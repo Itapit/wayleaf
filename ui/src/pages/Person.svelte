@@ -171,9 +171,7 @@
     padding: 0.7rem var(--gap);
   }
   main {
-    max-width: 68rem;
-    margin: 0 auto;
-    padding: 1rem 1.25rem 6rem;
+    padding: 1.25rem var(--gap) 6rem;
   }
   .who {
     display: flex;
