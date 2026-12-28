@@ -29,10 +29,11 @@ const AT_ONCE: usize = 8;
 
 /// English captions finished by the vision model and waiting for translation.
 /// Saved in the trip's folder so stopping a Hebrew job halfway keeps finished work.
+/// By what each photo is, not its number: that is another one after a fresh start.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Drafts {
     #[serde(default)]
-    english: BTreeMap<i64, String>,
+    english: BTreeMap<String, String>,
 }
 
 impl Drafts {
@@ -364,14 +365,14 @@ impl Writer {
             // reusing an older draft.
             if self.rewrite || self.photo.is_some() {
                 for p in &photos {
-                    drafts.english.remove(&p.photo.id);
+                    drafts.english.remove(&p.photo.hash);
                 }
             }
             // Drop drafts for photos that are no longer in the trip or now have
             // the person's own caption.
             drafts
                 .english
-                .retain(|id, _| trip.photo(*id).is_some_and(open));
+                .retain(|hash, _| trip.photos().any(|p| p.photo.hash == *hash && open(p)));
             drafts.save(&drafts_path)?;
         }
 
@@ -379,7 +380,7 @@ impl Writer {
             photos
                 .iter()
                 .copied()
-                .filter(|p| !drafts.english.contains_key(&p.photo.id))
+                .filter(|p| !drafts.english.contains_key(&p.photo.hash))
                 .collect()
         } else {
             photos.clone()
@@ -436,7 +437,7 @@ impl Writer {
                 if text.is_empty() {
                     self.caption_from_facts(library, p)?;
                 } else if by_way_of_english {
-                    drafts.english.insert(p.photo.id, text);
+                    drafts.english.insert(p.photo.hash.clone(), text);
                     drafts.save(&drafts_path)?;
                 } else {
                     n += 1;
@@ -455,7 +456,7 @@ impl Writer {
             .filter_map(|p| {
                 drafts
                     .english
-                    .get(&p.photo.id)
+                    .get(&p.photo.hash)
                     .cloned()
                     .map(|text| (p, text))
             })
@@ -471,7 +472,7 @@ impl Writer {
             let step = format!("Translating captions into {}", self.language);
             job.step(&step, i as u64, total);
             let said = tidy(&tongue.translate(&text, &self.language).await?);
-            drafts.english.remove(&p.photo.id);
+            drafts.english.remove(&p.photo.hash);
             drafts.save(&drafts_path)?;
             if is_caption(&said, &self.language) {
                 n += 1;

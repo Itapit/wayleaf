@@ -80,7 +80,10 @@ impl Card {
         line.dedup();
         Self {
             photos: trip.photos().count(),
-            cover: trip.cover_photo().map(|p| p.photo.id),
+            cover: trip
+                .cover_photo()
+                .filter(|p| !p.missing)
+                .map(|p| p.photo.id),
             sketch: line.into_iter().map(|p| [p.0, p.1]).collect(),
             style: trip.told_as(),
             changed_since_built: trip.built.as_ref().is_some_and(|b| b.rev != trip.rev),
@@ -136,25 +139,23 @@ async fn one(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Trip
             let mut fresh = trip.clone();
             let places_before: Vec<_> = fresh
                 .photos()
-                .map(|p| (p.photo.id, p.photo.city.clone(), p.photo.country.clone()))
+                .map(|p| (p.photo.city.clone(), p.photo.country.clone()))
                 .collect();
             if relink(&mut fresh, &library)? {
                 let places_after: Vec<_> = fresh
                     .photos()
-                    .map(|p| (p.photo.id, p.photo.city.clone(), p.photo.country.clone()))
+                    .map(|p| (p.photo.city.clone(), p.photo.country.clone()))
                     .collect();
                 if places_after != places_before {
                     if let Ok(folder) = app.trips.folder(&id) {
                         let tracks = story::read_tracks(&folder, &fresh);
-                        let _ = story::tell(&library, &mut fresh, &tracks);
+                        let _ = story::retell(&library, &mut fresh, &tracks);
                     }
                 }
-                // Not a change of the person's, so the number stays.
-                trip = app.trips.note(&id, |t| {
-                    if t.rev == fresh.rev {
-                        *t = fresh;
-                    }
-                })?;
+                trip = match app.trips.renew(&trip, fresh)? {
+                    Some(fresh) => fresh,
+                    None => app.trips.load(&id)?,
+                };
             }
         }
         Ok(trip)

@@ -35,8 +35,6 @@ export async function ask<T>(path: string, body?: unknown, method?: string, sign
   return value as T;
 }
 
-export const photo = (id: number, size: "s" | "m" | "full" = "s") => `/api/photos/${id}/${size}`;
-
 export interface Job {
   id: number;
   kind: string;
@@ -50,11 +48,21 @@ export interface Job {
 }
 
 export interface LibraryStats {
+  /** Another one after a fresh start, when photos have new numbers. */
+  id: string;
   root: string;
   photos: number;
   no_date: number;
   no_place: number;
   last_looked: string | null;
+}
+
+/** What can be read again, and what can be gone back to. */
+export interface Again {
+  steps: { id: "details" | "look" | "faces"; outdated: boolean; unfinished: boolean }[];
+  can_look: boolean;
+  takeout: boolean;
+  kept: { at: string | null; replaced: boolean } | null;
 }
 
 export interface State {

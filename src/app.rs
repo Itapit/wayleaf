@@ -7,13 +7,14 @@ use std::time::Instant;
 
 use anyhow::{anyhow, bail, Result};
 
+use crate::again::{self, Kept};
 use crate::ai::claude::Claude;
 use crate::engine::Library;
 use crate::jobs::{Event, Job, Jobs};
 use crate::paths::Paths;
 use crate::secrets::{Secret, Secrets};
 use crate::settings::Settings;
-use crate::trips::Store;
+use crate::trips::{Store, Trip};
 
 pub struct Inner {
     pub paths: Paths,
@@ -180,7 +181,10 @@ impl App {
     fn ensure_library_idle(&self) -> Result<()> {
         let busy = self.jobs.list().into_iter().any(|j| {
             j.state == crate::jobs::JobState::Running
-                && matches!(j.kind, "scan" | "places" | "reread" | "import" | "faces")
+                && matches!(
+                    j.kind,
+                    "scan" | "places" | "reread" | "look" | "faces" | "import"
+                )
         });
         if busy {
             anyhow::bail!(
@@ -220,12 +224,44 @@ impl App {
     }
 
     pub fn scan(&self) -> Result<Job> {
+        self.scan_after(Vec::new())
+    }
+
+    /// Look for new photos, once `gone` (indexes nobody can go back to any
+    /// more) is off the drive.
+    fn scan_after(&self, gone: Vec<Kept>) -> Result<Job> {
         let library = self.need_library()?;
         self.ensure_library_idle()?;
         let app = self.clone();
         let events = self.jobs.clone();
         Ok(self.jobs.start("scan", None, move |job| async move {
-            let added = library.clone().scan(job.clone()).await?;
+            if !gone.is_empty() {
+                job.step("Making room", 0, 0);
+                tokio::task::spawn_blocking(move || {
+                    for old in gone {
+                        if let Err(e) = old.forget() {
+                            tracing::warn!("{e:#}");
+                        }
+                    }
+                })
+                .await?;
+                job.check()?;
+            }
+            let scanned = library.clone().scan(job.clone()).await;
+            // Also after a stop: what was read so far is back in its trips.
+            let (own, lib) = (app.clone(), library.clone());
+            tokio::task::spawn_blocking(move || {
+                if own
+                    .trips
+                    .all()
+                    .iter()
+                    .any(|t| t.photos().any(|p| p.missing))
+                {
+                    own.refresh_trips(&lib);
+                }
+            })
+            .await?;
+            let added = scanned?;
             events.send(Event::Library);
             app.spawn_detailed_country(library.clone());
 
@@ -283,6 +319,82 @@ impl App {
             events.send(Event::Library);
             Ok(Some(serde_json::json!({ "reread": reread })))
         }))
+    }
+
+    /// Look at every photo anew with the visual model.
+    pub fn look_again(&self) -> Result<Job> {
+        let library = self.need_library()?;
+        self.ensure_library_idle()?;
+        let events = self.jobs.clone();
+        Ok(self.jobs.start("look", None, move |job| async move {
+            let looked = tokio::task::spawn_blocking(move || library.look_again(&job)).await??;
+            events.send(Event::Library);
+            Ok(Some(serde_json::json!({ "looked": looked })))
+        }))
+    }
+
+    /// Put what is known about the photos aside and read them all from the
+    /// start. Only one can be gone back to, so `replace` says that an older
+    /// one may be removed.
+    pub fn start_fresh(&self, replace: bool) -> Result<Job> {
+        let root = self.need_library()?.root.clone();
+        let older = again::kept(&root);
+        if !replace && older.iter().any(|k| !k.holds_an_original()) {
+            anyhow::bail!("Starting fresh again removes the older details that were kept");
+        }
+        self.with_library_closed(again::put_aside)?;
+        self.scan_after(older)
+    }
+
+    /// Undo Start fresh. What was read since is put aside in turn, so this
+    /// can be undone as well.
+    pub fn go_back(&self) -> Result<Job> {
+        self.with_library_closed(again::change_places)?;
+        self.scan()
+    }
+
+    /// Let go of the photo folder, do something to its index, and open it
+    /// again, whether that worked or not.
+    fn with_library_closed(&self, work: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+        if self.jobs.busy() {
+            anyhow::bail!(
+                "Wayleaf is still working on something. Stop that first or wait for it to finish."
+            );
+        }
+        let mut open = self.library.write().unwrap_or_else(|e| e.into_inner());
+        let mut library = open
+            .take()
+            .ok_or_else(|| anyhow!("Choose your photo folder first"))?;
+        let (root, revision) = (library.root.clone(), library.revision());
+        // A page may still be getting a picture from it.
+        let mut tries = 0;
+        loop {
+            match Arc::try_unwrap(library) {
+                Ok(only) if only.alone() => {
+                    only.close();
+                    break;
+                }
+                Ok(only) => library = Arc::new(only),
+                Err(shared) => library = shared,
+            }
+            tries += 1;
+            if tries > 160 {
+                *open = Some(library);
+                anyhow::bail!("Wayleaf is still busy with your photos. Try again in a minute.");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let worked = work(&root);
+        let library = Arc::new(Library::open(&root, &self.not_photos(&root))?);
+        library.count_on_from(revision)?;
+        *open = Some(library.clone());
+        drop(open);
+        if worked.is_ok() {
+            // The numbers in the trips are of the other index.
+            self.refresh_trips(&library);
+        }
+        self.jobs.send(Event::Library);
+        worked
     }
 
     /// Look for faces in the photos not looked at yet, or in every one.
@@ -370,23 +482,26 @@ impl App {
         for trip in self.trips.all() {
             let id = trip.id.clone();
             let mut fresh = trip.clone();
+            let places = |t: &Trip| -> Vec<_> {
+                t.photos()
+                    .map(|p| (p.photo.city.clone(), p.photo.country.clone()))
+                    .collect()
+            };
             if let Err(e) = crate::trips::relink(&mut fresh, library) {
                 tracing::warn!("relink trip {id}: {e:#}");
                 continue;
             }
-            if let Ok(folder) = self.trips.folder(&id) {
+            if places(&fresh) == places(&trip) {
+                // The words stay as they are too.
+            } else if let Ok(folder) = self.trips.folder(&id) {
                 let tracks = crate::story::read_tracks(&folder, &fresh);
-                if let Err(e) = crate::story::tell(library, &mut fresh, &tracks) {
+                if let Err(e) = crate::story::retell(library, &mut fresh, &tracks) {
                     tracing::warn!("refresh trip {id}: {e:#}");
                     continue;
                 }
             }
             if fresh != trip {
-                match self.trips.note(&id, |t| {
-                    if t.rev == fresh.rev {
-                        *t = fresh;
-                    }
-                }) {
+                match self.trips.renew(&trip, fresh) {
                     Ok(_) => self.jobs.send(Event::Trip { id }),
                     Err(e) => tracing::warn!("save refreshed trip {id}: {e:#}"),
                 }

@@ -1,5 +1,6 @@
 //! Wayleaf: photo trips as small websites.
 
+pub mod again;
 pub mod ai;
 pub mod api;
 pub mod app;

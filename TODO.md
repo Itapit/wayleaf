@@ -62,28 +62,11 @@ Found by trying it, not by the tests. All in `src/import.rs` and `ui/src/parts/A
 - **Check:** a computer set to dark shows the same light pages. With the switch off, no page says "Claude" and asking the
   server for Claude captions is refused.
 
-### [ ] 3. Read photos again, in part or from the start
+### [x] 3. Read photos again, in part or from the start
 
-To stay: Itamar wants to use it from time to time, whenever the app or a local model gets better. On "Your photos", under one
-heading, each with what it does, how long it may take, progress and Stop. A stopped one carries on later.
-
-- **Look at the photos again:** what the visual model sees (scenes, likeness), done anew for every photo. Until now
-  `Library::look` only does photos it hasn't done. Dates and places again and place names again are there already.
-- **Faces again** joins with task 7, and **captions again** exists per trip. Give the page a list these can be added to.
-- **Know what is out of date.** Keep in `library_meta`, under a `wayleaf.` key, which version of each step and model last went
-  over the library. After an update that changes one, say "Wayleaf has learned to do this better" beside that choice, with a
-  button. Never start hours of work unasked.
-- **Start fresh:** everything from zero. Close the index, move `.photovault` whole to `.photovault-old-<date>` beside it, and
-  read all photos again. Ask first, and say what is lost here and in the Smriti app: names given to faces, favourites and
-  albums. "Go back" puts the old one in place again. Keep only the newest old one, after asking before removing another: it
-  can hold an original that Smriti was in the middle of deleting, so look for `delete-*/original` and never remove those. If
-  the folder can't be moved because the Smriti app has it open, change nothing and say so.
-- **Trips stay as they are**, with their words, choices and covers. Every photo gets a new number, and `relink` in
-  `src/trips/store.rs` swaps the cover and the approved photos one number at a time, so 1 to 2 and then 2 to 3 leaves the wrong
-  photo: look each one up once instead. `caption-drafts.json` goes by number too: move the drafts along or drop them.
-- **Check:** each choice on a small library, stopped halfway and carried on. Reading in part keeps favourites and named
-  people. After a fresh start, wrong places are right, old small copies don't turn up as photos, a trip keeps its cover while
-  the numbers overlap, and going back brings back the names.
+Done: "Read photos again" on "Your photos", in `src/again.rs`. When a step gets better, raise its version there
+(`DETAILS_VERSION`, `LOOK_VERSION`): the page then says "Wayleaf has learned to do this better" beside it. A new step, such as
+captions, is a `Step` there and an item on the page. Faces keep theirs in `src/people.rs`. **Captions again** exists per trip.
 
 ### [x] 4. Dates that are only a guess
 
@@ -140,8 +123,7 @@ stored in `person_marks.birthday`), all in `<photos>/.photovault`.
 
 ### [x] 7. People tab, face scanning, and birthdays from photos
 
-Done in one pull request. Left for when task 3 is merged: move "Find faces" on "Your photos" into its list, and add "faces" to
-what `GET /api/library/again` lists (`FACES_VERSION` and `FACES_DONE_KEY` in `src/people.rs`).
+Done, in `src/people.rs`. When finding faces gets better, raise `FACES_VERSION` there.
 
 ### [ ] 8. People in trips, and optional names in captions
 

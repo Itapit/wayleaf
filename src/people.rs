@@ -7,7 +7,6 @@
 //! or looked at again.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Mutex;
 
 use anyhow::{anyhow, bail, ensure, Context, Result};
@@ -21,6 +20,7 @@ use smriti::services::face_processor::{regroup, FaceProcessingStage, FaceProcess
 use smriti::services::same_person;
 use smriti::services::thumbnail::ThumbnailSize;
 
+use crate::again::StepState;
 use crate::ai::files;
 use crate::engine::{Library, Photo};
 use crate::jobs::Handle;
@@ -239,6 +239,15 @@ pub fn faces_state(library: &Library) -> Result<FacesState> {
         left,
         with_faces,
         better: looked && done.as_deref().unwrap_or("1") != FACES_VERSION,
+    })
+}
+
+/// For the list of what can be read again.
+pub fn step(library: &Library) -> Result<StepState> {
+    Ok(StepState {
+        id: "faces",
+        outdated: faces_state(library)?.better,
+        unfinished: library.get_meta(FACES_AGAIN_KEY).as_deref() == Some(FACES_VERSION),
     })
 }
 
@@ -594,7 +603,8 @@ pub fn different(library: &Library, a: i64, b: i64) -> Result<()> {
 
 struct Undo {
     token: u64,
-    root: PathBuf,
+    /// Faces have other numbers in another index.
+    library: String,
     faces: Vec<(FaceSnapshot, Option<FaceState>)>,
 }
 
@@ -637,7 +647,7 @@ pub fn not_them(library: &Library, id: i64, photo: i64) -> Result<TakenOut> {
     let token = kept.last().map_or(1, |u| u.token + 1);
     kept.push(Undo {
         token,
-        root: library.root.clone(),
+        library: library.id.clone(),
         faces,
     });
     let excess = kept.len().saturating_sub(50);
@@ -655,7 +665,7 @@ pub fn them_after_all(library: &Library, token: u64) -> Result<()> {
     let mut kept = UNDO.lock().unwrap_or_else(|e| e.into_inner());
     let at = kept
         .iter()
-        .position(|u| u.token == token && u.root == library.root)
+        .position(|u| u.token == token && u.library == library.id)
         .context("That can't be taken back any more")?;
     for (before, after) in &kept[at].faces {
         ensure!(

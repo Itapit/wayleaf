@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { photo, type Crop, type TripPhoto } from "../lib/api";
+  import type { Crop, TripPhoto } from "../lib/api";
+  import { photo } from "../lib/app.svelte";
   import { drag, shape } from "../lib/order";
   import Dialog from "./Dialog.svelte";
   let { p, done, close }: { p: TripPhoto; done: (crop: Crop | null) => void; close: () => void } = $props();
