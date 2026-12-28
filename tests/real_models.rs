@@ -60,6 +60,8 @@ async fn the_caption_model_writes_captions() {
             app: app.clone(),
             trip: id.clone(),
             language: language.into(),
+            photo: None,
+            rewrite: true,
         };
         let (pen, used) = local::wake(&app.paths, None, language, &job).await.unwrap();
         assert_eq!(used, size);
@@ -67,7 +69,7 @@ async fn the_caption_model_writes_captions() {
         let n = writer
             .with_local(
                 &app.library().unwrap(),
-                pen,
+                async || Ok(pen),
                 async || Local::tongue(&app.paths, used, &job).await,
                 &job,
             )

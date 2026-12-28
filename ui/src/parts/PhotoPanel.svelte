@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Size } from "../lib/api";
+  import { ask, type Settings, type Size } from "../lib/api";
   import { added, aspect, type Editing } from "../lib/editing.svelte";
   import { app } from "../lib/app.svelte";
   import { find, move } from "../lib/order";
@@ -7,13 +7,29 @@
   import Cropper from "./Cropper.svelte";
   import Framed from "./Framed.svelte";
   import Icon from "./Icon.svelte";
+  import Working from "./Working.svelte";
   let { editing, id, select }: { editing: Editing; id: number; select: (id: number | null) => void } = $props();
 
   const spot = $derived(find(editing.trip.days, id));
   const p = $derived(spot && editing.trip.days[spot.day]!.photos[spot.index]!);
+  const job = $derived(app.running("captions", editing.trip.id));
+  let settings = $state<Settings | null>(null);
   let cropping = $state(false);
+  void app.attempt(async () => (settings = await ask<Settings>("settings")));
+
   const sizes: [Size, string][] = [["auto", "Fits in"], ["wide", "Full width"], ["small", "Small"]];
   const from = { you: "", local: "Written by the model on this computer", claude: "Written by Claude", facts: "Put together from the place and time" };
+  const yours = $derived(!!p?.caption && p.caption_by === "you");
+  const canClaude = $derived(
+    !!p && editing.trip.external.allowed && !!settings?.claude && editing.trip.external.approved.includes(p.id),
+  );
+
+  async function writeCaption(kind: "local" | "claude" | "facts") {
+    if (!p) return;
+    await editing.save();
+    if (editing.saving !== "saved") return;
+    await app.attempt(() => ask(`trips/${editing.trip.id}/captions`, { with: kind, photo: p.id }));
+  }
 
   function go(by: number) {
     const all = editing.trip.days.flatMap((d) => d.photos);
@@ -61,9 +77,40 @@
 
   <label>
     <span class="label">Caption</span>
-    <textarea class="field" rows="2" dir="auto" maxlength="400" bind:value={p.caption} oninput={() => { p.caption_by = "you"; editing.changed(); }}></textarea>
+    <textarea
+      class="field"
+      rows="2"
+      dir="auto"
+      maxlength="400"
+      bind:value={p.caption}
+      oninput={() => {
+        p.caption_by = p.caption.trim() ? "you" : null;
+        editing.changed();
+      }}
+    ></textarea>
   </label>
   {#if p.caption && p.caption_by && from[p.caption_by]}<p class="quiet by">{from[p.caption_by]}. Edit it to make it yours.</p>{/if}
+
+  {#if job}
+    <div class="caption-job"><Working {job} /></div>
+  {:else if !yours && !p.missing && settings}
+    <div class="caption-actions">
+      {#if settings.models.pen.installed}
+        <button class="button small" onclick={() => writeCaption("local")}>
+          <Icon name="wand" size={16} />{p.caption ? "Write again" : "Write a caption"}
+        </button>
+      {:else}
+        <button class="button small" onclick={() => writeCaption("facts")}>
+          <Icon name="wand" size={16} />{p.caption ? "Fill in again" : "Fill in place and time"}
+        </button>
+      {/if}
+      {#if canClaude}
+        <button class="button small" onclick={() => writeCaption("claude")}>
+          {p.caption ? "Ask Claude again" : "Write with Claude"}
+        </button>
+      {/if}
+    </div>
+  {/if}
 
   <fieldset>
     <legend class="label">In the collage</legend>
@@ -112,6 +159,19 @@
   .by {
     margin-top: 0.3rem;
     font-size: 0.875rem;
+  }
+  .caption-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.55rem;
+  }
+  .caption-actions .small {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.875rem;
+  }
+  .caption-job {
+    margin-top: 0.55rem;
   }
   fieldset {
     margin: 1.1rem 0;

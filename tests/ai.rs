@@ -30,6 +30,8 @@ fn writer(app: &App, trip: &Value) -> Writer {
         app: app.clone(),
         trip: trip["id"].as_str().unwrap().into(),
         language: "English".into(),
+        photo: None,
+        rewrite: false,
     }
 }
 
@@ -106,6 +108,56 @@ async fn model() -> (Local, Arc<Mutex<Vec<Value>>>) {
     (Local::at(&url, "k"), asked)
 }
 
+/// A simple stand-in model that always replies with clean captions and can
+/// trigger a hook (such as stopping a job) on each request.
+async fn scripted_model(
+    caption_fn: impl Fn(usize) -> String + Send + Sync + 'static,
+    translate_fn: impl Fn(usize, &str) -> String + Send + Sync + 'static,
+) -> (Local, Arc<Mutex<usize>>, Arc<Mutex<usize>>) {
+    let seen_ask = Arc::new(Mutex::new(0usize));
+    let seen_tr = Arc::new(Mutex::new(0usize));
+    let cap_fn = Arc::new(caption_fn);
+    let tr_fn = Arc::new(translate_fn);
+    let ask_count = seen_ask.clone();
+    let answer = move |axum::Json(_body): axum::Json<Value>| {
+        let ask_count = ask_count.clone();
+        let cap_fn = cap_fn.clone();
+        async move {
+            let n = {
+                let mut g = ask_count.lock().unwrap();
+                *g += 1;
+                *g
+            };
+            let text = cap_fn(n);
+            axum::Json(
+                json!({ "choices": [{ "finish_reason": "stop", "message": { "content": text } }] }),
+            )
+        }
+    };
+    let tr_count = seen_tr.clone();
+    let translate = move |axum::Json(body): axum::Json<Value>| {
+        let tr_count = tr_count.clone();
+        let tr_fn = tr_fn.clone();
+        async move {
+            let n = {
+                let mut g = tr_count.lock().unwrap();
+                *g += 1;
+                *g
+            };
+            let prompt = body["prompt"].as_str().unwrap_or("");
+            let text = tr_fn(n, prompt);
+            axum::Json(json!({ "content": text, "stop_type": "word" }))
+        }
+    };
+    let router = axum::Router::new()
+        .route("/v1/chat/completions", axum::routing::post(answer))
+        .route("/completion", axum::routing::post(translate));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    (Local::at(&url, "k"), seen_ask, seen_tr)
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_local_model_leaves_your_words_alone() {
     let (app, _home) = common::app().await;
@@ -127,7 +179,7 @@ async fn the_local_model_leaves_your_words_alone() {
     let n = writer(&app, &trip)
         .with_local(
             &app.library().unwrap(),
-            model,
+            async || Ok(model),
             async || panic!("English needs no translator"),
             &Handle::quiet(),
         )
@@ -161,7 +213,7 @@ async fn hebrew_goes_by_way_of_english() {
     let n = write
         .with_local(
             &app.library().unwrap(),
-            pen,
+            async || Ok(pen),
             async || Ok(tongue),
             &Handle::quiet(),
         )
@@ -180,6 +232,240 @@ async fn hebrew_goes_by_way_of_english() {
     assert!(after.photos().all(|p| p.caption != "The old harbour"));
     let first = asked.lock().unwrap()[0].to_string();
     assert!(first.contains("caption in English"), "{first}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_halfway_keeps_hebrew_progress_across_both_phases() {
+    use std::sync::atomic::Ordering;
+
+    let (app, home) = common::app().await;
+    let trip = beach(&app).await;
+    let id = trip["id"].as_str().unwrap();
+    let total = photos(&trip).len();
+    assert!(total >= 4, "need at least 4 photos in beach sample");
+    let library = app.library().unwrap();
+    let drafts_file = home.path().join(format!("Trips/{id}/caption-drafts.json"));
+
+    // Run 1: stop after 2 photos are captioned in English (Phase 1).
+    let job1 = Handle::quiet();
+    let cancel1 = job1.cancel.clone();
+    let (pen1, asked1, _) = scripted_model(
+        move |n| {
+            if n == 2 {
+                cancel1.store(true, Ordering::Relaxed);
+            }
+            format!("Quiet boats along the stone pier number {n}")
+        },
+        |_, _| unreachable!(),
+    )
+    .await;
+    let mut write = writer(&app, &trip);
+    write.language = "Hebrew".into();
+    let err = write
+        .with_local(
+            &library,
+            async || Ok(pen1),
+            async || panic!("translator must not wake when stopped in Phase 1"),
+            &job1,
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("Stopped"), "{err}");
+    assert_eq!(*asked1.lock().unwrap(), 2);
+    assert!(
+        drafts_file.exists(),
+        "finished English drafts must be kept on disk"
+    );
+
+    // Run 2: resume, finish Phase 1 without re-asking the first 2 photos,
+    // then stop after 2 translations in Phase 2.
+    let job2 = Handle::quiet();
+    let cancel2 = job2.cancel.clone();
+    let (pen2, asked2, _) = scripted_model(
+        |n| format!("Warm stone street after rain number {n}"),
+        |_, _| unreachable!(),
+    )
+    .await;
+    let (tongue2, _, translated2) = scripted_model(
+        |_| unreachable!(),
+        move |n, _| {
+            if n == 2 {
+                cancel2.store(true, Ordering::Relaxed);
+            }
+            "סירות שקטות ליד הרציף בבוקר".into()
+        },
+    )
+    .await;
+    let err = write
+        .with_local(&library, async || Ok(pen2), async || Ok(tongue2), &job2)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("Stopped"), "{err}");
+    // Only the remaining (total - 2) photos ran through the vision model.
+    assert_eq!(*asked2.lock().unwrap(), total - 2);
+    assert_eq!(*translated2.lock().unwrap(), 2);
+    let mid = app.trips.load(id).unwrap();
+    let translated_so_far = mid
+        .photos()
+        .filter(|p| p.caption == "סירות שקטות ליד הרציף בבוקר")
+        .count();
+    assert_eq!(translated_so_far, 2);
+    assert!(
+        drafts_file.exists(),
+        "remaining English drafts stay on disk"
+    );
+
+    // Run 3: resume again — all remaining photos already have English drafts,
+    // so the vision model does NOT even wake, and only the rest are translated.
+    let (tongue3, _, translated3) = scripted_model(
+        |_| unreachable!(),
+        |_, _| "סמטאות אבן חמות לאחר הגשם".into(),
+    )
+    .await;
+    let n = write
+        .with_local(
+            &library,
+            async || panic!("vision model must not wake when all remaining drafts exist"),
+            async || Ok(tongue3),
+            &Handle::quiet(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(n, total - 2);
+    assert_eq!(*translated3.lock().unwrap(), total - 2);
+    assert!(
+        !drafts_file.exists(),
+        "drafts file is cleaned up when finished"
+    );
+    let done = app.trips.load(id).unwrap();
+    assert!(done
+        .photos()
+        .all(|p| !p.caption.is_empty() && p.caption_by == Some(wayleaf::trips::By::Local)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn second_run_skips_model_captions_unless_asked_and_single_photo_regenerates() {
+    let (app, _home) = common::app().await;
+    let trip = beach(&app).await;
+    let id = trip["id"].as_str().unwrap();
+    let library = app.library().unwrap();
+    let all = photos(&trip);
+    let yours_id = all[0]["id"].as_i64().unwrap();
+    let target_id = all[1]["id"].as_i64().unwrap();
+    let untouched_id = all[2]["id"].as_i64().unwrap();
+
+    // Mark photo 0 as written by the person.
+    app.trips
+        .change(id, None, |t| {
+            let p = t.photos_mut().find(|p| p.photo.id == yours_id).unwrap();
+            p.caption = "My own line".into();
+            p.caption_by = Some(wayleaf::trips::By::You);
+            Ok(())
+        })
+        .unwrap();
+
+    // First run captions all remaining photos.
+    let (pen1, asked1, _) = scripted_model(
+        |_| "Small boats beside the old quay".into(),
+        |_, _| String::new(),
+    )
+    .await;
+    let n = writer(&app, &trip)
+        .with_local(
+            &library,
+            async || Ok(pen1),
+            async || panic!("English needs no translator"),
+            &Handle::quiet(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(n, all.len() - 1);
+    assert_eq!(*asked1.lock().unwrap(), all.len() - 1);
+
+    // Second run with default settings skips every photo that already has a
+    // model-written caption and does not even wake the model.
+    let n2 = writer(&app, &trip)
+        .with_local(
+            &library,
+            async || panic!("second run must skip already model-captioned photos"),
+            async || panic!("English needs no translator"),
+            &Handle::quiet(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(n2, 0);
+
+    // Regenerating one photo asks the model only for that photo and replaces
+    // its caption without touching the others.
+    let (pen_one, asked_one, _) = scripted_model(
+        |_| "Blue shutters over a quiet lane".into(),
+        |_, _| String::new(),
+    )
+    .await;
+    let mut single = writer(&app, &trip);
+    single.photo = Some(target_id);
+    let n_one = single
+        .with_local(
+            &library,
+            async || Ok(pen_one),
+            async || panic!("English needs no translator"),
+            &Handle::quiet(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(n_one, 1);
+    assert_eq!(*asked_one.lock().unwrap(), 1);
+    let after_one = app.trips.load(id).unwrap();
+    assert_eq!(after_one.photo(yours_id).unwrap().caption, "My own line");
+    assert_eq!(
+        after_one.photo(target_id).unwrap().caption,
+        "Blue shutters over a quiet lane"
+    );
+    assert_eq!(
+        after_one.photo(untouched_id).unwrap().caption,
+        "Small boats beside the old quay"
+    );
+
+    // Explicitly asking to rewrite replaces every model-written caption while
+    // still leaving the person's own caption alone.
+    let (pen_all, asked_all, _) = scripted_model(
+        |_| "Late sun across the harbour wall".into(),
+        |_, _| String::new(),
+    )
+    .await;
+    let mut rewrite = writer(&app, &trip);
+    rewrite.rewrite = true;
+    let n_all = rewrite
+        .with_local(
+            &library,
+            async || Ok(pen_all),
+            async || panic!("English needs no translator"),
+            &Handle::quiet(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(n_all, all.len() - 1);
+    assert_eq!(*asked_all.lock().unwrap(), all.len() - 1);
+    let after_all = app.trips.load(id).unwrap();
+    assert_eq!(after_all.photo(yours_id).unwrap().caption, "My own line");
+    assert_eq!(
+        after_all.photo(target_id).unwrap().caption,
+        "Late sun across the harbour wall"
+    );
+    assert_eq!(
+        after_all.photo(untouched_id).unwrap().caption,
+        "Late sun across the harbour wall"
+    );
+
+    // The HTTP endpoint refuses to overwrite a person's own caption on a single photo.
+    let (status, _) = send(
+        &app,
+        "POST",
+        &format!("/api/trips/{id}/captions"),
+        serde_json::to_vec(&json!({ "with": "facts", "photo": yours_id })).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -301,6 +587,57 @@ async fn claude_sees_only_approved_photos() {
     let log = std::fs::read_to_string(home.path().join(format!("Trips/{id}/sent-to-claude.txt")))
         .unwrap();
     assert_eq!(log.lines().count(), 2);
+
+    // Second run without rewrite skips photos Claude already captioned.
+    assert_eq!(
+        write
+            .with_claude(&library, &claude, &Handle::quiet())
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(mock.requests().len(), 1);
+
+    // Single-photo regeneration refuses an unapproved photo and works for an approved one.
+    let unapproved_id = all[2]["id"].as_i64().unwrap();
+    let mut bad_one = writer(&app, &trip);
+    bad_one.photo = Some(unapproved_id);
+    assert!(bad_one
+        .with_claude(&library, &claude, &Handle::quiet())
+        .await
+        .is_err());
+    assert_eq!(mock.requests().len(), 1);
+
+    let approved_id = all[0]["id"].as_i64().unwrap();
+    let mut good_one = writer(&app, &trip);
+    good_one.photo = Some(approved_id);
+    let fresh = json!({
+        "id": "msg_2", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
+        "content": [{ "type": "text", "text": json!({ "captions": ["Quiet water before dusk"], "story": "Should not touch day." }).to_string() }],
+        "stop_reason": "end_turn", "stop_sequence": null,
+        "usage": { "input_tokens": 1, "output_tokens": 1 }
+    });
+    mock.push_json(200, fresh.to_string());
+    assert_eq!(
+        good_one
+            .with_claude(&library, &claude, &Handle::quiet())
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(mock.requests().len(), 2);
+    let after_one = app.trips.load(id).unwrap();
+    assert_eq!(
+        after_one.photo(approved_id).unwrap().caption,
+        "Quiet water before dusk"
+    );
+    assert_eq!(
+        after_one
+            .photo(all[1]["id"].as_i64().unwrap())
+            .unwrap()
+            .caption,
+        "Boats at rest"
+    );
 
     // Switching it off takes the approvals back.
     let off = ask(

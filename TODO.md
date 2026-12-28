@@ -179,7 +179,7 @@ alone.
 
 **Check:** tests for a Hebrew trip with an English title and vice versa, and backward compatibility with older `trip.json`.
 
-### [ ] 12. Captions you can steer
+### [x] 12. Captions you can steer
 
 - **Do:** let one photo's caption be written again from the photo panel. Skip photos that already have a model-written
   caption unless asked. Keep finished work when a Hebrew caption job is stopped (`with_local` in `src/ai/captions.rs`
