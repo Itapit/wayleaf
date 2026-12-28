@@ -12,7 +12,20 @@ now:** Claude and Vercel wait in part 6.
 
 **How to work through it.** Take the first task that isn't ticked and has no open pull request or thread working on it. Read
 the code it names, check that what it says is still true, and make a short plan. Build it with tests, look at the result in a
-browser yourself, then open one pull request that also ticks the task here and updates PROGRESS.md.
+browser yourself, then open one pull request that also ticks the task here.
+
+**What can be worked on at the same time.** One task from each row, never two from the same row, because they change the same
+files. Add a new task to a row when you add it to the list.
+
+| Area | Tasks | Files they share |
+| --- | --- | --- |
+| Finding trips, and the first page | 6 | `src/found.rs`, `src/api/library.rs`, `Home.svelte` |
+| What goes into a trip, and its editor | 8, 11, 12, 13, 16 | `src/story/`, `src/trips/`, `src/ai/captions.rs`, `Editor.svelte`, `TripPanel.svelte` |
+| How a site looks | 9, 10 | `src/site/` |
+| Running the models | 14, 15 | `src/ai/local.rs`, `src/ai/files.rs`, `Settings.svelte` |
+
+Tasks that cross rows: 8 and 11 also change `src/site/`, so not beside 9 or 10. 13 and 16 also change `src/ai/` and Settings,
+so not beside 14 or 15.
 
 **Every task is done when** its own check below passes, and so do these, as in `.github/workflows/test.yml`:
 
@@ -104,7 +117,7 @@ that day. This is a likely cause of the unrelated photos in the owner's trips. T
 
 ## Part 2: Trips that are really trips
 
-If Itamar has pasted a library report, its numbers are in PROGRESS.md: fit the limits below to them. If not, don't wait.
+If Itamar has pasted a library report, its numbers are here: fit the limits below to them. If not, don't wait.
 
 ### [ ] 5. Better trips
 
@@ -198,7 +211,7 @@ to match (`Computer` in `src/ai/local.rs`), and fall back cleanly to CPU if GPU 
 ### [ ] 15. Try the medium and large caption models
 
 Add Hebrew to `ui/e2e/portable.ts` and let `tests/real_models.rs` take a size. **Ask first** before downloading the 4.3 to
-7.2 GB models and translators to the owner's computer. Record timing and quality in `PROGRESS.md`.
+7.2 GB models and translators to the owner's computer. Record timing and quality in `DECISIONS.md`.
 
 ### [ ] 16. A cover suggested by the large model
 
