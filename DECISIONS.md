@@ -33,6 +33,15 @@ search on 27 December 2026; not a trademark search).
 - **The app answers only its own page.** It listens on 127.0.0.1, and each start makes a new key that only the page it
   opened has, so another website can't ask it for photos.
 
+## When a photo was taken
+
+- **A file's time is no date.** Smriti falls back to it, but it is often the day a photo was copied. Such photos are under "No
+  date" and in no found trip, unless the file's time is in the month its folder is named after (`2019/07`, `2019/July`).
+- **Smriti's index isn't changed for this.** Wayleaf reads it through a view (`src/dates.rs`), which Smriti's trip finder sees
+  too. `Library::dated` is for everything about dates, `Library::conn` for the rest.
+- **The folder's month is a hint, not a date.** It shows on the photo and is offered first when asking for a day.
+- **Details from a Google Takeout stay** when all photos are read again: they aren't in the files.
+
 ## The editor
 
 - **Every change saves itself**, with undo and redo. Two windows can't overwrite each other: the one that is behind is told.

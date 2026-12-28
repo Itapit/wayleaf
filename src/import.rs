@@ -339,7 +339,9 @@ pub fn save_layout(library: &Library, layout: FolderLayout) -> Result<()> {
 pub fn extract_capture_date(path: &Path) -> Option<NaiveDate> {
     let meta = smriti::services::exif_extractor::ExifExtractor::extract(path);
     match meta.date_taken_source.as_deref() {
-        Some("exif" | "exif_digitized" | "filename") => meta.date_taken.map(|dt| dt.date_naive()),
+        Some("exif" | "exif_digitized" | "filename" | "file_meta") => {
+            meta.date_taken.map(|dt| dt.date_naive())
+        }
         _ => None,
     }
 }
@@ -751,6 +753,10 @@ fn finalize_staged(
 ) -> Result<StagedFile> {
     let date = extract_capture_date(staged_path);
     let duplicate_photo_id = find_existing_by_content_hash(library, &content_hash, size)?;
+
+    // The library may know more than the file does.
+    let known = duplicate_photo_id.and_then(|id| library.photos(&[id]).ok()?.pop()?.taken);
+    let date = known.map(|t| t.date()).or(date);
 
     let stored = if duplicate_photo_id.is_some() {
         // Already in the library: drop the staged copy right away.

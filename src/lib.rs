@@ -3,6 +3,7 @@
 pub mod ai;
 pub mod api;
 pub mod app;
+pub mod dates;
 pub mod engine;
 pub mod geo;
 pub mod gpx;

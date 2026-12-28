@@ -108,6 +108,8 @@ export interface Photo {
   path: string;
   hash: string;
   taken: string | null;
+  /** Without a date: the month its folder is for, "2019-07". */
+  folder_month?: string;
   lat: number | null;
   lon: number | null;
   alt: number | null;

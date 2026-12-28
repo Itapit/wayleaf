@@ -85,7 +85,7 @@ heading, each with what it does, how long it may take, progress and Stop. A stop
   people. After a fresh start, wrong places are right, old small copies don't turn up as photos, a trip keeps its cover while
   the numbers overlap, and going back brings back the names.
 
-### [ ] 4. Dates that are only a guess
+### [x] 4. Dates that are only a guess
 
 When a photo has no date of its own, Smriti uses the file's time (`date_taken_source` is `mtime`), often the day it was copied
 or backed up. So "No date" is nearly always 0, the "No date" list is empty, and such photos land in whatever trip was going on
