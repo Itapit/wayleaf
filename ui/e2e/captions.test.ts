@@ -32,7 +32,7 @@ test("nothing offers places and times as captions, only the model", async () => 
   assert.equal(await page.getByRole("button", { name: /Write/ }).count(), 0);
 });
 
-test("your own words are on the site, and stay when captions are written", async () => {
+test("your own words are on the site, and what Wayleaf wrote becomes yours when edited", async () => {
   const { page } = app;
   await page.locator('[data-day="0"] [data-index]').first().click();
   await page.getByLabel("Caption").fill("Our morning coffee");
@@ -40,8 +40,12 @@ test("your own words are on the site, and stay when captions are written", async
   await page.frameLocator("main iframe").getByText("Our morning coffee").waitFor();
   await page.getByRole("button", { name: "Trip", exact: true }).click();
 
-  await api(`trips/${trip}/captions`, { with: "facts", rewrite: true });
-  await page.locator(".caption").filter({ hasText: "Chania" }).first().waitFor();
+  // As the model leaves it.
+  const saved = await api(`trips/${trip}`, null, "GET");
+  Object.assign(saved.days[0].photos[1], { caption: "Boats by the wall", caption_by: "local" });
+  await api(`trips/${trip}`, saved, "PUT");
+  await page.reload();
+  await page.locator(".caption").filter({ hasText: "Boats by the wall" }).waitFor();
   await page.locator(".caption").filter({ hasText: "Our morning coffee" }).waitFor();
   // One that Wayleaf wrote says so, and becomes yours when edited.
   await page.locator('[data-day="0"] [data-index]').nth(1).click();

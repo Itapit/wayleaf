@@ -68,7 +68,7 @@ fn writer(app: &App, trip: &Value) -> Writer {
 /// Who the model was told is in the photo.
 fn told(prompt: &str) -> Option<String> {
     let rest = prompt.split("People in it: ").nth(1)?;
-    Some(rest.split(" (").next()?.to_string())
+    Some(rest.split([' ', '.']).next()?.to_string())
 }
 
 /// A caption that passes, another one each time.
@@ -117,15 +117,15 @@ async fn model(
     let answer = move |axum::Json(body): axum::Json<Value>| {
         let (kept, fns) = (kept.clone(), fns.clone());
         async move {
+            // A photo comes as a list with a picture, a translation as words.
             let content = &body["messages"][0]["content"];
-            let words = content
-                .as_array()
-                .unwrap()
-                .iter()
-                .find_map(|c| c["text"].as_str())
-                .unwrap()
-                .to_string();
-            let text = if content.as_array().unwrap().len() == 2 {
+            let picture = content.as_array();
+            let words = match picture {
+                Some(parts) => parts.iter().find_map(|c| c["text"].as_str()).unwrap(),
+                None => content.as_str().unwrap(),
+            }
+            .to_string();
+            let text = if picture.is_some() {
                 let mut all = kept.captions.lock().unwrap();
                 all.push(words.clone());
                 fns.0(&words, all.len())
@@ -213,7 +213,7 @@ async fn a_few_captions_a_day_with_the_right_names() {
             assert!(caption.starts_with(&name), "{caption}");
         }
     }
-    let asked = asked.captions.lock().unwrap();
+    let asked = asked.captions.lock().unwrap().clone();
     assert!(
         asked.iter().all(|q| !q.contains("Rina")),
         "a name of someone who isn't there"
@@ -223,7 +223,6 @@ async fn a_few_captions_a_day_with_the_right_names() {
         .iter()
         .any(|q| q.contains("Already written for this day:")));
     // A second run has nothing left to say, and doesn't wake the model.
-    drop(asked);
     let again = writer(&app, &trip)
         .with_local(
             &app.library().unwrap(),
@@ -351,27 +350,31 @@ async fn one_photo_is_written_when_asked() {
         .map(|p| p.photo.id)
         .find(|id| !before.contains_key(id))
         .unwrap();
-    for target in [bare, *before.keys().next().unwrap()] {
+    let had = *before.keys().next().unwrap();
+    for (target, does) in [
+        (bare, "dances on a table"),
+        (had, "sings through a paper cup"),
+    ] {
         let mut single = writer(&app, &trip);
         single.photo = Some(target);
-        let new = |q: &str, _| format!("{} dances on a table", told(q).unwrap_or("A cat".into()));
+        let new = move |q: &str, _| format!("{} {does}", told(q).unwrap_or("A cat".into()));
         let (pen, asked) = model(new, |_, _| unreachable!()).await;
-        // Two of them can be on one day, and then the second is refused.
-        let day_has = load(&app, &trip).days.iter().any(|d| {
-            d.photos.iter().any(|p| p.photo.id == target)
-                && d.photos
-                    .iter()
-                    .any(|p| p.caption.ends_with("dances on a table"))
-        });
-        let wrote = write(&single, pen).await;
-        assert_eq!(wrote.is_ok(), !day_has, "{wrote:?}");
-        assert_eq!(asked.photos(), if day_has { 3 } else { 1 });
-        let after = captions(&load(&app, &trip));
-        assert_eq!(after[&target].ends_with("dances on a table"), !day_has);
-        for (id, caption) in before.iter().filter(|(id, _)| ![bare, target].contains(id)) {
-            assert_eq!(&after[id], caption);
-        }
+        assert_eq!(write(&single, pen).await.unwrap(), 1);
+        assert_eq!(asked.photos(), 1);
+        assert!(captions(&load(&app, &trip))[&target].ends_with(does));
     }
+    let after = captions(&load(&app, &trip));
+    for (id, caption) in before.iter().filter(|(id, _)| **id != had) {
+        assert_eq!(&after[id], caption);
+    }
+    // When nothing good comes, it says so and the old one stays.
+    let mut single = writer(&app, &trip);
+    single.photo = Some(had);
+    let (pen, asked) = model(|_, _| ":[{".into(), |_, _| unreachable!()).await;
+    let error = write(&single, pen).await.unwrap_err();
+    assert!(error.to_string().contains("no good caption"), "{error}");
+    assert_eq!(asked.photos(), 3);
+    assert_eq!(captions(&load(&app, &trip)), after);
 
     // One's own caption can't be replaced this way, and places and times
     // aren't offered any more.
@@ -552,7 +555,7 @@ async fn the_caption_model_is_chosen_or_automatic() {
     let bytes = s["models"]["pen"]["bytes"].as_u64().unwrap();
     assert!(bytes > 7_000_000_000);
     let s = set(json!({ "language": "Hebrew" })).await;
-    assert!(s["models"]["pen"]["bytes"].as_u64().unwrap() > bytes + 7_000_000_000);
+    assert!(s["models"]["pen"]["bytes"].as_u64().unwrap() > bytes + 5_000_000_000);
     let s = set(json!({ "caption_model": "automatic" })).await;
     assert_eq!(s["caption_model"], Value::Null);
     assert_eq!(s["models"]["size"], s["models"]["fits"]);

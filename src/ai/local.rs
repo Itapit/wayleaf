@@ -100,8 +100,9 @@ impl Computer {
     /// The best size this computer runs well.
     pub fn fits(&self, language: &str) -> Size {
         let holds = |size: Size| size.memory(language) + OTHERS <= self.memory;
-        // The large one is slow without many cores.
-        if self.cores >= 8 && self.memory >= 24_000_000_000 && holds(Size::Large) {
+        // The large one is many small experts, a few at work at a time. So it is
+        // as quick as the medium one, once it fits.
+        if holds(Size::Large) {
             Size::Large
         } else if holds(Size::Medium) {
             Size::Medium
@@ -492,10 +493,10 @@ mod tests {
     fn the_size_fits_the_computer() {
         for (memory, cores, english, hebrew) in [
             (8, 4, Size::Small, Size::Small),
-            (12, 6, Size::Medium, Size::Small),
+            (12, 6, Size::Medium, Size::Medium),
             (16, 4, Size::Medium, Size::Medium),
             (17, 16, Size::Medium, Size::Medium),
-            (34, 4, Size::Medium, Size::Medium),
+            (25, 4, Size::Large, Size::Large),
             (34, 8, Size::Large, Size::Large),
         ] {
             let c = computer(memory, memory, cores);
@@ -539,10 +540,13 @@ mod tests {
         let (_dir, both) = drive(&[Size::Small, Size::Medium]);
         let has = |f: &File| both.ai().join(f.name).is_file();
         std::fs::write(both.ai().join("notes.txt"), b"x").unwrap();
+        // From an older Wayleaf.
+        let older = both.ai().join("gemma-4-E4B_q4_0-it.gguf");
+        std::fs::write(&older, b"x").unwrap();
         assert_eq!(unused(&both, Size::Medium), 3);
         remove_unused(&both, Size::Medium).unwrap();
         assert!(ready(&both, Size::Medium, "Hebrew"));
-        assert!(!has(&SMALL.pen) && !has(&SMALL.eyes) && !has(&SMALL.tongue));
+        assert!(!has(&SMALL.pen) && !has(&SMALL.eyes) && !older.exists());
         assert!(both.ai().join("notes.txt").exists());
     }
 }

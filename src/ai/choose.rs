@@ -95,7 +95,9 @@ fn from_day(
     anew: bool,
     ends: &[Option<i64>],
 ) -> Vec<i64> {
-    let written = |p: &TripPhoto| stays(p) || (!anew && !p.caption.is_empty());
+    // One that was being written again when it was stopped isn't done yet.
+    let begun = |p: &TripPhoto| first.contains(&p.photo.id);
+    let written = |p: &TripPhoto| stays(p) || (!anew && !p.caption.is_empty() && !begun(p));
     let mut told: Vec<&TripPhoto> = day.photos.iter().filter(|p| written(p)).collect();
     let mut chosen = Vec::new();
     while told.len() < most(day.photos.len()) {

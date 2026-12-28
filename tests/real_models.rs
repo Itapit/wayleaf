@@ -59,13 +59,18 @@ async fn the_visual_model_knows_a_beach() {
     assert!(library.steps().iter().all(|s| !s.outdated && !s.unfinished));
 }
 
-/// 7 GB, into a folder that is gone afterwards.
+/// 9 GB, into a folder that is gone afterwards. `WAYLEAF_SIZE` takes medium
+/// or large instead of small, for a computer that has room for it.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "downloads 7 GB"]
+#[ignore = "downloads 9 GB"]
 async fn the_caption_model_writes_captions() {
     let (app, _home) = common::app().await;
     let job = Handle::quiet();
-    let size = Size::Small;
+    let size = match std::env::var("WAYLEAF_SIZE").as_deref() {
+        Ok("medium") => Size::Medium,
+        Ok("large") => Size::Large,
+        _ => Size::Small,
+    };
     local::install(&app.paths, size, "Hebrew", &job)
         .await
         .unwrap();
@@ -86,7 +91,9 @@ async fn the_caption_model_writes_captions() {
             photo: None,
             rewrite: true,
         };
-        let (pen, used) = local::wake(&app.paths, None, language, &job).await.unwrap();
+        let (pen, used) = local::wake(&app.paths, Some(size), language, &job)
+            .await
+            .unwrap();
         assert_eq!(used, size);
         let began = std::time::Instant::now();
         let n = writer
@@ -107,8 +114,12 @@ async fn the_caption_model_writes_captions() {
             }
         }
         assert!(trip.photos().count() > 0, "a trip without photos");
-        // Its own words for most, in the language asked for.
-        assert!(n * 3 >= trip.photos().count() * 2, "{n}");
-        assert!(trip.photos().all(|p| !p.caption.is_empty()));
+        // A few of its own, and nothing under the others.
+        let written = trip.photos().filter(|p| !p.caption.is_empty()).count();
+        assert!(n > 0 && n == written, "{n} of {written}");
+        for day in &trip.days {
+            let n = day.photos.iter().filter(|p| !p.caption.is_empty()).count();
+            assert!(n <= 3, "{n} on {}", day.date);
+        }
     }
 }

@@ -54,6 +54,10 @@ impl Faces {
 
     /// "Dana (on the left), Tal (on the right)", for a model to tell them apart.
     pub fn described(&self) -> String {
+        // Alone in it, there's nobody to mix them up with.
+        if let ([one], 0) = (self.named.as_slice(), self.others) {
+            return one.name.clone();
+        }
         let where_is = |x: f64| match x {
             x if x < 0.38 => "on the left",
             x if x > 0.62 => "on the right",
@@ -134,4 +138,56 @@ pub fn all(library: &Library) -> Result<BTreeSet<String>> {
     )?;
     let names = stmt.query_map([], |r| r.get(0))?;
     Ok(names.collect::<rusqlite::Result<_>>()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn faces(named: &[(&str, f64)], others: usize) -> Faces {
+        Faces {
+            named: named
+                .iter()
+                .map(|(name, x)| Named {
+                    name: name.to_string(),
+                    x: *x,
+                })
+                .collect(),
+            others,
+            others_close: 0,
+        }
+    }
+
+    #[test]
+    fn people_are_told_apart_by_where_they_are() {
+        assert_eq!(faces(&[("Dana", 0.5)], 0).described(), "Dana");
+        assert_eq!(
+            faces(&[("Dana", 0.5)], 1).described(),
+            "Dana (in the middle)"
+        );
+        assert_eq!(
+            faces(&[("Dana", 0.1), ("Tal", 0.3), ("Avi", 0.8)], 0).described(),
+            "Dana (on the left), Tal (to the right of Dana), Avi (on the right)"
+        );
+    }
+
+    #[test]
+    fn a_face_that_was_cut_off_is_not_there() {
+        let crop = Some(Crop {
+            x: 0.5,
+            y: 0.0,
+            w: 0.5,
+            h: 1.0,
+        });
+        assert_eq!(within(crop, 0.2, 0.5), None);
+        assert_eq!(within(crop, 0.75, 0.5), Some(0.5));
+        assert_eq!(within(None, 0.2, 0.5), Some(0.2));
+    }
+
+    #[test]
+    fn a_first_name_is_enough() {
+        let f = faces(&[("Dana Levi", 0.1), ("Tal", 0.8)], 0);
+        assert_eq!(f.said_in("Dana and Tal eat"), ["Dana", "Tal"]);
+        assert_eq!(f.said_in("Dana Levi eats"), ["Dana Levi"]);
+    }
 }

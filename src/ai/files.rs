@@ -139,10 +139,10 @@ pub static MEDIUM: Kit = Kit {
 pub static LARGE: Kit = Kit {
     pen: model!(
         "unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c",
-        "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
-        "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
-        "ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61",
-        22_134_528_992,
+        "Qwen3.6-35B-A3B-UD-IQ4_XS.gguf",
+        "Qwen3.6-35B-A3B-UD-IQ4_XS.gguf",
+        "649d7508507b84638732c4f52c24c8b15843c6dca2f3ff793ae07c14a67ebbb3",
+        17_730_509_792,
         "Downloading the caption model"
     ),
     eyes: model!(

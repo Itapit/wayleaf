@@ -90,7 +90,7 @@ words and captions, photos, route, flights and tickets. A "Full screen" button s
 - If the site isn't made yet, say so where it will be and make it. Publishing stays parked (task 18), out of sight.
 - **Check:** everything the old editor could change can still be changed, with undo. Older trips open.
 
-### [ ] 23. Captions worth reading
+### [x] 23. Captions worth reading
 
 Today each photo is sent alone, the model is told to write only what it sees, and every photo gets a line. It is never told
 who is in it (`question` in `src/ai/captions.rs`). So no caption can name anyone.

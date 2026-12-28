@@ -42,8 +42,8 @@ Finished sites ask search engines to stay away unless you choose otherwise.
 ## Settings worth knowing
 
 - **Visual model** (about 790 MB): sees what photos show, for better picks. Runs on your computer.
-- **Caption model** (4.3, 6.1 or 7.2 GB): writes a line under each photo, on your computer. Wayleaf picks
-  the size that fits it. Hebrew needs a translator too (2.5 or 7.3 GB). Read what it writes before you share a site.
+- **Caption model** (3.4, 6.6 or 18.6 GB): writes a few captions a day, on your computer, with the names you gave
+  people. Wayleaf picks the size that fits it. Hebrew needs a translator too (5.1 GB). Read what it writes before you share a site.
 - **Finding faces** (about 270 MB, from the People page): groups faces into people you can name. Runs on your computer.
 
 ## Work on it
