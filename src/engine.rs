@@ -20,12 +20,16 @@ use smriti::services::geocoding::{GeocodingService, DETAILED_COUNTRY, GEOCODING_
 use smriti::services::journeys::{self, Journey};
 use smriti::services::path_util::safe_join_relative;
 use smriti::services::places::{self, DownloadError, PlacesIndex};
+use smriti::services::semantic::{SemanticImageRunner, SemanticSearchService, SEMANTIC_MODEL_KEY};
 use smriti::services::thumbnail::{ThumbnailService, ThumbnailSize};
 
+use crate::again::Step;
 use crate::jobs::Handle;
 
 pub struct Library {
     pub root: PathBuf,
+    /// Another one for every index: photo numbers mean nothing in the next.
+    pub id: String,
     db: Arc<tokio::sync::Mutex<Database>>,
     /// Reads don't wait for a scan's writes.
     read: Mutex<Connection>,
@@ -79,6 +83,7 @@ pub fn names_outdated(conn: &Connection, current: &str) -> bool {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LibraryStats {
+    pub id: String,
     pub root: String,
     pub photos: i64,
     pub no_date: i64,
@@ -170,7 +175,8 @@ impl Library {
                 root.display()
             )
         })?;
-        if database.needs_schema()? {
+        let new = database.needs_schema()?;
+        if new {
             smriti::db::create_schema(&database.conn)?;
         } else {
             use smriti::db::migrations::{get_schema_version, MAX_KNOWN_SCHEMA_VERSION};
@@ -190,16 +196,57 @@ impl Library {
         for folder in ours {
             leave_out(&database.conn, root, folder)?;
         }
+        // Hidden already, but the Smriti app can be told to look in hidden
+        // folders, and these are full of small copies.
+        for old in crate::again::kept(root) {
+            leave_out(&database.conn, root, &old.folder)?;
+        }
+        let id = smriti::services::cache_location::library_id(&database.conn)?;
 
         let read = smriti::db::open_secondary(&smriti::db::db_path_for(root))?;
         let thumbs = Arc::new(ThumbnailService::new(root, 2.0)?);
+        if new {
+            // Nothing here was read by an older version.
+            for step in Step::ALL {
+                step.note_done(&database.conn)?;
+            }
+        }
+
         Ok(Self {
             root: root.to_path_buf(),
+            id,
             db: Arc::new(tokio::sync::Mutex::new(database)),
             read: Mutex::new(read),
             places: Places::open().map(Mutex::new),
             thumbs,
         })
+    }
+
+    /// Whether this is the only hold on the index, so letting go closes it.
+    pub(crate) fn alone(&self) -> bool {
+        Arc::strong_count(&self.db) == 1
+    }
+
+    /// How often the photos changed, as the engine counts it. Found trips
+    /// are remembered by it and by where the index is.
+    pub(crate) fn revision(&self) -> i64 {
+        self.conn()
+            .query_row(
+                "SELECT revision FROM memories_revision WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0)
+    }
+
+    /// Count on from another index that was in this one's place, so what was
+    /// remembered about that one is never taken for this one.
+    pub(crate) fn count_on_from(&self, revision: i64) -> Result<()> {
+        self.db.blocking_lock().conn.execute(
+            "UPDATE memories_revision SET revision = MAX(revision, ?1) + 1 WHERE id = 1",
+            [revision],
+        )?;
+        Ok(())
     }
 
     pub fn conn(&self) -> MutexGuard<'_, Connection> {
@@ -243,6 +290,7 @@ impl Library {
             )
             .ok();
         LibraryStats {
+            id: self.id.clone(),
             root: self.root.display().to_string(),
             photos,
             no_date,
@@ -268,6 +316,25 @@ impl Library {
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             rusqlite::params![key, value],
         )?;
+        Ok(())
+    }
+
+    /// Whether the Smriti app brought in details from a Google Takeout.
+    pub fn has_takeout(&self) -> bool {
+        self.conn()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM google_takeout_items)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(false)
+    }
+
+    pub fn remove_meta(&self, key: &str) -> Result<()> {
+        self.db
+            .blocking_lock()
+            .conn
+            .execute("DELETE FROM library_meta WHERE key = ?1", [key])?;
         Ok(())
     }
 
@@ -626,7 +693,14 @@ impl Library {
 
         let this = self.clone();
         let watch = job.clone();
-        tokio::task::spawn_blocking(move || this.prepare_photos(&watch)).await??;
+        tokio::task::spawn_blocking(move || {
+            // That also read what a stopped "read all again" had left.
+            if this.under_way(Step::Details).is_some() {
+                this.step_done(Step::Details)?;
+            }
+            this.prepare_photos(&watch)
+        })
+        .await??;
         job.check()?;
         self.clear_places_cache();
         self.note_looked_async().await;
@@ -885,11 +959,15 @@ impl Library {
     }
 
     /// Read dates and places from every present photo file again. Leaves
-    /// favourites, named people and trips alone.
+    /// favourites, named people and trips alone. After a stop, carries on
+    /// with the photos that were left.
     pub async fn reread_all(self: Arc<Self>, job: Handle) -> Result<u64> {
         let this = self.clone();
         let watch = job.clone();
         let present = tokio::task::spawn_blocking(move || -> Result<u64> {
+            if this.under_way(Step::Details).is_some() {
+                return Ok(this.photo_count() as u64);
+            }
             if let Err(e) = Database::backup(&this.root, 1) {
                 tracing::warn!("no backup before reading photos again: {e}");
             }
@@ -929,6 +1007,7 @@ impl Library {
                 }
                 tx.commit()?;
             }
+            this.begin(Step::Details)?;
             Ok(ids.len() as u64)
         })
         .await??;
@@ -952,6 +1031,8 @@ impl Library {
             job.check()?;
         }
 
+        let this = self.clone();
+        tokio::task::spawn_blocking(move || this.step_done(Step::Details)).await??;
         self.clear_places_cache();
         self.note_looked_async().await;
         Ok(present)
@@ -1052,29 +1133,33 @@ impl Library {
     /// installed: scenes and things, for picking photos and telling a beach
     /// week from a city break.
     pub fn look(&self, job: &Handle) -> Result<()> {
-        use smriti::services::{concepts, scenes, semantic::SemanticSearchService};
         if !SemanticSearchService::model_assets_installed() {
             return Ok(());
         }
         let search = SemanticSearchService::new(&self.root);
         let mut conn = smriti::db::open_secondary(&smriti::db::db_path_for(&self.root))?;
+        let (looked, by_another): (bool, bool) = conn.query_row(
+            "SELECT COUNT(*) > 0, COALESCE(SUM(model_key != ?1), 0) > 0
+             FROM semantic_index_state WHERE status = 'indexed'",
+            [SEMANTIC_MODEL_KEY],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if !looked {
+            self.step_done(Step::Look)?;
+        } else if by_another && self.step_outdated(Step::Look) {
+            // A new model has every photo to look at. That can take hours,
+            // so it waits until the person asks for it.
+            return Ok(());
+        }
         let total = search.index_stats(&conn)?.pending;
         if total > 0 {
-            job.step("Looking at photos on this computer", 0, total);
+            job.step(LOOKING, 0, total);
             let mut runner = SemanticSearchService::image_runner().map_err(|e| anyhow!("{e}"))?;
-            let never = AtomicBool::new(false);
             let mut done = 0;
-            loop {
-                job.check()?;
-                let out = search
-                    .index_next_batch(&mut conn, &mut runner, 16, &never)
-                    .map_err(|e| anyhow!("{e}"))?;
-                if out.done {
-                    break;
-                }
-                done += out.processed;
-                job.step("Looking at photos on this computer", done, total);
-            }
+            look_at_waiting(&search, &mut conn, &mut runner, job, |n| {
+                done += n;
+                job.step(LOOKING, done, total);
+            })?;
         }
         let unlabelled: i64 = conn.query_row(
             "SELECT COUNT(*) FROM semantic_index_state s WHERE s.status = 'indexed'
@@ -1083,14 +1168,85 @@ impl Library {
             |r| r.get(0),
         )?;
         if unlabelled > 0 {
-            job.step("Naming what's in them", 0, 0);
-            let mut text = SemanticSearchService::model_runner().map_err(|e| anyhow!("{e}"))?;
-            let scene = scenes::SceneModel::new(&mut text).map_err(|e| anyhow!("{e}"))?;
-            scenes::label_pending(&conn, &search, &scene).map_err(|e| anyhow!("{e}"))?;
-            let concept = concepts::ConceptModel::new(&mut text).map_err(|e| anyhow!("{e}"))?;
-            concepts::label_pending(&conn, &search, &concept).map_err(|e| anyhow!("{e}"))?;
+            name_what_is_seen(&conn, &search, job)?;
         }
         Ok(())
+    }
+
+    /// Look at every photo anew, also those looked at before. What was seen
+    /// in a photo stays until it has been looked at again, and after a stop
+    /// it carries on with the ones that are left.
+    pub fn look_again(&self, job: &Handle) -> Result<u64> {
+        if !crate::ai::eye_ready() {
+            bail!("Wayleaf can't see what photos show yet. Settings has the download for that.");
+        }
+        let search = SemanticSearchService::new(&self.root);
+        let mut runner = SemanticSearchService::image_runner().map_err(|e| anyhow!("{e}"))?;
+        let looked = self.go_over_again(job, |conn, tell| {
+            look_at_waiting(&search, conn, &mut runner, job, tell)
+        })?;
+        let conn = smriti::db::open_secondary(&smriti::db::db_path_for(&self.root))?;
+        conn.execute_batch("BEGIN; DELETE FROM photo_scenes; DELETE FROM photo_concepts; COMMIT;")?;
+        name_what_is_seen(&conn, &search, job)?;
+        self.step_done(Step::Look)?;
+        Ok(looked)
+    }
+
+    /// Hand every photo not looked at since the going over began to `look`,
+    /// a few at a time. `look` does all that are waiting, and says how many.
+    fn go_over_again(
+        &self,
+        job: &Handle,
+        mut look: impl FnMut(&mut Connection, &mut dyn FnMut(u64)) -> Result<()>,
+    ) -> Result<u64> {
+        const LEFT: &str = "FROM semantic_index_state s JOIN photos p ON p.id = s.photo_id
+             WHERE s.model_key = ?1 AND s.status IN ('indexed', 'failed')
+               AND s.updated_at < ?2 AND p.is_trashed = FALSE";
+        let since = match self.under_way(Step::Look) {
+            Some(since) => since,
+            None => self.begin(Step::Look)?,
+        };
+        let mut conn = smriti::db::open_secondary(&smriti::db::db_path_for(&self.root))?;
+        let key = rusqlite::params![SEMANTIC_MODEL_KEY, since];
+        let left: u64 = conn.query_row(&format!("SELECT COUNT(*) {LEFT}"), key, |r| {
+            r.get::<_, i64>(0)
+        })? as u64;
+        let waiting = SemanticSearchService::new(&self.root)
+            .index_stats(&conn)?
+            .pending;
+        let total = (self.photo_count() as u64).max(left + waiting);
+        let mut done = total - left - waiting;
+        job.step(LOOKING, done, total);
+        // By number, so this ends even if the clock was set back.
+        let mut last = 0i64;
+        loop {
+            job.check()?;
+            look(&mut conn, &mut |n| {
+                done += n;
+                job.step(LOOKING, done.min(total), total);
+            })?;
+            let some: Vec<i64> = conn
+                .prepare(&format!(
+                    "SELECT s.photo_id {LEFT} AND s.photo_id > ?3 ORDER BY s.photo_id LIMIT 16"
+                ))?
+                .query_map(rusqlite::params![SEMANTIC_MODEL_KEY, since, last], |r| {
+                    r.get(0)
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let Some(&end) = some.last() else { break };
+            last = end;
+            job.check()?;
+            let tx = conn.transaction()?;
+            for id in &some {
+                tx.execute(
+                    "UPDATE semantic_index_state SET status = 'pending'
+                     WHERE photo_id = ?1 AND model_key = ?2",
+                    rusqlite::params![id, SEMANTIC_MODEL_KEY],
+                )?;
+            }
+            tx.commit()?;
+        }
+        Ok(total)
     }
 
     pub fn close(&self) {
@@ -1098,6 +1254,44 @@ impl Library {
             db.checkpoint_truncate();
         }
     }
+}
+
+const LOOKING: &str = "Looking at photos on this computer";
+
+/// Look at every photo that waits for it. `tell` hears how many were done.
+fn look_at_waiting(
+    search: &SemanticSearchService,
+    conn: &mut Connection,
+    runner: &mut SemanticImageRunner,
+    job: &Handle,
+    mut tell: impl FnMut(u64),
+) -> Result<()> {
+    let never = AtomicBool::new(false);
+    loop {
+        job.check()?;
+        let out = search
+            .index_next_batch(conn, runner, 16, &never)
+            .map_err(|e| anyhow!("{e}"))?;
+        if out.done {
+            return Ok(());
+        }
+        tell(out.processed);
+    }
+}
+
+fn name_what_is_seen(
+    conn: &Connection,
+    search: &SemanticSearchService,
+    job: &Handle,
+) -> Result<()> {
+    use smriti::services::{concepts, scenes};
+    job.step("Naming what's in them", 0, 0);
+    let mut text = SemanticSearchService::model_runner().map_err(|e| anyhow!("{e}"))?;
+    let scene = scenes::SceneModel::new(&mut text).map_err(|e| anyhow!("{e}"))?;
+    scenes::label_pending(conn, search, &scene).map_err(|e| anyhow!("{e}"))?;
+    let concept = concepts::ConceptModel::new(&mut text).map_err(|e| anyhow!("{e}"))?;
+    concepts::label_pending(conn, search, &concept).map_err(|e| anyhow!("{e}"))?;
+    Ok(())
 }
 
 /// The towns of the world, remembering spots already asked about.
@@ -1254,4 +1448,87 @@ fn drives() -> Vec<Folder> {
 /// Stop a scan from outside, for shutting down.
 pub fn stop(cancel: &AtomicBool) {
     cancel.store(true, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A library of photos that were all looked at a while ago.
+    fn looked_at(photos: i64) -> (Library, tempfile::TempDir) {
+        let root = tempfile::tempdir().unwrap();
+        let library = Library::open(root.path(), &[]).unwrap();
+        for id in 1..=photos {
+            let conn = library.conn();
+            conn.execute(
+                "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, media_type)
+                 VALUES (?1, ?1 || '.jpg', ?1 || '.jpg', 'hash' || ?1, 1, 'photo')",
+                [id],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO semantic_index_state (photo_id, model_key, status, updated_at)
+                 VALUES (?1, ?2, 'indexed', '2026-01-01 00:00:00')",
+                rusqlite::params![id, SEMANTIC_MODEL_KEY],
+            )
+            .unwrap();
+        }
+        (library, root)
+    }
+
+    /// Looks at everything that waits, as the model would, and notes which.
+    fn look(conn: &Connection, seen: &mut Vec<i64>) -> u64 {
+        let ids: Vec<i64> = conn
+            .prepare("SELECT photo_id FROM semantic_index_state WHERE status = 'pending'")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        conn.execute(
+            "UPDATE semantic_index_state SET status = 'indexed', updated_at = '2999-01-01 00:00:00'
+             WHERE status = 'pending'",
+            [],
+        )
+        .unwrap();
+        seen.extend(&ids);
+        ids.len() as u64
+    }
+
+    #[test]
+    fn looking_again_stops_and_carries_on() {
+        let (library, _root) = looked_at(50);
+        assert!(!library.step_outdated(Step::Look));
+        let mut seen = Vec::new();
+        let job = Handle::quiet();
+        let stopped = library.go_over_again(&job, |conn, tell| {
+            tell(look(conn, &mut seen));
+            if seen.len() >= 20 {
+                job.cancel.store(true, Ordering::Relaxed);
+            }
+            Ok(())
+        });
+        assert!(stopped.is_err());
+        assert!((20..50).contains(&seen.len()), "{}", seen.len());
+        // Those it didn't get to are still known as they were.
+        let known: i64 = library
+            .conn()
+            .query_row(
+                "SELECT COUNT(*) FROM semantic_index_state WHERE status = 'indexed'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(known, 50);
+        assert!(library.under_way(Step::Look).is_some());
+
+        library
+            .go_over_again(&Handle::quiet(), |conn, tell| {
+                tell(look(conn, &mut seen));
+                Ok(())
+            })
+            .unwrap();
+        seen.sort();
+        assert_eq!(seen, (1..=50).collect::<Vec<_>>(), "each photo once");
+    }
 }

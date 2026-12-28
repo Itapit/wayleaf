@@ -19,6 +19,7 @@
 | Make a trip, add photos (PR 15) | works, with faults on some drives and after a failure: TODO.md, task 1 |
 | Captions one at a time (PR 16) | done |
 | Polish of every page (PR 17) | done |
+| Read photos again in part, Start fresh and Go back | done |
 
 ## Picking this up
 

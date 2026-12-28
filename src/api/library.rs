@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use smriti::services::thumbnail::ThumbnailSize;
 
 use super::{blocking, Answer, ApiError};
+use crate::again::StepState;
 use crate::app::App;
 use crate::engine::{self, Folders, Library};
 use crate::jobs::Job;
@@ -31,6 +32,10 @@ pub fn routes() -> Router<App> {
         .route("/library/scan", post(scan))
         .route("/library/places", post(rename_places))
         .route("/library/reread", post(reread))
+        .route("/library/again", get(again))
+        .route("/library/look", post(look_again))
+        .route("/library/fresh", post(start_fresh))
+        .route("/library/back", post(go_back))
         .route("/library/report", get(report))
         .route("/library/months", get(months))
         .route("/library/photos", get(browse_photos))
@@ -141,6 +146,65 @@ async fn rename_places(State(app): State<App>) -> Answer<Json<Job>> {
 
 async fn reread(State(app): State<App>) -> Answer<Json<Job>> {
     Ok(Json(app.reread()?))
+}
+
+/// What can be read again, and what can be gone back to.
+#[derive(Serialize)]
+struct Again {
+    steps: Vec<StepState>,
+    /// The model that sees what photos show is here.
+    can_look: bool,
+    /// Dates and places came from a Google Takeout: a fresh start loses them.
+    takeout: bool,
+    kept: Option<KeptState>,
+}
+
+#[derive(Serialize)]
+struct KeptState {
+    /// When it was put aside, local time.
+    at: Option<chrono::NaiveDateTime>,
+    /// Starting fresh removes one that was kept.
+    replaced: bool,
+}
+
+async fn again(State(app): State<App>) -> Answer<Json<Again>> {
+    let library = app.need_library()?;
+    Ok(Json(
+        blocking(move || {
+            let kept = crate::again::kept(&library.root);
+            Ok(Again {
+                steps: library.steps(),
+                can_look: crate::ai::eye_ready(),
+                takeout: library.has_takeout(),
+                kept: kept.first().map(|newest| KeptState {
+                    at: newest.at,
+                    replaced: kept.iter().any(|k| !k.holds_an_original()),
+                }),
+            })
+        })
+        .await?,
+    ))
+}
+
+async fn look_again(State(app): State<App>) -> Answer<Json<Job>> {
+    Ok(Json(app.look_again()?))
+}
+
+#[derive(Deserialize)]
+struct Fresh {
+    /// The person was told that an older one goes.
+    #[serde(default)]
+    replace: bool,
+}
+
+async fn start_fresh(State(app): State<App>, Json(fresh): Json<Fresh>) -> Answer<Json<Job>> {
+    Ok(Json(
+        blocking(move || app.start_fresh(fresh.replace)).await?,
+    ))
+}
+
+async fn go_back(State(app): State<App>) -> Answer<Json<Job>> {
+    Ok(Json(blocking(move || app.go_back()).await?))
 }
 
 async fn report(State(app): State<App>) -> Answer<Json<crate::report::LibraryReport>> {

@@ -23,6 +23,21 @@ search on 27 December 2026; not a trademark search).
 - **Everything beside the program.** `portable.txt` next to `Wayleaf.exe` keeps settings, models and trips on the drive.
   The photo folder is remembered relative to the drive, since Windows may give it another letter.
 
+## Reading photos again
+
+- **Start fresh moves the index aside, it doesn't delete it.** `.photovault` becomes `.photovault-old-<date and time>`, and
+  "Go back" changes the two places, so going back can be undone too. Only the newest is kept, except one that holds an
+  original Smriti was in the middle of deleting: that one always stays.
+- **Another program with the index open stops it.** SQLite says so on every system, and nothing is changed then.
+- **A library that says nothing about versions was read by the first ones**, so nobody is told that something got better when
+  nothing did. A new visual model waits for the person to press the button; it isn't started by looking for new photos.
+- **What was seen in a photo stays until it is looked at again.** The engine only adds to its file of what it saw, so
+  each full look adds about 3 KB a photo (70 MB for 24,000). Start fresh makes a new, small one.
+- **A trip's photo that isn't found gets a number no index uses.** After a fresh start its old number belongs to another photo.
+  When numbers change the trip's `rev` goes up, so a page still holding the old ones can't save them.
+- **Start fresh keeps a trip's design.** What its photos show may not be known yet, and that must not turn a beach week into
+  something else. Words that Wayleaf wrote are written again only when a place got another name.
+
 ## Privacy
 
 - **Originals are only ever read.** Existing photos are never overwritten, moved or modified; tests compare every existing

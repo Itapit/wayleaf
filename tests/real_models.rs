@@ -34,6 +34,29 @@ async fn the_visual_model_knows_a_beach() {
         );
         assert!(!seen.is_empty());
     }
+
+    // Again, stopped on the way and carried on: the same is seen in them.
+    let ids: Vec<i64> = trips.iter().flat_map(|t| t.photo_ids.clone()).collect();
+    let before = library.seen(&ids);
+    let job = Handle::quiet();
+    let (look, watch) = (library.clone(), job.clone());
+    let stopping = tokio::task::spawn_blocking(move || look.look_again(&watch));
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    println!("stopped: {}", stopping.await.unwrap().is_err());
+    assert_eq!(library.seen(&ids), before, "nothing is lost by a stop");
+    let look = library.clone();
+    let started = std::time::Instant::now();
+    let n = tokio::task::spawn_blocking(move || look.look_again(&Handle::quiet()))
+        .await
+        .unwrap()
+        .unwrap();
+    println!(
+        "looked at the rest of {n} photos in {:?}",
+        started.elapsed()
+    );
+    assert_eq!(library.seen(&ids), before);
+    assert!(library.steps().iter().all(|s| !s.outdated && !s.unfinished));
 }
 
 /// 7 GB, into a folder that is gone afterwards.

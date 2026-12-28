@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { ask, type PickResult } from "../lib/api";
-  import { app, link } from "../lib/app.svelte";
-  import { count, looked } from "../lib/words";
+  import { ask, type Again, type PickResult } from "../lib/api";
+  import { app, libraryJob, link } from "../lib/app.svelte";
+  import { count, looked, moment } from "../lib/words";
+  import Dialog from "../parts/Dialog.svelte";
   import Icon from "../parts/Icon.svelte";
   import Working from "../parts/Working.svelte";
 
   const lib = $derived(app.state?.library ?? null);
-  const work = $derived(app.jobs.find((j) => ["scan", "places", "reread", "import"].includes(j.kind)));
+  const work = $derived(libraryJob());
   let picking = $state(false);
   let opening = $state(false);
   let loadingReport = $state(false);
@@ -14,8 +15,27 @@
   let copyState = $state<"idle" | "copied" | "shown">("idle");
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
+  let again = $state<Again | null>(null);
+  let asking = $state<"fresh" | "back" | null>(null);
+  let changing = $state(false);
+  const step = (id: string) => again?.steps.find((s) => s.id === id);
+  const busy = $derived(!!work || picking || opening || changing);
+
+  // Again whenever the photos changed or a job began or ended.
+  $effect(() => {
+    void [app.state, work?.id];
+    ask<Again>("library/again").then((now) => (again = now), () => {});
+  });
+
   async function run(path: string) {
     await app.attempt(() => ask(path, {}));
+  }
+
+  async function change(path: string, body: object) {
+    changing = true;
+    await app.attempt(() => ask(path, body));
+    changing = false;
+    asking = null;
   }
 
   async function copyReport() {
@@ -91,48 +111,96 @@
     <section>
       <div class="item">
         <div>
-          <h2>Look for new photos</h2>
+          <h3>Look for new photos</h3>
           <p class="quiet">Checks this folder for newly added photos and reads their details. Usually takes a few seconds.</p>
         </div>
-        <button class="button main" disabled={!!work || picking || opening} onclick={() => run("library/scan")}>
+        <button class="button main" disabled={busy} onclick={() => run("library/scan")}>
           <Icon name="refresh" size={18} />Look for new photos
         </button>
       </div>
+    </section>
+
+    <section aria-labelledby="again">
+      <h2 id="again" class="group">Read photos again</h2>
+      <p class="quiet">
+        Worth doing now and then, when Wayleaf has got better. People you named, favourites and your trips stay as they are,
+        and you can stop at any time.
+      </p>
 
       <div class="item">
         <div>
-          <h2>Name the places again</h2>
+          <h3>Dates and places</h3>
           <p class="quiet">
-            Matches photos with coordinates to their town and country. Leaves dates, favourites, people and trips alone.
-            Usually takes a few seconds.
+            Reads the date, camera and location from {lib.photos === 1 ? "your photo" : `all ${count(lib.photos, "photo")}`} again.
+            May take a few minutes for a large library.
           </p>
+          {@render news("details")}
         </div>
-        <button class="button" disabled={!!work || picking || opening} onclick={() => run("library/places")}>
-          Name places again
+        <button class="button" disabled={busy} onclick={() => run("library/reread")}>
+          {step("details")?.unfinished ? "Carry on" : "Read all photos again"}
         </button>
       </div>
 
       <div class="item">
         <div>
-          <h2>Read dates and places from all photos again</h2>
-          <p class="quiet">
-            Reads the date, camera and location from all {count(lib.photos, "photo")} again. Leaves named people, favourites
-            and trips alone. May take a few minutes for a large library.
-          </p>
+          <h3>Place names only</h3>
+          <p class="quiet">Finds the town and country for each photo's location again. Usually takes a few seconds.</p>
         </div>
-        <button class="button" disabled={!!work || picking || opening} onclick={() => run("library/reread")}>
-          Read all photos again
-        </button>
+        <button class="button" disabled={busy} onclick={() => run("library/places")}>Name places again</button>
       </div>
 
       <div class="item">
         <div>
-          <h2>Choose another folder</h2>
+          <h3>What the photos show</h3>
+          <p class="quiet">
+            Looks at every photo again for beaches, mountains, sunsets and more, on this computer. About an hour for 20,000 photos, depending on the computer.
+          </p>
+          {@render news("look")}
+        </div>
+        {#if again && !again.can_look}
+          <a class="button" href="/settings" {@attach link}>Get it in Settings</a>
+        {:else}
+          <button class="button" disabled={busy} onclick={() => run("library/look")}>
+            {step("look")?.unfinished ? "Carry on" : "Look at all photos again"}
+          </button>
+        {/if}
+      </div>
+
+      <div class="item">
+        <div>
+          <h3>Start fresh</h3>
+          <p class="quiet">
+            Forgets everything Wayleaf knows about your photos and reads them all from the beginning. Your photos and trips stay,
+            and you can go back.
+          </p>
+        </div>
+        <button class="button" disabled={busy || !again} onclick={() => (asking = "fresh")}>Start fresh</button>
+      </div>
+
+      {#if again?.kept}
+        <div class="item">
+          <div>
+            <h3>Go back</h3>
+            <p class="quiet">
+              Wayleaf kept what it knew before{again.kept.at ? `, up to ${moment(again.kept.at)}` : ""}. Going back brings that in
+              again, with its names, favourites and albums.
+            </p>
+          </div>
+          <button class="button" disabled={busy} onclick={() => (asking = "back")}>Go back</button>
+        </div>
+      {/if}
+    </section>
+
+    <section aria-labelledby="folder">
+      <h2 id="folder" class="group">Your folder</h2>
+      <div class="item">
+        <div>
+          <h3>Choose another folder</h3>
           <p class="quiet">Open a different photo folder. Your trips stay where they are.</p>
         </div>
         {#if app.state?.native_picker}
           <div class="folder-actions">
-            <button class="button" disabled={!!work || picking || opening} onclick={chooseNative}>
+            <button class="button" disabled={busy} onclick={chooseNative}>
               <Icon name="folder" size={18} />{picking ? "Waiting for folder window" : "Choose a folder"}
             </button>
             <a class="button bare" href="/folder" {@attach link}>Browse here instead</a>
@@ -144,7 +212,7 @@
 
       <div class="item">
         <div>
-          <h2>Copy a report</h2>
+          <h3>Copy a report</h3>
           <p class="quiet">
             Copies counts of your photos, files that could not be opened, step times and found trips. No names, places,
             dates, paths or pictures are included.
@@ -171,6 +239,59 @@
       </div>
     </section>
   </main>
+{/if}
+
+{#snippet news(id: string)}
+  {#if step(id)?.unfinished}
+    <p class="news">This was stopped before the end. It carries on where it was.</p>
+  {:else if step(id)?.outdated}
+    <p class="news">Wayleaf has learned to do this better since your photos were last read.</p>
+  {/if}
+{/snippet}
+
+{#if asking === "fresh"}
+  <Dialog title="Start fresh?" close={() => !changing && (asking = null)}>
+    <div class="ask">
+      <p>Wayleaf reads all your photos again, as if it had never seen them. With many photos this can take a while.</p>
+      <p>
+        <strong>What goes:</strong> names you gave to people, favourites and albums, here and in the Smriti app if you use it with
+        this folder. Photos in Smriti's bin show up again.
+        {#if again?.takeout}Dates and places you brought in from Google Takeout go too.{/if}
+      </p>
+      <p>
+        <strong>What stays:</strong> your photo files, and your trips with their photos, words and covers. Until the reading is
+        done, some photos in a trip may look missing.
+      </p>
+      <p>You can go back afterwards from this page.</p>
+      {#if again?.kept?.replaced}
+        <p class="warn">
+          Only the last one is kept. What Wayleaf kept{again.kept.at ? ` on ${moment(again.kept.at)}` : " before"} will be removed for good.
+        </p>
+      {/if}
+    </div>
+    {#snippet foot()}
+      <button class="button bare" disabled={changing} onclick={() => (asking = null)}>Cancel</button>
+      <button class="button main" disabled={changing} onclick={() => change("library/fresh", { replace: !!again?.kept?.replaced })}>
+        {changing ? "Starting" : "Start fresh"}
+      </button>
+    {/snippet}
+  </Dialog>
+{:else if asking === "back"}
+  <Dialog title="Go back?" close={() => !changing && (asking = null)}>
+    <div class="ask">
+      <p>
+        Wayleaf uses what it knew before{again?.kept?.at ? `, up to ${moment(again.kept.at)}` : ""}, with the names, favourites and
+        albums from then. After that it looks for photos that are new since.
+      </p>
+      <p>What it knows now is kept in its place, so you can change back again. Your photo files and trips stay.</p>
+    </div>
+    {#snippet foot()}
+      <button class="button bare" disabled={changing} onclick={() => (asking = null)}>Cancel</button>
+      <button class="button main" disabled={changing} onclick={() => change("library/back", {})}>
+        {changing ? "Going back" : "Go back"}
+      </button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 <style>
@@ -217,7 +338,7 @@
     margin-top: 1.25rem;
   }
   section {
-    margin-top: 2rem;
+    margin-top: 2.5rem;
   }
   .item {
     display: flex;
@@ -230,9 +351,37 @@
   .item > div:first-child {
     flex: 1 1 18rem;
   }
-  h2 {
+  h3 {
     font-size: 1.05rem;
     margin-bottom: 0.2rem;
+  }
+  .group {
+    font-size: 1.35rem;
+    margin-bottom: 0.4rem;
+  }
+  .group + .quiet {
+    margin-bottom: 1.25rem;
+  }
+  .group + .item {
+    margin-top: 0.9rem;
+  }
+  .news {
+    margin-top: 0.4rem;
+    color: var(--leaf-strong);
+    font-weight: 500;
+  }
+  .ask {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .ask strong {
+    font-weight: 500;
+  }
+  .warn {
+    padding: 0.7rem 0.9rem;
+    border-radius: 12px;
+    background: var(--warn-soft);
+    color: var(--warn);
   }
   .folder-actions {
     display: flex;

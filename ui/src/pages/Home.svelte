@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { ask, photo, type Trip } from "../lib/api";
-  import { app, link } from "../lib/app.svelte";
+  import { ask, type Trip } from "../lib/api";
+  import { app, libraryJob, link, photo } from "../lib/app.svelte";
   import { count, dates } from "../lib/words";
   import Dialog from "../parts/Dialog.svelte";
   import Icon from "../parts/Icon.svelte";
   import Sketch from "../parts/Sketch.svelte";
   import Working from "../parts/Working.svelte";
 
-  const scan = $derived(app.jobs.find((j) => ["scan", "places", "reread", "import"].includes(j.kind)));
+  const scan = $derived(libraryJob());
   const years = $derived.by(() => {
     const out = new Map<string, NonNullable<typeof app.found>>();
     for (const trip of (app.found ?? []).filter((t) => !t.trip)) {
