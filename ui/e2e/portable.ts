@@ -96,6 +96,7 @@ async function first(page: Page, ask: Ask) {
   assert.equal((await ask("state")).portable, true);
   assert.equal((await ask("state")).places, true, "the place names aren't there");
   await page.getByRole("button", { name: "Try it with two sample trips" }).click();
+  await page.getByRole("link", { name: "Trips" }).click();
   await wait("two trips", 180, async () => (await page.getByRole("button", { name: /Make this trip/ }).count()) === 2);
   await done(ask, "scan", 180);
   say("drew the samples and found both trips");
