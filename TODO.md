@@ -6,8 +6,8 @@ Reordered on 28 December 2026 after a review of pull requests 10 to 17. Claude d
 **The order, and why.** First what can go wrong with the owner's own photos, then the dates and trips that the whole app
 rests on, then people, then how special each site feels. Extras for the models come after that.
 
-**No migration code** (Itamar, 28 December 2026). Itamar is the only user and deletes the index for a clean start, so write
-nothing that repairs or carries over what an older Smriti tagged. "Read all photos again" stays. **Local models only for
+**Photos can always be read again** (Itamar, 28 December 2026). When Wayleaf or its models get better, the photos are read
+again, all or in part (task 3). Write nothing that repairs or carries over what an older Smriti tagged. **Local models only for
 now:** Claude and Vercel wait in part 6.
 
 **How to work through it.** Take the first task that isn't ticked and has no open pull request or thread working on it. Read
@@ -62,13 +62,28 @@ Found by trying it, not by the tests. All in `src/import.rs` and `ui/src/parts/A
 - **Check:** a computer set to dark shows the same light pages. With the switch off, no page says "Claude" and asking the
   server for Claude captions is refused.
 
-### [ ] 3. The right cover after a clean start
+### [ ] 3. Read photos again, in part or from the start
 
-Small. When the index is made anew every photo gets a new number, and `relink` in `src/trips/store.rs` swaps the cover and the
-approved photos one number at a time, so 1 to 2 and then 2 to 3 leaves the wrong photo. Look each one up once instead. Drafts
-in `caption-drafts.json` go by number too: move them along or drop them.
+To stay: Itamar wants to use it from time to time, whenever the app or a local model gets better. On "Your photos", under one
+heading, each with what it does, how long it may take, progress and Stop. A stopped one carries on later.
 
-**Check:** a trip whose photos all get new numbers that overlap the old ones keeps its cover.
+- **Look at the photos again:** what the visual model sees (scenes, likeness), done anew for every photo. Until now
+  `Library::look` only does photos it hasn't done. Dates and places again and place names again are there already.
+- **Faces again** joins with task 7, and **captions again** exists per trip. Give the page a list these can be added to.
+- **Know what is out of date.** Keep in `library_meta`, under a `wayleaf.` key, which version of each step and model last went
+  over the library. After an update that changes one, say "Wayleaf has learned to do this better" beside that choice, with a
+  button. Never start hours of work unasked.
+- **Start fresh:** everything from zero. Close the index, move `.photovault` whole to `.photovault-old-<date>` beside it, and
+  read all photos again. Ask first, and say what is lost here and in the Smriti app: names given to faces, favourites and
+  albums. "Go back" puts the old one in place again. Keep only the newest old one, after asking before removing another: it
+  can hold an original that Smriti was in the middle of deleting, so look for `delete-*/original` and never remove those. If
+  the folder can't be moved because the Smriti app has it open, change nothing and say so.
+- **Trips stay as they are**, with their words, choices and covers. Every photo gets a new number, and `relink` in
+  `src/trips/store.rs` swaps the cover and the approved photos one number at a time, so 1 to 2 and then 2 to 3 leaves the wrong
+  photo: look each one up once instead. `caption-drafts.json` goes by number too: move the drafts along or drop them.
+- **Check:** each choice on a small library, stopped halfway and carried on. Reading in part keeps favourites and named
+  people. After a fresh start, wrong places are right, old small copies don't turn up as photos, a trip keeps its cover while
+  the numbers overlap, and going back brings back the names.
 
 ### [ ] 4. Dates that are only a guess
 
@@ -125,16 +140,18 @@ stored in `person_marks.birthday`), all in `<photos>/.photovault`.
 
 ### [ ] 7. People tab, face scanning, and birthdays from photos
 
-Two pull requests. After a fresh start there are no faces yet, so finding them comes first:
+Two pull requests, finding faces first:
 
 1. **Find faces:** "Find faces" and "Look for faces again" on "Your photos", and on the People tab while it is empty, through
    `FaceProcessor::process_photos`, with the InsightFace models as an optional, pinned and checked download in
    `src/ai/files.rs`. Show progress, let it be stopped, and carry on where it stopped.
+   Looking again sets `photos.face_rescan` to 1, Smriti's own way to look anew and keep every name and answer. Add it to the
+   list from task 3, so that a better face model says so there.
 2. **People tab:** everyone recognized, from `faces`, `face_clusters`, `person_marks` and `circle::standings`. The person can
    name or rename them, answer "Is this you?", "Same person?" and "Is <name>'s birthday <date>?" (saved through `face_repo`
    and `circle`), and see confirmed birthdays.
 
-- **Leave alone:** names and groups the person confirmed, also when looking again. Never put a name on a site in this task,
+- **Leave alone:** names and groups the person confirmed, also when looking again (only a fresh start clears them). Never put a name on a site in this task,
   and never use Smriti's cloud GPU bridge.
 - **Note in DECISIONS.md:** InsightFace's ready-made models are non-commercial; fine for a personal app, must be settled
   before Wayleaf is ever sold.

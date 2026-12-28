@@ -14,8 +14,8 @@ search on 27 December 2026; not a trademark search).
 - **Smriti's engine as a library.** A pinned commit of Itapit/photovault (release 0.7.0), not a copy: scanning, dates,
   places, trips, picking and collages stay one codebase. Its index is in `<photos>/.photovault` and is backed up
   before an upgrade.
-- **No migration of old tags.** Itamar is the only user for now, and deletes `<photos>/.photovault/photovault.db` for a clean
-  start (28 December 2026). "Read all photos again" is there for everything else.
+- **Read again, not migrated.** When the app or a local model gets better, the photos are read again, in part or from the
+  start, whenever the person asks (28 December 2026). Nothing repairs or carries over what an older Smriti tagged.
 - **Places.** Names in Israel are exactly Smriti's finer ones. Elsewhere the index names the nearest *big* city, up to
   100 km off, and leaves places like western Crete blank. Wayleaf asks the same engine for the nearest town instead.
 - **One container per trip.** `Trips/<trip>/` holds what was chosen, GPX files, tickets and the finished site. Copy or
