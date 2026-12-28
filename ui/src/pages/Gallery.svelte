@@ -59,12 +59,18 @@
     return out;
   });
 
-  // Photo numbers mean nothing in another folder.
+  const chosen = new SvelteSet<number>();
+  let choosing = $state(false);
+  /** What goes in an album: the chosen ones, or the one that is open. */
+  let adding = $state<number[] | null>(null);
+
+  // Photo numbers mean nothing in another folder, or after a fresh start.
   $effect.pre(() => {
     const library = app.state?.library?.id ?? "";
     if (library === of) return;
     kept.clear();
-    [days, of] = [null, library];
+    [days, of, adding] = [null, library, null];
+    stop();
   });
   let had = "";
   let loads = 0;
@@ -160,8 +166,6 @@
     else opened = next;
   }
 
-  const chosen = new SvelteSet<number>();
-  let choosing = $state(false);
   function choose(from: number, to: number, yes: boolean) {
     for (let i = from; i < to; i++) {
       if (yes) chosen.add(ids[i]!);
@@ -175,8 +179,6 @@
   }
 
   const picked = () => ids.filter((id) => chosen.has(id));
-  /** What goes in an album: the chosen ones, or the one that is open. */
-  let adding = $state<number[] | null>(null);
   let editing = $state(false);
 
   const loved = $derived(chosen.size > 0 && [...chosen].every((id) => hearts.has(id)));

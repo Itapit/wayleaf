@@ -115,3 +115,14 @@ test("an empty album says what to do, and deleting one leaves its photos", async
   await page.getByText("200 photos").waitFor();
   assert.deepEqual(app.errors, []);
 });
+
+test("photos chosen before a fresh start aren't chosen after it", async () => {
+  const { page } = app;
+  await button("Choose photos").click();
+  await at(0).click();
+  await page.getByText("1 chosen").waitFor();
+  // The same numbers are other photos now.
+  await page.evaluate(() => fetch("/api/library/fresh", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }));
+  await page.getByText("1 chosen").waitFor({ state: "detached" });
+  assert.deepEqual(app.errors, []);
+});
