@@ -7,7 +7,7 @@
   import Sketch from "../parts/Sketch.svelte";
   import Working from "../parts/Working.svelte";
 
-  const scan = $derived(app.jobs.find((j) => ["scan", "places", "reread", "import"].includes(j.kind)));
+  const scan = $derived(app.jobs.find((j) => ["scan", "places", "reread", "import", "faces"].includes(j.kind)));
   const years = $derived.by(() => {
     const out = new Map<string, NonNullable<typeof app.found>>();
     for (const trip of (app.found ?? []).filter((t) => !t.trip)) {
@@ -52,6 +52,7 @@
 <header>
   <span class="brand"><img src="/leaf.svg" alt="" width="30" height="30" />Wayleaf</span>
   <span class="space"></span>
+  <a class="library quiet people" href="/people" aria-label="People" title="People" {@attach link}><Icon name="people" size={20} /><span>People</span></a>
   <a class="library quiet" href="/photos" {@attach link} title={app.state?.library?.root}>
     <Icon name="folder" size={20} />
     <span>{count(app.state?.library?.photos ?? 0, "photo")}</span>
@@ -457,6 +458,9 @@
       min-height: 2.5rem;
       padding: 0.45rem 0.6rem;
       font-size: 0.9rem;
+    }
+    .people span {
+      display: none;
     }
     .dates {
       grid-template-columns: 1fr;

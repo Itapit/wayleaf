@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { ask, type PickResult } from "../lib/api";
+  import { ask, type FacesState, type PickResult } from "../lib/api";
   import { app, link } from "../lib/app.svelte";
-  import { count, looked } from "../lib/words";
+  import { count, looked, megabytes } from "../lib/words";
   import Icon from "../parts/Icon.svelte";
   import Working from "../parts/Working.svelte";
 
   const lib = $derived(app.state?.library ?? null);
-  const work = $derived(app.jobs.find((j) => ["scan", "places", "reread", "import"].includes(j.kind)));
+  const work = $derived(app.jobs.find((j) => ["scan", "places", "reread", "import", "faces"].includes(j.kind)));
   let picking = $state(false);
   let opening = $state(false);
   let loadingReport = $state(false);
@@ -14,8 +14,13 @@
   let copyState = $state<"idle" | "copied" | "shown">("idle");
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
-  async function run(path: string) {
-    await app.attempt(() => ask(path, {}));
+  let faces = $state<FacesState | null>(null);
+  $effect(() => {
+    if (!work && lib) void ask<FacesState>("library/faces").then((f) => (faces = f), () => {});
+  });
+
+  async function run(path: string, body: object = {}) {
+    await app.attempt(() => ask(path, body));
   }
 
   async function copyReport() {
@@ -123,6 +128,36 @@
         <button class="button" disabled={!!work || picking || opening} onclick={() => run("library/reread")}>
           Read all photos again
         </button>
+      </div>
+
+      <div class="item">
+        <div>
+          <h2>Find faces</h2>
+          <p class="quiet">
+            Looks for faces and groups them into people you can name. It all happens on this computer, and it can take hours
+            for a large library. You can stop it and carry on another time.
+            {#if faces && !faces.installed}Needs a download of {megabytes(faces.bytes)}, once.{/if}
+          </p>
+          {#if faces?.looked}
+            <p class="quiet">
+              {faces.left ? `${count(faces.left, "photo")} still to look at.` : "Every photo was looked at."}
+              Names and answers stay when you look again.
+            </p>
+          {/if}
+          {#if faces?.better}<p>Wayleaf has learned to do this better.</p>{/if}
+        </div>
+        <div class="folder-actions">
+          {#if !faces?.looked || faces.left}
+            <button class="button" disabled={!!work || picking || opening} onclick={() => run("library/faces", { again: false })}>
+              {faces?.looked ? "Carry on" : "Find faces"}
+            </button>
+          {/if}
+          {#if faces?.looked}
+            <button class="button" disabled={!!work || picking || opening} onclick={() => run("library/faces", { again: true })}>
+              Look for faces again
+            </button>
+          {/if}
+        </div>
       </div>
 
       <div class="item">

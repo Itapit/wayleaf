@@ -222,6 +222,11 @@ impl Library {
         self.read.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// For changing the index. Not from an async task: it waits its turn.
+    pub(crate) fn writer(&self) -> tokio::sync::MutexGuard<'_, Database> {
+        self.db.blocking_lock()
+    }
+
     /// The index with only the dates to believe. Read only: here `photos` is a
     /// view.
     pub fn dated(&self) -> MutexGuard<'_, Connection> {
