@@ -10,8 +10,8 @@ rests on, then people, then how special each site feels. Extras for the models c
 again, all or in part (task 3). Write nothing that repairs or carries over what an older Smriti tagged. **Local models only for
 now:** Claude and Vercel wait in part 6.
 
-**Paused** (Itamar, 28 December 2026). Tasks 1 to 7 are merged, and Itamar tests the app before anything new starts. Start
-again when Itamar says so, with what the testing brought up in front.
+**Go** (Itamar, 28 December 2026). Part 0 holds what the testing brought up. Claude sets the order, builds and merges, and
+asks only for an opinion or a decision that is Itamar's (see AGENTS.md).
 
 **How to work through it.** Take the first task that isn't ticked and has no open pull request or thread working on it. Read
 the code it names, check that what it says is still true, and make a short plan. Build it with tests, look at the result in a
@@ -20,15 +20,19 @@ browser yourself, then open one pull request that also ticks the task here.
 **What can be worked on at the same time.** One task from each row, never two from the same row, because they change the same
 files. Add a new task to a row when you add it to the list.
 
-| Area | Tasks | Files they share |
+| Area | Tasks, in order | Files they share |
 | --- | --- | --- |
-| Finding trips, and the first page | none open | `src/found.rs`, `src/api/library.rs`, `Home.svelte` |
-| What goes into a trip, and its editor | 8, 11, 12, 13, 16 | `src/story/`, `src/trips/`, `src/ai/captions.rs`, `Editor.svelte`, `TripPanel.svelte` |
-| How a site looks | 9, 10 | `src/site/` |
-| Running the models | 14, 15 | `src/ai/local.rs`, `src/ai/files.rs`, `Settings.svelte` |
+| The app's frame and photos | 21, 28, 29, 25, 26 | `App.svelte`, `Home.svelte`, `Photos.svelte`, `src/engine.rs`, `src/api/library.rs` |
+| A trip and its page | 22, 24, 8, 11, 12, 13, 16 | `Editor.svelte`, `Captions.svelte`, `src/story/`, `src/trips/` |
+| How a site looks | 27, 30, 9, 10 | `src/site/` |
+| Captions and the models | 23, 14 | `src/ai/`, `src/api/ai.rs`, `Settings.svelte` |
 
-Tasks that cross rows: 8 and 11 also change `src/site/`, so not beside 9 or 10. 13 and 16 also change `src/ai/` and Settings,
-so not beside 14 or 15.
+So 21, 22, 23 and 27 can start together, if each keeps to its row: 22 alone changes the trip's page, with every caption button
+on it, and 23 changes what the model is asked and answers. 27 changes only its own field in Settings.
+
+Tasks that cross rows: 24 needs 22 and 23, and puts its line in the frame, so not beside 21, 25, 26, 28 or 29. 26 changes
+Settings, so not beside 23 or 14. 30 needs 25 and 27, and changes how a trip is chosen, so not beside 8 or 13. 8 and 11 also
+change `src/site/`, so not beside 9, 10, 27 or 30. 13 and 16 also change `src/ai/` and Settings, so not beside 14, 23 or 26.
 
 **Every task is done when** its own check below passes, and so do these, as in `.github/workflows/test.yml`:
 
@@ -43,6 +47,113 @@ cd ui && npm run e2e
 Icons and no style or shape choices (PR 10), "Your photos" and the Windows folder window (11), Hebrew sites all the way (12),
 place names again and finer ones for Israel (13), the counts-only report (14), making a trip and adding photos (15), captions
 one at a time (16), and a polish of every page (17). What the review found in them is in tasks 1 and 4.
+
+## Part 0: What Itamar's testing brought up
+
+Itamar, 28 December 2026, after using the app on the real library: the direction is good and trips are found much better. The
+app should be mainly a place to look at photos, with trips beside it, and a trip should make itself. These come before
+everything below. The numbers go on from the old list so that nothing that points at a task breaks. The table above has the order.
+
+### [ ] 21. Photos first, in the whole window
+
+The app opens on all photos in the folder, much like Google Photos (Itamar). Everything after this lives inside the frame it
+makes, so it is first. Favourites and albums (28) and search (29) follow as pull requests of their own.
+
+- **Frame:** one navigation on every page: Photos, Trips, People, Settings. It uses the whole window, not a column in the
+  middle, and works at phone width. Trips (today's `Home.svelte`) and People fill the width too.
+- **Photos:** a dense grid by day, newest first, or grouped by month or year, with the years down the side to jump by. Build on `photo_months`,
+  `photos_in_month` and `undated_photos` in `src/engine.rs`. Draw only what is on screen: the real library has 24,000.
+- **One photo:** opens large, with arrow keys, date, place, the people in it, and the trip it belongs to.
+- From chosen photos, "Make a trip". Nothing here deletes or changes a file.
+- **Check:** 25,000 rows scroll smoothly and the first page shows in under a second. Going back lands where you were.
+
+### [ ] 28. Favourites and albums
+
+After 21. A heart on a photo, a Favourites page, and albums: make, name, fill from chosen photos, pick a cover, delete the
+album without touching its photos. Use Smriti's own `set_favorite` and `AlbumRepo` so both apps agree, and never write rows
+directly. "Start fresh" clears both, so check that it says so and that "Go back" brings them back.
+
+### [ ] 29. Search
+
+After 28. One box over the photos: people by face and name, trips, places, dates and albums, with suggestions as you type, and
+several at once, such as a person and a year. Smriti's `services/search.rs` has most of it. With the visual model installed,
+also what a photo shows. Works without it, and says nothing technical.
+
+### [ ] 22. A trip opens as its finished site
+
+One page in place of `Editor.svelte` and `Preview.svelte`. The site fills most of it, and the side holds what can be changed:
+words and captions, photos, route, flights and tickets. A "Full screen" button shows the site alone, and Escape comes back.
+
+- Remove the Computer and Phone switch, and the word "preview" everywhere. The sites themselves must still work on a phone.
+- Clicking a photo or a text on the site opens it at the side. Choosing, ordering and cropping photos stay possible.
+- A change is saved as now, and the site at the side is made again by itself, without jumping to the top.
+- If the site isn't made yet, say so where it will be and make it. Publishing stays parked (task 18), out of sight.
+- **Check:** everything the old editor could change can still be changed, with undo. Older trips open.
+
+### [ ] 23. Captions worth reading
+
+Today each photo is sent alone, the model is told to write only what it sees, and every photo gets a line. It is never told
+who is in it (`question` in `src/ai/captions.rs`). So no caption can name anyone.
+
+- **Names:** give the local model the names the person typed for the faces in that photo (`src/people.rs`), and use only those.
+  Unnamed faces stay unnamed. No outside model ever gets a name, also if task 17 comes back. This replaces the switch that
+  task 8 had, off by default.
+- **Fewer:** caption only photos that have something to say, a few a day at most, and leave the rest bare. Prefer named people,
+  something happening, or a first and a last. Two alike photos never both get one.
+- **No repeated places:** the day's title already says where. "Fill in places and times" goes away.
+- Give the model the day and its other captions, so that lines differ. A caption the person wrote is never touched.
+- **The best model there is.** Itamar said yes to larger downloads (28 December 2026). First compare the best open models that
+  run on a home computer today, with their licences, on public photos: English, Hebrew, using given names, inventing nothing,
+  and time. Pick for each kind of computer by its memory and graphics card, and write the results in DECISIONS.md. Say the
+  size before a download. This takes in the old task 15.
+- **Check:** compare before and after on public photos in both languages, and put the lines in the pull request. Tests: a
+  wrong or unnamed person is never named, a day never goes over its number, and places aren't repeated.
+
+### [ ] 24. A trip makes itself
+
+After 22, which shows the result, and 23, or it would fill trips with captions nobody wants.
+
+- "Make this trip" and a trip made by hand start captions and then the site in the background, with nothing to press.
+- A small line in the frame says what is running and for which trip. The person can go on using the app, that trip included,
+  stop it, and is told when it is done. Several trips wait in line, and closing the app doesn't lose the line.
+- The site shows first without captions, then again with them. Remove "Write them on this computer". Keep "Write again" for
+  one photo and for the trip.
+- Without the caption model, the site is still made, and the side offers the model once.
+- **Check:** words typed while captions are written are never lost or replaced. Stopping and starting again goes on.
+
+### [ ] 25. Videos beside the photos
+
+After 21. Smriti already lists videos, but every query in Wayleaf asks for photos only.
+
+- Show them in the grid with a play mark and their length, and play the original from the drive, reading it in parts.
+- Smriti has no program that takes a picture out of a video: its own page draws one in the browser and saves it. Do the same.
+- Say plainly when the browser can't play a file, and offer to open it in the computer's own player.
+- Add small drawn clips to the samples. Videos in trip sites are task 30.
+
+### [ ] 26. "Your photos", redone
+
+After 21. Now a narrow column of paragraphs. Make it part of Settings or its own wide page with cards, each with a name, a few
+words at most, and one button. What takes long says so when it is pressed. Go through the texts of every other page the same
+way and cut them. "Start fresh" keeps its question before it runs.
+
+### [ ] 27. Bigger sites
+
+Small, and can be done beside any other. The default limit goes from 20 to 100 MB (`site_budget_mb`).
+
+- The settings file stores all values, so a new default alone changes nothing for Itamar. Treat a saved 20 as the old default.
+- The largest copy is 1800 pixels at quality 80 (`STEPS` in `src/site/pictures.rs`). Add a sharper step above it, or the room
+  stays unused. Pages must still load the small copy first.
+- **Check:** a trip of 72 photos stays under the limit, and an old settings file gets the new default.
+
+### [ ] 30. Videos in trip sites
+
+After 25 and 27. Itamar said yes on 28 December 2026. A trip picks a few good clips by itself, and the person can add, trim or
+remove them. They play silent in the story with sound a tap away, and never by themselves on a slow phone.
+
+- The site needs its own small copy, with place, date and camera taken out. Nothing in Wayleaf can make one yet: compare an
+  optional, pinned ffmpeg download with what the browser can do, and look at the licence. Originals are only read.
+- A clip counts toward the site's limit, and a photo is never dropped or softened for one.
+- **Check:** a trip with only videos, one with a clip the computer can't read, and phone width.
 
 ## Part 1: Safe with a real library
 
@@ -141,18 +252,15 @@ stored in `person_marks.birthday`), all in `<photos>/.photovault`.
 
 Done, in `src/people.rs`. When finding faces gets better, raise `FACES_VERSION` there.
 
-### [ ] 8. People in trips, and optional names in captions
+### [ ] 8. Who a trip is about
 
 After 7. Use recognized people to make better trip stories.
 
 - **In trip options:** "This trip is about" (ensure each chosen person appears if there is a good photo) and "Keep off the
   site" (exclude any photo with that person's recognised face, including cover, share image and home site, with a preview note
   that a face can be missed so check before publishing). Prefer photos without strangers in `choose` (`src/story/mod.rs`).
-- **Optional names in captions:** per-trip switch, off by default, warning that anyone with the link can read the names.
-  Uses only names the person typed (e.g. "Dana at the harbour"). Claude never gets a name, also once task 17 is done
-  (extend `claude_sees_only_approved_photos` in `tests/ai.rs`).
-- **Check:** tests that a kept-off person never appears anywhere in the trip or home site, and with the name switch off no
-  name appears in any site file.
+- Names in captions are task 23. A person kept off the site is never named in it either.
+- **Check:** tests that a kept-off person never appears anywhere in the trip or home site, by face or by name.
 
 ## Part 4: Sites that feel made for one trip
 
@@ -170,9 +278,8 @@ photos, all upright, no captions, long titles, Hebrew, and phone width.
 ### [ ] 11. A language for each trip
 
 Give each trip a language setting in the editor (defaulting to the global setting for new trips, or following the title when
-unset). Use it for the generated site, captions, auto-generated titles/day texts (`src/story/words.rs`), and "Fill in places
-and times" (`from_facts` in `src/ai/captions.rs`), writing those in Hebrew too. Leave place names and user-written words
-alone.
+unset). Use it for the generated site, captions, auto-generated titles and day texts (`src/story/words.rs`). Leave place names and
+user-written words alone.
 
 **Check:** tests for a Hebrew trip with an English title and vice versa, and backward compatibility with older `trip.json`.
 
@@ -190,13 +297,13 @@ with a Settings switch and reset button. Only affects new picks.
 
 ### [ ] 14. Use the graphics card when there is one
 
-Offer llama.cpp's Windows Vulkan build as an optional, pinned and checked download. Detect GPU and VRAM, pick the model size
-to match (`Computer` in `src/ai/local.rs`), and fall back cleanly to CPU if GPU start fails.
+Right after 23, since the best models need it. Offer llama.cpp's Windows Vulkan build as an optional, pinned and checked
+download. Detect the card and its memory, pick the model to match (`Computer` in `src/ai/local.rs`), and fall back cleanly to
+the processor if it fails to start.
 
-### [ ] 15. Try the medium and large caption models
+### [x] 15. Try the medium and large caption models
 
-Add Hebrew to `ui/e2e/portable.ts` and let `tests/real_models.rs` take a size. **Ask first** before downloading the 4.3 to
-7.2 GB models and translators to the owner's computer. Record timing and quality in `DECISIONS.md`.
+Taken into task 23.
 
 ### [ ] 16. A cover suggested by the large model
 
@@ -214,8 +321,9 @@ default, per trip, and only for photos approved one by one. Check that Settings 
 
 ### [ ] 18. The real Vercel
 
-Removed completely on 28 December 2026 so Wayleaf builds and previews sites locally only. If wanted later, add it fresh,
-write a five-step walkthrough to publish a sample trip, verify against real Vercel, and never log or copy the token.
+Removed completely on 28 December 2026 so Wayleaf builds sites locally only. If wanted later, add it fresh, write a
+five-step walkthrough to publish a sample trip, verify against real Vercel, and never log or copy the token. Before a site
+with names in its captions goes out, say that anyone with the link can read them, and offer to leave them out.
 
 ### [ ] 19. Version 1.0
 
@@ -233,7 +341,6 @@ Suggestions, not agreed plans. Don't start one without asking.
 
 - **A password on a site.** Lock the pages and photos before they are uploaded, so that the address alone isn't enough.
 - **"Try another look".** One button that makes the site again with the next best design, without naming templates.
-- **Short clips.** A few silent seconds of video in a story. Videos were left out because one clip outweighs a site.
 - **A printed book.** The same trip as a PDF for a photo book.
 
 ## Not now
