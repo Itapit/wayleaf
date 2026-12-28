@@ -61,8 +61,12 @@ class Shared {
     }
   }
 
+  #asked = 0;
   async lists() {
-    [this.trips, this.found] = await Promise.all([ask<Card[]>("trips"), ask<Found[]>("found")]);
+    const mine = ++this.#asked;
+    const [trips, found] = await Promise.all([ask<Card[]>("trips"), ask<Found[]>("found")]);
+    // An answer from before can come after a newer one.
+    if (mine === this.#asked) [this.trips, this.found] = [trips, found];
   }
 
   go(path: string) {

@@ -59,3 +59,26 @@ test("split a trip at a day, and join it again", async () => {
   assert.equal(await trips().count(), 2);
   assert.deepEqual(app.errors, []);
 });
+
+test("an answer that comes late doesn't hide the trips found since", async () => {
+  const { page, address } = app;
+  let calls = 0;
+  let late = () => {};
+  const held = new Promise<void>((r) => (late = r));
+  await page.route("**/api/found", async (route) => {
+    // The first was asked while the photos were still being read.
+    if (calls++) return route.continue();
+    await held;
+    await route.fulfill({ json: [] });
+  });
+  await page.goto(`${address}/trips`);
+  await page.waitForFunction(() => document.querySelector("[role=status]"));
+  await page.evaluate(() => fetch("/api/trips", { method: "POST", headers: { "content-type": "application/json" }, body: '{"title":"Another"}' }));
+  await trips().first().waitFor();
+  const answered = page.waitForResponse("**/api/found");
+  late();
+  await answered;
+  await page.waitForTimeout(200);
+  assert.equal(await trips().count(), 2);
+  await page.unroute("**/api/found");
+});

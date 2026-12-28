@@ -49,9 +49,12 @@
     if (library !== of) [days, of] = [null, library];
   });
   let had = "";
+  let loads = 0;
   async function load() {
+    const mine = ++loads;
     const now = await app.attempt(() => ask<GalleryDay[]>("gallery"));
-    if (!now) return;
+    // An answer from before can come after a newer one.
+    if (!now || mine !== loads) return;
     const text = JSON.stringify(now);
     if (text !== had) days = now;
     had = text;
