@@ -44,6 +44,8 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --check
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: ./scripts/get_assets.sh
       # The pages are packed into the program, and tested in the other job.
       - run: mkdir -p ui/dist
@@ -67,6 +69,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libheif-dev libdbus-1-dev
       - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: ./scripts/get_assets.sh
       - run: cargo build
       - name: In a browser

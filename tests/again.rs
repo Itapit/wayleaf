@@ -27,16 +27,10 @@ async fn own_app() -> (App, tempfile::TempDir, PathBuf) {
 }
 
 async fn settled(app: &App) {
-    for _ in 0..1200 {
-        if !app.jobs.busy() {
-            for job in app.jobs.list() {
-                assert_ne!(job.state, JobState::Failed, "{job:?}");
-            }
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    common::until("the app's jobs", || !app.jobs.busy()).await;
+    for job in app.jobs.list() {
+        assert_ne!(job.state, JobState::Failed, "{job:?}");
     }
-    panic!("still busy: {:?}", app.jobs.list());
 }
 
 fn photos_of(trip: &Value) -> Vec<Value> {

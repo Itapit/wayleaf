@@ -313,12 +313,7 @@ async fn an_answer_outlives_a_scan_a_restart_and_a_fresh_index() {
 
     // Everything read from the start.
     tokio::task::block_in_place(|| app.start_fresh(false)).unwrap();
-    for _ in 0..600 {
-        if !app.jobs.busy() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
+    common::until("start fresh", || !app.jobs.busy()).await;
     assert_eq!(listed(&app).await, said);
 
     say(&app, 1, "yes", json!({})).await;
