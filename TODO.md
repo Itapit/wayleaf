@@ -102,7 +102,7 @@ km as a day trip, and assumes one traveller's camera.
 - **Check:** a made-up library for each cause (unlocated photos, empty days, a hike 30 km away, two relatives in two places at
   once). Both sample trips are still found.
 
-### [ ] 6. "Is this a trip?", and a home page for many
+### [x] 6. "Is this a trip?", and a home page for many
 
 After 5. The first page lists every found trip as if it were certain, with no way to say no.
 

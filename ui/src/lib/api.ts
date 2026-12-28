@@ -93,6 +93,18 @@ export interface Found {
   km: number;
   cover: number | null;
   sketch: [number, number][];
+  /** The person said it isn't a trip. */
+  not: boolean;
+  /** Higher is more surely a trip. */
+  sure: number;
+  /** Others it could be one trip with, the nearest in time first. */
+  near: string[];
+}
+
+export interface FoundDay {
+  date: string;
+  photos: number;
+  first: number;
 }
 
 export interface FacesState {

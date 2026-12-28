@@ -73,6 +73,8 @@ pub struct TripCounts {
     pub no_camera: usize,
     /// Photos that only have a file time.
     pub file_time: usize,
+    /// The person said so.
+    pub not_a_trip: bool,
 }
 
 pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
@@ -117,11 +119,13 @@ pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
 
     let journeys = library.journeys();
     let conn = library.dated();
+    let nots = library.answers.not_trips(&conn, &journeys)?;
     let mut trips = Vec::with_capacity(journeys.len());
     for (idx, journey) in journeys.iter().enumerate() {
         let start = journey.start.date();
         let end = journey.end.date();
-        let counts = count_trip(&conn, idx + 1, start, end, &journey.photo_ids)?;
+        let mut counts = count_trip(&conn, idx + 1, start, end, &journey.photo_ids)?;
+        counts.not_a_trip = nots.contains(&journey.id);
         trips.push(counts);
     }
 
@@ -282,6 +286,7 @@ fn count_trip(
         cameras,
         no_camera,
         file_time,
+        not_a_trip: false,
     })
 }
 
@@ -366,10 +371,12 @@ fn format_text(r: &LibraryReport) -> String {
                 format!("{} {} ({})", t.cameras.len(), cam_word, per_cam.join(", "))
             }
         };
-        let _ = writeln!(
+        let _ =
+            writeln!(
             out,
-            "  Trip {}: {} days, {} empty days, {} located, {} unlocated, {} by file time, {}",
-            t.number, t.days, t.empty_days, t.located, t.unlocated, t.file_time, cam_part
+            "  Trip {}: {} days, {} empty days, {} located, {} unlocated, {} by file time, {}{}",
+            t.number, t.days, t.empty_days, t.located, t.unlocated, t.file_time, cam_part,
+            if t.not_a_trip { ", not a trip" } else { "" }
         );
     }
     out
