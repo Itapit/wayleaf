@@ -136,7 +136,7 @@ After 21. Now a narrow column of paragraphs. Make it part of Settings or its own
 words at most, and one button. What takes long says so when it is pressed. Go through the texts of every other page the same
 way and cut them. "Start fresh" keeps its question before it runs.
 
-### [ ] 27. Bigger sites
+### [x] 27. Bigger sites
 
 Small, and can be done beside any other. The default limit goes from 20 to 100 MB (`site_budget_mb`).
 

@@ -66,7 +66,7 @@ async fn change(State(app): State<App>, Json(to): Json<Change>) -> Answer<Json<V
             s.home_title = title;
         }
         if let Some(mb) = to.site_budget_mb {
-            s.site_budget_mb = mb.clamp(5, 100);
+            s.site_budget_mb = mb.clamp(5, 1000);
         }
         if let Some(language) = to.language.map(|l| plain(l, 30)).filter(|l| !l.is_empty()) {
             s.language = language;

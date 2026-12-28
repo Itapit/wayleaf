@@ -184,7 +184,10 @@ search on 27 December 2026; not a trademark search).
   Hebrew titles, captions, folder names and people's names). Generated sites support both English and Hebrew, right to left.
 - **A trip with a Hebrew title gets a Hebrew site**: dates, stages, distances and tickets. Titles and day texts that Wayleaf
   wrote itself stay English until someone rewrites them.
-- **At most 20 MB a site** (Settings changes it). Photos start at 1800 pixels and step down only when a trip needs it.
+- **At most 100 MB a site** (Settings changes it). It was 20 when sites were to go online. Photos start at 2560 pixels and step
+  down only when a trip needs it. A saved 20 from before counts as the old default, once.
+- **Three copies of a big photo**: 800 pixels for phones and collages, 1600 for wide places on a page, and the big one for the
+  full view. With only the small and the big one, pages would load a megabyte for each photo, or look soft.
 - **Copies are drawn anew**, in web colours, so no place, camera or time is left inside a photo.
 - **Hidden from search engines** unless the trip says otherwise. Anyone with the address can still open a shared site.
 - **Without the visual model, the cover is picked among photos with a sky**, or it could well be a plate of food.

@@ -130,7 +130,7 @@
       </label>
       <label class="line">
         <span>Biggest size of a trip's site, in MB</span>
-        <input class="field num" type="number" min="5" max="100" value={s.site_budget_mb} onchange={(e) => change({ site_budget_mb: Number(e.currentTarget.value) || 20 }, true)} />
+        <input class="field num" type="number" min="5" max="1000" value={s.site_budget_mb} onchange={(e) => change({ site_budget_mb: Number(e.currentTarget.value) || 100 }, true)} />
       </label>
     </section>
 

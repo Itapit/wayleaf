@@ -9,11 +9,11 @@
 {% endmacro %}
 {% macro picture(p, sizes) %}
 <figure{% if p.size != "auto" %} class="{{ p.size }}"{% endif %} style="--a:{{ p.aspect|round(3) }}">
-  <a class="ph" data-photo="{{ p.id }}" href="img/{{ p.name }}.webp" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, img/{{ p.name }}.webp {{ p.w }}w" sizes="{{ sizes }}" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
+  <a class="ph" data-photo="{{ p.id }}" href="img/{{ p.name }}.webp" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, {% if p.middle_w %}img/{{ p.name }}-m.webp {{ p.middle_w }}w, {% endif %}img/{{ p.name }}.webp {{ p.w }}w" sizes="{{ sizes }}" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
   {% if p.caption %}<figcaption dir="auto">{{ p.caption }}</figcaption>{% endif %}
 </figure>
 {% endmacro %}
-{% macro cover_image(sizes) %}<img src="img/{{ cover.name }}.webp" srcset="img/{{ cover.name }}-s.webp {{ cover.small_w }}w, img/{{ cover.name }}.webp {{ cover.w }}w" sizes="{{ sizes }}" width="{{ cover.w }}" height="{{ cover.h }}" alt="{{ cover_alt }}" fetchpriority="high">{% endmacro %}
+{% macro cover_image(sizes) %}<img src="img/{{ cover.name }}.webp" srcset="img/{{ cover.name }}-s.webp {{ cover.small_w }}w, {% if cover.middle_w %}img/{{ cover.name }}-m.webp {{ cover.middle_w }}w, {% endif %}img/{{ cover.name }}.webp {{ cover.w }}w" sizes="{{ sizes }}" width="{{ cover.w }}" height="{{ cover.h }}" alt="{{ cover_alt }}" fetchpriority="high">{% endmacro %}
 {% macro facts(day) %}
 {% if day.effort %}<p class="effort"><span>{{ day.effort.km }}&nbsp;{{ "ק״מ" if he else "km" }}</span>{% if day.effort.up %}<span>{{ day.effort.up }}&nbsp;{{ "מ׳ עלייה" if he else "m up" }}</span>{% endif %}{% if day.effort.down %}<span>{{ day.effort.down }}&nbsp;{{ "מ׳ ירידה" if he else "m down" }}</span>{% endif %}</p>{% endif %}
 {% for p in day.text %}<p class="text" dir="auto">{{ p }}</p>{% endfor %}

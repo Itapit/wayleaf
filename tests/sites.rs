@@ -517,3 +517,72 @@ async fn the_shape_fits_the_trip() {
     build(&app, &made.id).await;
     assert!(!page(&app, &made.id).contains("class=\"sheet\""));
 }
+
+/// Phone photos of 12 megapixels, with fine detail all over.
+fn big_photos(root: &Path, count: u32) {
+    let dir = root.join("2026/08");
+    std::fs::create_dir_all(&dir).unwrap();
+    for n in 0..count {
+        let image = image::RgbImage::from_fn(4000, 3000, |x, y| {
+            let wave =
+                |a: f32, b: f32| ((x as f32 * a + n as f32).sin() * (y as f32 * b).cos()) * 40.0;
+            let v = 120.0 + wave(0.004, 0.003) + wave(0.09, 0.07) + wave(0.6, 0.5) * 0.4;
+            image::Rgb([v as u8, (v * 0.9) as u8, (v * 0.7 + n as f32 * 5.0) as u8])
+        });
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+            .encode_image(&image)
+            .unwrap();
+        let taken = format!("2026-08-0{}T10:{:02}:00", 1 + n % 3, n);
+        let whole = wayleaf::samples::with_exif(
+            &jpeg,
+            taken.parse().unwrap(),
+            Some((48.2, 16.37, 180.0)),
+            1,
+        );
+        std::fs::write(dir.join(format!("IMG_{n:04}.jpg")), whole).unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn big_photos_are_sharp_when_there_is_room() {
+    let photos = tempfile::tempdir().unwrap();
+    big_photos(photos.path(), 6);
+    let library = std::sync::Arc::new(wayleaf::engine::Library::open(photos.path(), &[]).unwrap());
+    library.clone().scan(Handle::quiet()).await.unwrap();
+    let (app, _home) = common::app_on(library);
+    let made = trip(&app, "2026-08-01", "2026-08-03").await;
+    let dir = site::folder(&app.paths.trips, &made.id);
+
+    let widest = |end: &str| {
+        std::fs::read_dir(dir.join("img"))
+            .unwrap()
+            .flatten()
+            .filter(|f| {
+                let name = f.file_name().to_string_lossy().to_string();
+                name.contains('-') != end.is_empty() && name.ends_with(&format!("{end}.webp"))
+            })
+            .map(|f| image::image_dimensions(f.path()).unwrap().0)
+            .collect::<HashSet<_>>()
+    };
+    build(&app, &made.id).await;
+    check_links(&dir);
+    assert_eq!(widest(""), [2560].into());
+    assert_eq!(widest("-m"), [1600].into());
+    assert_eq!(widest("-s"), [800].into());
+    // The page itself starts from the small copy.
+    let html = page(&app, &made.id);
+    let mut shown = html.split("class=\"ph\"").skip(1).peekable();
+    assert!(shown.peek().is_some());
+    assert!(shown.all(|p| p.split("srcset").next().unwrap().contains("-s.webp\"")));
+
+    // Less room: smaller copies, and the middle ones are gone with them.
+    let (library, trips) = (app.library().unwrap(), app.paths.trips.clone());
+    let built = tokio::task::spawn_blocking(move || {
+        site::build(&library, &trips, &made, 2_000_000, &Handle::quiet()).unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(built.bytes <= 2_000_000, "{}", built.bytes);
+    check_links(&dir);
+}
