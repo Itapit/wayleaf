@@ -10,6 +10,7 @@ pub mod jobs;
 pub mod paths;
 pub mod picker;
 pub mod publish;
+pub mod report;
 pub mod run;
 pub mod samples;
 pub mod secrets;

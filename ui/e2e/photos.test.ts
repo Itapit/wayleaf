@@ -87,3 +87,26 @@ test("read all photos again and keep a favourite and a named person", async () =
   assert.equal(row.name, "Dana");
   assert.deepEqual(app.errors, []);
 });
+
+test("copy a count-only report without leaking paths, dates, places or names", async () => {
+  const { page, photos } = app;
+  await page.goto(`${app.address}/photos`);
+  await page.getByRole("heading", { name: "Your photos" }).waitFor();
+  await page.getByRole("button", { name: "Copy a report" }).click();
+  const reportEl = page.locator("pre.report-text");
+  await reportEl.waitFor();
+  const text = (await reportEl.textContent()) ?? "";
+  assert.match(text, /Wayleaf library report \(counts only\)/);
+  assert.match(text, /Photos:\s+\d+/);
+  assert.match(text, /Found trips:\s+2/);
+  assert.match(text, /Trip 1:/);
+  assert.match(text, /Trip 2:/);
+  for (const secret of [photos, "2026", "Israel", "Greece", "Chania", "Shlomi", "Dana"]) {
+    assert.ok(!text.includes(secret), `report should not contain ${secret}:\n${text}`);
+  }
+  // Plain copy check still holds with the report visible.
+  assert.equal(await page.getByText(/\b(Smriti|index|indexed|scan|scanning)\b/i).count(), 0);
+  await page.getByRole("button", { name: "Hide" }).click();
+  assert.equal(await reportEl.count(), 0);
+  assert.deepEqual(app.errors, []);
+});

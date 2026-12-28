@@ -80,7 +80,7 @@ Itamar's fork (`Itapit/photovault`), which fixes them, but two parts live in Smr
 
 ## Wave 2: Better trip recognition that asks instead of assuming
 
-### [ ] 5. Library diagnostic report on "Your photos"
+### [x] 5. Library diagnostic report on "Your photos"
 
 Before tuning trip clustering blindly on a 24,000-photo family library, collect safe counts from the real library.
 

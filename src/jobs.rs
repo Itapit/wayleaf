@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tokio::sync::broadcast;
@@ -51,10 +52,58 @@ pub enum Event {
 /// Jobs by id, each with the switch that stops it.
 type Running = HashMap<u64, (Job, Arc<AtomicBool>)>;
 
+#[derive(Default)]
+struct Timings {
+    active: HashMap<u64, (String, Instant)>,
+    steps: Vec<(String, Duration)>,
+}
+
+impl Timings {
+    fn add(&mut self, label: String, elapsed: Duration) {
+        if let Some((_, existing)) = self.steps.iter_mut().find(|(k, _)| k == &label) {
+            *existing += elapsed;
+        } else {
+            self.steps.push((label, elapsed));
+        }
+    }
+
+    fn note_step(&mut self, id: u64, raw: &str) {
+        let label = normalize_step(raw);
+        if label.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        if let Some((prev, started)) = self.active.get(&id) {
+            if prev == &label {
+                return;
+            }
+            let elapsed = now.saturating_duration_since(*started);
+            let prev_label = prev.clone();
+            self.add(prev_label, elapsed);
+        }
+        self.active.insert(id, (label, now));
+    }
+
+    fn finish(&mut self, id: u64) {
+        if let Some((label, started)) = self.active.remove(&id) {
+            self.add(label, started.elapsed());
+        }
+    }
+}
+
+fn normalize_step(raw: &str) -> String {
+    raw.split(':').next().unwrap_or(raw).trim().to_string()
+}
+
+fn is_library_job(kind: &str) -> bool {
+    matches!(kind, "scan" | "places" | "reread")
+}
+
 #[derive(Clone)]
 pub struct Jobs {
     next: Arc<AtomicU64>,
     running: Arc<Mutex<Running>>,
+    timings: Arc<Mutex<Timings>>,
     events: broadcast::Sender<Event>,
 }
 
@@ -63,6 +112,7 @@ impl Default for Jobs {
         Self {
             next: Arc::new(AtomicU64::new(1)),
             running: Default::default(),
+            timings: Default::default(),
             events: broadcast::channel(512).0,
         }
     }
@@ -78,8 +128,17 @@ pub struct Handle {
 
 impl Handle {
     pub fn step(&self, step: impl Into<String>, done: u64, total: u64) {
+        let step = step.into();
+        let track = self
+            .jobs
+            .lock()
+            .get(&self.id)
+            .is_some_and(|(j, _)| is_library_job(j.kind));
+        if track {
+            self.jobs.lock_timings().note_step(self.id, &step);
+        }
         self.jobs.update(self.id, |j| {
-            j.step = step.into();
+            j.step = step;
             j.done = done;
             j.total = total;
         });
@@ -136,6 +195,22 @@ impl Jobs {
             .any(|(j, _)| j.state == JobState::Running)
     }
 
+    /// Time spent in each library job step during this session, including any
+    /// step currently in progress.
+    pub fn step_timings(&self) -> Vec<(String, Duration)> {
+        let t = self.lock_timings();
+        let mut out = t.steps.clone();
+        for (label, started) in t.active.values() {
+            let elapsed = started.elapsed();
+            if let Some((_, existing)) = out.iter_mut().find(|(k, _)| k == label) {
+                *existing += elapsed;
+            } else {
+                out.push((label.clone(), elapsed));
+            }
+        }
+        out
+    }
+
     pub fn stop(&self, id: u64) -> bool {
         match self.lock().get(&id) {
             Some((_, cancel)) => {
@@ -173,6 +248,9 @@ impl Jobs {
             running.retain(|_, (j, _)| {
                 j.state == JobState::Running || j.kind != kind || j.trip != trip
             });
+            if matches!(kind, "scan" | "reread") {
+                self.lock_timings().steps.clear();
+            }
             let job = Job {
                 id: self.next.fetch_add(1, Ordering::Relaxed),
                 kind,
@@ -200,6 +278,7 @@ impl Jobs {
             // Its own task, so a panic in the work ends as a failed job.
             let watch = handle.clone();
             let outcome = tokio::spawn(work(handle)).await;
+            jobs.lock_timings().finish(id);
             jobs.update(id, |j| match outcome {
                 Ok(Ok(result)) => {
                     j.state = JobState::Done;
@@ -236,6 +315,10 @@ impl Jobs {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u64, (Job, Arc<AtomicBool>)>> {
         self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn lock_timings(&self) -> std::sync::MutexGuard<'_, Timings> {
+        self.timings.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
