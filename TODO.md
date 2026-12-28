@@ -1,18 +1,18 @@
 # To do
 
-Reordered on 28 December 2026 after a review of pull requests 10 to 17. For a coding agent that hasn't seen this project: read
+Reordered on 28 December 2026 after a review of pull requests 10 to 17. Claude does the work from here on. Read
 [AGENTS.md](AGENTS.md) first.
 
 **The order, and why.** First what can go wrong with the owner's own photos, then the dates and trips that the whole app
 rests on, then people, then how special each site feels. Extras for the models come after that.
 
-**A fresh start** (Itamar, 28 December 2026). Wayleaf reads the photos anew. Don't write code that carries over or repairs
-tags, places, dates or faces from an old Smriti library. **Local models only for now:** Claude and Vercel wait in part 6.
+**No migration code** (Itamar, 28 December 2026). Itamar is the only user and deletes the index for a clean start, so write
+nothing that repairs or carries over what an older Smriti tagged. "Read all photos again" stays. **Local models only for
+now:** Claude and Vercel wait in part 6.
 
-**How to work through it.** Take the first task that isn't ticked. Read the code it names, check that what it says is still
-true, and make a short plan. Build it with tests, look at the result in a browser yourself, then open one pull request that
-also ticks the task here and updates PROGRESS.md. Stop there until it is merged, and start the next task in a new
-conversation.
+**How to work through it.** Take the first task that isn't ticked and has no open pull request or thread working on it. Read
+the code it names, check that what it says is still true, and make a short plan. Build it with tests, look at the result in a
+browser yourself, then open one pull request that also ticks the task here and updates PROGRESS.md.
 
 **Every task is done when** its own check below passes, and so do these, as in `.github/workflows/test.yml`:
 
@@ -62,24 +62,13 @@ Found by trying it, not by the tests. All in `src/import.rs` and `ui/src/parts/A
 - **Check:** a computer set to dark shows the same light pages. With the switch off, no page says "Claude" and asking the
   server for Claude captions is refused.
 
-### [ ] 3. A fresh start for a folder Smriti has read
+### [ ] 3. The right cover after a clean start
 
-Smriti's engine always keeps its index in `<photos>/.photovault` (`LIBRARY_METADATA_DIR`, not changeable), so a folder the
-Smriti app has read opens with the old, wrong tags.
+Small. When the index is made anew every photo gets a new number, and `relink` in `src/trips/store.rs` swaps the cover and the
+approved photos one number at a time, so 1 to 2 and then 2 to 3 leaves the wrong photo. Look each one up once instead. Drafts
+in `caption-drafts.json` go by number too: move them along or drop them.
 
-- **Do:** mark an index Wayleaf made itself (a `wayleaf.` key in `library_meta`). When a folder has an index without the mark,
-  offer "Start fresh" before opening it, and offer it on "Your photos" too. It moves `.photovault` aside to
-  `.photovault-old-<date>` beside it and reads every photo again, with progress. Say how long that may take, and that the
-  Smriti app will no longer show its old names and albums for this folder.
-- **Never delete the old index.** Close it before moving, move it whole, and if that fails (the Smriti app has it open, say)
-  change nothing and say why.
-- **Leave alone:** photos, and trips already made: they find their photos again by path (`relink`).
-- **Fix on the way:** every photo gets a new number, and `relink` in `src/trips/store.rs` swaps the cover and the approved
-  photos one number at a time, so 1 to 2 and then 2 to 3 leaves the wrong photo. Look each one up once instead. Drafts in
-  `caption-drafts.json` go by number too: drop them.
-- **Check:** a folder with an old index and wrong places gets right ones, the old index is still there byte for byte, the old
-  small copies don't turn up as photos, and a trip made before still opens with its photos
-  and its own cover.
+**Check:** a trip whose photos all get new numbers that overlap the old ones keeps its cover.
 
 ### [ ] 4. Dates that are only a guess
 

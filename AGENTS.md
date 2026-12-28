@@ -33,9 +33,9 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
 - Build the pages before the program: `cargo build` packs `ui/dist`, so without `npm run build` you see old pages.
 - Smriti is pinned by commit in `Cargo.toml` and lives in another repository. Read its source in
   `~/.cargo/git/checkouts/photovault-*`; never edit it there. If a task needs it changed, stop and say what.
-- Smriti's index (`<photos>/.photovault`) may have been made by the Smriti app and hold years of named faces. Never delete
-  one, and write to it only through Smriti's own functions. Don't write code that carries old Smriti tags over: the owner
-  wants a fresh start.
+- Smriti's index (`<photos>/.photovault`) may have been made by the Smriti app and hold years of named faces. The app
+  never deletes one, and writes to it only through Smriti's own functions. No code that migrates old Smriti tags: the owner
+  deletes `photovault.db` for a clean start.
 - A new field in `trip.json` needs `#[serde(default)]`, or older trips stop opening. What the editor may change is listed
   separately, in `src/trips/edit.rs`.
 - Make test data the way the app would, by scanning files. Rows edited by hand hid that a photo without a date never reaches
