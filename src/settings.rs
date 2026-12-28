@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use crate::ai::local::Size;
 use crate::paths::{same_drive_relative, write_atomic, Paths};
 
+/// Goes up when a default changes that `catch_up` has to bring over.
+const DEFAULTS: u32 = 1;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -16,6 +19,10 @@ pub struct Settings {
     pub library_on_app_drive: bool,
     /// The name on the home site.
     pub home_title: String,
+    /// Which defaults the file was saved with, for `catch_up`. Files from
+    /// before this was noted have none.
+    #[serde(default)]
+    defaults: u32,
     /// How big a trip's site may get, in megabytes.
     pub site_budget_mb: u32,
     /// What captions are written in.
@@ -30,7 +37,8 @@ impl Default for Settings {
             library: None,
             library_on_app_drive: false,
             home_title: "Our trips".into(),
-            site_budget_mb: 20,
+            defaults: DEFAULTS,
+            site_budget_mb: 100,
             language: "English".into(),
             caption_model: None,
         }
@@ -40,14 +48,26 @@ impl Default for Settings {
 impl Settings {
     pub fn load(paths: &Paths) -> Self {
         match std::fs::read(paths.settings()) {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-                // Kept, not overwritten: it may be worth repairing by hand.
-                tracing::warn!("settings could not be read, starting with the defaults: {e}");
-                let _ = std::fs::rename(paths.settings(), paths.data.join("settings.broken.json"));
-                Self::default()
-            }),
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Self::catch_up)
+                .unwrap_or_else(|e| {
+                    // Kept, not overwritten: it may be worth repairing by hand.
+                    tracing::warn!("settings could not be read, starting with the defaults: {e}");
+                    let _ =
+                        std::fs::rename(paths.settings(), paths.data.join("settings.broken.json"));
+                    Self::default()
+                }),
             Err(_) => Self::default(),
         }
+    }
+
+    /// The file holds every setting, so an old default looks like a choice.
+    fn catch_up(mut self) -> Self {
+        if self.defaults < 1 && self.site_budget_mb == 20 {
+            self.site_budget_mb = 100;
+        }
+        self.defaults = DEFAULTS;
+        self
     }
 
     pub fn save(&self, paths: &Paths) -> std::io::Result<()> {
@@ -118,5 +138,19 @@ mod tests {
         assert_eq!(loaded.site_budget_mb, 30);
         assert_eq!(loaded.language, "Hebrew");
         assert!(!paths.data.join("settings.broken.json").exists());
+    }
+
+    #[test]
+    fn the_old_size_limit_becomes_the_new_one_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path());
+        paths.create().unwrap();
+        std::fs::write(paths.settings(), br#"{ "site_budget_mb": 20 }"#).unwrap();
+        let mut loaded = Settings::load(&paths);
+        assert_eq!(loaded.site_budget_mb, 100);
+        // Chosen after that, it stays.
+        loaded.site_budget_mb = 20;
+        loaded.save(&paths).unwrap();
+        assert_eq!(Settings::load(&paths).site_budget_mb, 20);
     }
 }

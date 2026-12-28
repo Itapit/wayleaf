@@ -23,7 +23,9 @@ use crate::trips::{Trip, TripPhoto};
 
 /// Longest side of the big copy, and WebP quality. Smaller steps are for
 /// trips whose site would grow past its limit.
-const STEPS: [(u32, f32); 6] = [
+const STEPS: [(u32, f32); 8] = [
+    (2560, 82.0),
+    (2200, 80.0),
     (1800, 80.0),
     (1600, 76.0),
     (1500, 70.0),
@@ -33,29 +35,46 @@ const STEPS: [(u32, f32); 6] = [
 ];
 /// Longest side of the copy for phones and collages.
 const SMALL: u32 = 800;
-/// The cover fills whole screens.
+/// Longest side and quality of the copy in between: for wide photos on a
+/// page, so only opening a photo loads the big one. A big copy that isn't
+/// much larger does this itself.
+const MIDDLE: (u32, f32) = (1600, 76.0);
+/// The cover fills whole screens, so it is at least this.
 const COVER: u32 = 2200;
 
 /// A photo on the site.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Picture {
-    /// Its files are `img/<name>.webp` and `img/<name>-s.webp`.
+    /// Its files are `img/<name>.webp`, `img/<name>-s.webp` and, with a
+    /// `middle_w`, `img/<name>-m.webp`.
     pub name: String,
     pub w: u32,
     pub h: u32,
     pub small_w: u32,
+    #[serde(default)]
+    pub middle_w: Option<u32>,
     /// The average colour, shown until it has loaded.
     pub colour: String,
     pub cover: bool,
     pub bytes: u64,
 }
 
+/// The longest side and quality of a big copy at this step.
+fn sized(step: usize, cover: bool) -> (u32, f32) {
+    let (most, quality) = STEPS[step];
+    (if cover { most.max(COVER) } else { most }, quality)
+}
+
 fn name(p: &TripPhoto, step: usize, cover: bool) -> String {
+    let (most, quality) = sized(step, cover);
     let mut hash = Sha256::new();
-    hash.update(b"1");
+    // Goes up when copies are made in another way, or old ones would be kept.
+    hash.update(b"2");
     hash.update(&p.photo.hash);
     hash.update(p.photo.orientation.to_le_bytes());
-    hash.update([step as u8, cover as u8]);
+    hash.update(most.to_le_bytes());
+    hash.update(quality.to_le_bytes());
+    hash.update([cover as u8]);
     if let Some(c) = p.crop {
         for v in [c.x, c.y, c.w, c.h] {
             hash.update(v.to_le_bytes());
@@ -166,21 +185,30 @@ fn put(path: &Path, bytes: &[u8]) -> Result<u64> {
 
 fn make(library: &Library, p: &TripPhoto, dir: &Path, step: usize, cover: bool) -> Result<Picture> {
     let name = name(p, step, cover);
-    let (most, quality) = STEPS[step];
-    let most = if cover { COVER } else { most };
+    let (most, quality) = sized(step, cover);
     let big = open(library, p, most)?;
     let small = shrink(&big, SMALL);
     let dot = small.thumbnail_exact(1, 1).to_rgb8();
     let [r, g, b] = dot.get_pixel(0, 0).0;
-    let bytes = put(
+    let mut bytes = put(
         &dir.join(format!("{name}-s.webp")),
         &webp(&small, quality.min(74.0))?,
     )? + put(&dir.join(format!("{name}.webp")), &webp(&big, quality)?)?;
+    let mut middle_w = None;
+    if big.width().max(big.height()) > MIDDLE.0 * 5 / 4 {
+        let middle = shrink(&big, MIDDLE.0);
+        bytes += put(
+            &dir.join(format!("{name}-m.webp")),
+            &webp(&middle, MIDDLE.1)?,
+        )?;
+        middle_w = Some(middle.width());
+    }
     Ok(Picture {
         name,
         w: big.width(),
         h: big.height(),
         small_w: small.width(),
+        middle_w,
         colour: format!("#{r:02x}{g:02x}{b:02x}"),
         cover,
         bytes,
@@ -219,7 +247,7 @@ pub fn make_all(
         let had = kept.lock().unwrap().get(&name).cloned();
         if let Some(had) = had {
             let there = |end: &str| dir.join(format!("{name}{end}.webp")).is_file();
-            if there("") && there("-s") {
+            if there("") && there("-s") && (had.middle_w.is_none() || there("-m")) {
                 return Ok(had);
             }
         }
@@ -352,6 +380,7 @@ pub fn card(site: &Path, trip: &str, trips: &Path, dir: &Path, name: &str) -> Re
         w: big.width(),
         h: big.height(),
         small_w: small.width(),
+        middle_w: None,
         colour: cover.colour.clone(),
         cover: true,
         bytes,
