@@ -180,7 +180,16 @@ search on 27 December 2026; not a trademark search).
   Latin one in Hebrew letters, now and then wrong. So the caption is written with a stand-in that the model does well with,
   and Wayleaf puts the name back as it was typed. When a name got lost on the way, the photo has no caption. A
   Hebrew line that begins with a Latin name gets an unseen right to left mark, or the page would turn it around.
-- **The processor does the work, not the graphics card.** The llama.cpp that Smriti ships is built that way.
+- **A graphics card is used when it has 6 GB or more**, through llama.cpp's own Vulkan build for Windows (31 MB, pinned and
+  checked). Vulkan works with NVIDIA, AMD and Intel, where the CUDA build is for NVIDIA alone and far bigger. Windows says
+  whether there is a real card, so that graphics inside a processor, which borrow the computer's memory, don't count.
+- **The card adds room for a bigger model.** What it can't hold, llama.cpp leaves to the processor by itself. 1.5 GB of it stay
+  free for the screen.
+- **When in doubt, the processor.** If the card's driver hangs, the model doesn't start on it, says nonsense to a question with
+  a known answer, or stops halfway through a trip, the processor goes on with the same job, and the card rests until Wayleaf
+  is started again. Settings says so.
+- **Not tried on a real card.** There is none in the build computer or in GitHub Actions. The whole way was run with a driver
+  that plays a card on the processor (Mesa's lavapipe), which shows that it works, not how fast it is.
 - **A few captions a day.** One for every three photos and three at most, counting the person's own. Photos with named people
   go first, then a birthday or a feast, the trip's first and last photo, and favourites. Two of the same people within ten
   minutes never both get one. A photo with nothing of that has none, and "Write a caption" on the photo still makes one.

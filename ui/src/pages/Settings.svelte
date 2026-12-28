@@ -87,7 +87,7 @@
             {#if s.caption_model}
               Used on every computer you plug the drive into.
             {:else}
-              {named(s.models.size)} here: this computer has {gigabytes(s.models.computer.memory)} GB of memory and {s.models.computer.card?.name ?? `${s.models.computer.cores} cores`}.
+              {named(s.models.size)} here: this computer has {gigabytes(s.models.computer.memory)} GB of memory and {s.models.computer.card ? `a graphics card, ${s.models.computer.card.name}` : `${s.models.computer.cores} cores`}.
             {/if}
           </small>
         </span>

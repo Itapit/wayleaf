@@ -11,7 +11,7 @@ on:
         default: false
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs, src/picker.rs, src/import.rs, src/again.rs]
+    paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs, src/picker.rs, src/import.rs, src/again.rs, src/ai/card.rs]
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true

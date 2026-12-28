@@ -676,8 +676,8 @@ mod tests {
         };
         for (memory, card, fits) in [
             (8, 6, Size::Medium),
-            (17, 8, Size::Large),
-            (17, 6, Size::Medium),
+            (17, 8, Size::Medium),
+            (17, 12, Size::Large),
             (8, 24, Size::Large),
         ] {
             let c = with_card(memory, card);
@@ -695,6 +695,39 @@ mod tests {
             to_try(&paths, &c, None, "Hebrew"),
             [Size::Large, Size::Medium]
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_processor_takes_over_when_the_card_does_not_work() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, paths) = drive(&[Size::Small]);
+        std::fs::create_dir_all(&paths.data).unwrap();
+        std::fs::create_dir_all(paths.ai().join("assistant-card")).unwrap();
+        // Both write down that they were started, and stop.
+        let log = dir.path().join("log");
+        for (folder, name) in [("assistant-card", "card"), ("assistant", "processor")] {
+            let program = paths.ai().join(folder).join(PROGRAM);
+            let script = format!(
+                "#!/bin/sh\n[ \"$1\" = --list-devices ] && {{ echo '  Vulkan0: A card (8176 MiB, 8000 MiB free)'; exit; }}\n\
+                 echo \"{name} $(echo \"$*\" | grep -o 'device .*0')\" >> '{}'\nexit 1\n",
+                log.display()
+            );
+            std::fs::write(&program, script).unwrap();
+            std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+        }
+        assert_eq!(Computer::here(&paths).card.unwrap().name, "A card");
+        let error = wake(&paths, None, "Hebrew", &Handle::quiet()).await.err();
+        assert!(error
+            .unwrap()
+            .to_string()
+            .contains("stopped while starting"));
+        let log = std::fs::read_to_string(log).unwrap();
+        let started: Vec<&str> = log.lines().map(str::trim).collect();
+        assert_eq!(started, ["card device Vulkan0", "processor"]);
+        // The card isn't tried again before the next start.
+        assert!(card::has_failed());
+        assert_eq!(Computer::here(&paths).card, None);
     }
 
     #[test]

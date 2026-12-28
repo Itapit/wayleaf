@@ -69,10 +69,10 @@ pub const SERVER: File = File {
 /// build. Only for Windows, the one Wayleaf is made for.
 #[cfg(windows)]
 pub const CARD_SERVER: Option<File> = Some(File {
-    name: "llama-b13382-bin-win-vulkan-x64.zip",
-    url: "https://github.com/ggml-org/llama.cpp/releases/download/b13382/llama-b13382-bin-win-vulkan-x64.zip",
-    sha256: "SHA",
-    bytes: 1,
+    name: "llama-b13751-bin-win-vulkan-x64.zip",
+    url: "https://github.com/ggml-org/llama.cpp/releases/download/b13751/llama-b13751-bin-win-vulkan-x64.zip",
+    sha256: "f34d777f0580c6553a7d36689059e48eca683378660fa3c3f533f607824ce004",
+    bytes: 31_200_190,
     what: "Downloading what uses the graphics card",
 });
 #[cfg(not(windows))]
