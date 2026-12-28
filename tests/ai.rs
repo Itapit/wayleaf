@@ -704,6 +704,8 @@ async fn older_trip_with_legacy_fields_still_opens() {
     let (app, home) = common::app().await;
     let trip = beach(&app).await;
     let id = trip["id"].as_str().unwrap();
+    // Its site is being made, and that is noted in the same file.
+    common::until("the site", || !app.making.working()).await;
     let file = home.path().join(format!("Trips/{id}/trip.json"));
     let mut saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     saved["external"] = json!({ "allowed": true, "approved": [1] });
