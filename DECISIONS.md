@@ -23,6 +23,19 @@ search on 27 December 2026; not a trademark search).
 - **Everything beside the program.** `portable.txt` next to `Wayleaf.exe` keeps settings, models and trips on the drive.
   The photo folder is remembered relative to the drive, since Windows may give it another letter.
 
+## Looking through the photos
+
+- **Photos first.** The app opens on all photos, with trips beside them (Itamar, 28 December 2026). Trips moved to `/trips`.
+- **One list of numbers.** The page gets every photo's number and shape at once, by day: 300 KB for 25,000. It then knows its
+  full height, so any month is one press away, and it draws only what is on screen. With 25,000 drawn photos the first page
+  shows in under half a second.
+- **Small days share a row**, or a library with many days of one photo would be mostly empty.
+- **The place is kept by photo and not by height**, so it holds when the window changes or photos come in.
+- **An open photo is in the address**, so Back closes it, on a phone too.
+- **Large photos are the files themselves**, only read. A copy is made only where a browser can't show the file, such as HEIC.
+- **Black around a large photo** isn't dark mode: it is only there, so that nothing competes with the photo.
+- **Finding trips has its own connection to the index**, or photos would wait while it runs.
+
 ## Reading photos again
 
 - **Start fresh moves the index aside, it doesn't delete it.** `.photovault` becomes `.photovault-old-<date and time>`, and

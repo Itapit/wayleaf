@@ -200,6 +200,23 @@ export interface PhotoPage {
   total: number;
 }
 
+/** One day of the gallery, the newest photo first. */
+export interface GalleryDay {
+  /** Null for the photos without a date, which come last. */
+  day: string | null;
+  ids: number[];
+  /** Width for height, in hundredths. */
+  shapes: number[];
+}
+
+export interface About {
+  photo: Photo;
+  camera: string | null;
+  bytes: number;
+  people: Person[];
+  trips: { id: string; title: string }[];
+}
+
 export type FolderLayout = "year_month_number" | "year_month_name";
 
 export interface LayoutInfo {

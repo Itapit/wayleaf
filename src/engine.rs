@@ -297,6 +297,14 @@ impl Library {
         self.dated.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The same as [`Library::dated`] on a connection of its own, for work that
+    /// takes a while: photos are shown meanwhile.
+    pub fn apart(&self) -> Result<Connection> {
+        let conn = smriti::db::open_secondary(&smriti::db::db_path_for(&self.root))?;
+        dates::hide_guesses(&conn)?;
+        Ok(conn)
+    }
+
     /// Home, as a town, its country and where it is.
     pub fn home(&self) -> Option<(String, String, f64, f64)> {
         smriti::services::album_suggestions::home(&self.dated())
@@ -538,7 +546,11 @@ impl Library {
 
     /// The original's place on disk. Only ever opened for reading.
     pub fn original(&self, photo: &Photo) -> Result<PathBuf> {
-        safe_join_relative(&self.root, &photo.path).map_err(|e| anyhow!("{e}"))
+        self.on_disk(&photo.path)
+    }
+
+    pub(crate) fn on_disk(&self, path: &str) -> Result<PathBuf> {
+        safe_join_relative(&self.root, path).map_err(|e| anyhow!("{e}"))
     }
 
     pub fn photos(&self, ids: &[i64]) -> Result<Vec<Photo>> {
@@ -632,13 +644,17 @@ impl Library {
             })
     }
 
-    fn look_for_trips(&self) -> rusqlite::Result<Arc<Vec<Journey>>> {
-        let conn = self.dated();
-        let photos = found::state(&conn)?;
+    fn look_for_trips(&self) -> Result<Arc<Vec<Journey>>> {
+        let photos = found::state(&self.dated())?;
         let answers = self.answers.version();
         let mut kept = self.trips.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(k) = kept.as_ref() {
+            if k.photos == photos && k.answers == answers {
+                return Ok(k.trips.clone());
+            }
+        }
+        let conn = self.apart()?;
         let found = match kept.as_ref().filter(|k| k.photos == photos) {
-            Some(k) if k.answers == answers => return Ok(k.trips.clone()),
             Some(k) => k.found.clone(),
             None => Arc::new(found::all(&conn)?),
         };

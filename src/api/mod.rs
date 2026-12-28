@@ -1,6 +1,7 @@
 //! What the pages can ask the app.
 
 mod ai;
+mod gallery;
 mod library;
 mod people;
 pub mod sites;
@@ -15,6 +16,7 @@ use crate::app::App;
 pub fn router() -> Router<App> {
     Router::new()
         .merge(library::routes())
+        .merge(gallery::routes())
         .merge(trips::routes())
         .merge(ai::routes())
         .merge(people::routes())

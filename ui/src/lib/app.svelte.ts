@@ -27,7 +27,7 @@ class Shared {
       const event = JSON.parse(message.data);
       if (event.type === "job") this.#job(event.job);
       if (event.type === "library") void this.refresh();
-      if (event.type === "trip" && this.path === "/") void this.attempt(() => this.lists());
+      if (event.type === "trip" && this.path === "/trips") void this.attempt(() => this.lists());
       for (const watcher of this.#watchers) watcher(event);
     };
   }
@@ -61,8 +61,12 @@ class Shared {
     }
   }
 
+  #asked = 0;
   async lists() {
-    [this.trips, this.found] = await Promise.all([ask<Card[]>("trips"), ask<Found[]>("found")]);
+    const mine = ++this.#asked;
+    const [trips, found] = await Promise.all([ask<Card[]>("trips"), ask<Found[]>("found")]);
+    // An answer from before can come after a newer one.
+    if (mine === this.#asked) [this.trips, this.found] = [trips, found];
   }
 
   go(path: string) {
@@ -94,7 +98,7 @@ export const app = new Shared();
 export const libraryJob = () => app.jobs.find((j) => ["scan", "places", "reread", "look", "faces", "import"].includes(j.kind));
 
 /** A photo's picture. The browser keeps it, so its address says which numbering its number is from. */
-export const photo = (id: number, size: "s" | "m" | "full" = "s") =>
+export const photo = (id: number, size: "s" | "m" | "full" | "sharpest" = "s") =>
   `/api/photos/${id}/${size}?of=${app.state?.library?.id.slice(0, 8) ?? ""}`;
 
 /** For links inside the app: no reload, but still real links. */

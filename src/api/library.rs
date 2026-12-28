@@ -5,9 +5,7 @@ use std::convert::Infallible;
 use std::path::PathBuf;
 
 use axum::extract::{Path, Query, State};
-use axum::http::header;
 use axum::response::sse::{self, KeepAlive, Sse};
-use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::NaiveDate;
@@ -15,9 +13,8 @@ use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use smriti::services::journeys::Journey;
-use smriti::services::thumbnail::ThumbnailSize;
 
-use super::{blocking, Answer, ApiError};
+use super::{blocking, Answer};
 use crate::again::StepState;
 use crate::answers;
 use crate::app::App;
@@ -50,7 +47,6 @@ pub fn routes() -> Router<App> {
         .route("/found/{id}/yes", post(a_trip))
         .route("/found/{id}/split", post(split))
         .route("/found/{id}/join", post(join))
-        .route("/photos/{id}/{size}", get(photo))
         .route("/jobs/{id}/stop", post(stop))
         .route("/quit", post(quit))
 }
@@ -358,11 +354,10 @@ fn found_in(library: &Library, after: Option<u64>) -> Vec<Found> {
         .map(|j| (j.id.as_str(), j.photo_ids.as_slice()))
         .collect();
     let home = library.home().map(|h| h.1);
-    // Not held any longer: choosing covers needs it too.
-    let all = smriti::services::journeys::route::summaries(
-        &library.dated(),
-        &journeys,
-        &Default::default(),
+    // On a connection of its own: the pictures on the page need the others.
+    let all = library.apart().map_or_else(
+        |_| Vec::new(),
+        |conn| smriti::services::journeys::route::summaries(&conn, &journeys, &Default::default()),
     );
     let mut found: Vec<Found> = all
         .into_iter()
@@ -521,32 +516,6 @@ async fn join(
         l.answers.join(&l.dated(), &a, &b)
     })
     .await
-}
-
-async fn photo(State(app): State<App>, Path((id, size)): Path<(i64, String)>) -> Answer<Response> {
-    let library = app.need_library()?;
-    let size = match size.as_str() {
-        "s" => ThumbnailSize::Medium,
-        "m" => ThumbnailSize::Large,
-        "full" => ThumbnailSize::Original,
-        _ => return Err(ApiError::missing("That size")),
-    };
-    let bytes = blocking(move || {
-        let photo = library
-            .photos(&[id])?
-            .pop()
-            .ok_or_else(|| anyhow::anyhow!("That photo isn't in the folder any more"))?;
-        Ok(std::fs::read(library.thumb(&photo, size)?)?)
-    })
-    .await?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, "image/jpeg"),
-            (header::CACHE_CONTROL, "private, max-age=86400"),
-        ],
-        bytes,
-    )
-        .into_response())
 }
 
 async fn stop(State(app): State<App>, Path(id): Path<u64>) -> Answer<Json<Value>> {

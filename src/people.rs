@@ -440,6 +440,25 @@ fn person(conn: &Connection, id: i64) -> Result<Person> {
         .context("They aren't in your photos any more")
 }
 
+/// Those seen in a photo: the named first, then by how much they are in the
+/// others. Not those set aside.
+pub fn in_photo(library: &Library, photo: i64) -> Result<Vec<Person>> {
+    let conn = library.conn();
+    let ids: Vec<i64> = conn
+        .prepare(
+            "SELECT DISTINCT cluster_id FROM faces WHERE photo_id = ?1 AND cluster_id IS NOT NULL",
+        )?
+        .query_map([photo], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut people: Vec<Person> = ids
+        .into_iter()
+        .filter_map(|id| person(&conn, id).ok())
+        .filter(|p| !p.aside)
+        .collect();
+    people.sort_by_key(|p| (!p.you, p.name.is_none(), -p.photos, p.id));
+    Ok(people)
+}
+
 fn now(conn: &Connection, id: i64) -> Result<i64> {
     FaceRepo::new(conn)
         .resolve_cluster(id)?

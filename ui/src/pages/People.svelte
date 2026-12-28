@@ -95,7 +95,6 @@
 {/snippet}
 
 <svelte:head><title>People | Wayleaf</title></svelte:head>
-<header><a class="button bare" href="/" {@attach link}><Icon name="back" size={18} />Trips</a></header>
 
 <main>
   <h1>People</h1>
@@ -214,13 +213,8 @@
 {/if}
 
 <style>
-  header {
-    padding: 0.7rem var(--gap);
-  }
   main {
-    max-width: 68rem;
-    margin: 0 auto;
-    padding: 1rem 1.25rem 6rem;
+    padding: 1.25rem var(--gap) 6rem;
   }
   h1 {
     font-size: 2rem;

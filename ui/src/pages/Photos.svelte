@@ -68,6 +68,7 @@
 
   async function chooseNative() {
     if (picking || opening) return;
+    const from = app.path;
     picking = true;
     const res = await app.attempt(() => ask<PickResult>("folders/pick", {}));
     picking = false;
@@ -77,16 +78,17 @@
     opening = false;
     if (ok) {
       await app.refresh();
-      app.go("/");
+      // Unless another page was opened meanwhile.
+      if (app.path === from) app.go("/");
     }
   }
 </script>
 
 <svelte:head><title>Your photos | Wayleaf</title></svelte:head>
-<header><a class="button bare" href="/" {@attach link}><Icon name="back" size={18} />Trips</a></header>
 
 {#if lib}
   <main>
+    <a class="button bare up" href="/settings" {@attach link}><Icon name="back" size={18} />Settings</a>
     <h1>Your photos</h1>
     <p class="folder quiet"><Icon name="folder" size={18} /><bdi>{lib.root}</bdi></p>
 
@@ -325,13 +327,12 @@
 {/if}
 
 <style>
-  header {
-    padding: 0.7rem var(--gap);
-  }
   main {
-    max-width: 44rem;
-    margin: 0 auto;
-    padding: 1rem 1.25rem 5rem;
+    max-width: 60rem;
+    padding: 1.25rem var(--gap) 5rem;
+  }
+  .up {
+    margin: 0 0 0.4rem -1.1rem;
   }
   h1 {
     font-size: 2rem;

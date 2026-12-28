@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ask, type Settings, type ModelSize } from "../lib/api";
   import { app, link } from "../lib/app.svelte";
-  import { megabytes } from "../lib/words";
+  import { count, megabytes } from "../lib/words";
   import Icon from "../parts/Icon.svelte";
   import Working from "../parts/Working.svelte";
 
@@ -46,10 +46,22 @@
 </script>
 
 <svelte:head><title>Settings | Wayleaf</title></svelte:head>
-<header><a class="button bare" href="/" {@attach link}><Icon name="back" size={18} />Trips</a></header>
 {#if s}
   <main>
     <h1>Settings</h1>
+
+    {#if app.state?.library}
+      <section>
+        <h2>Your photos</h2>
+        <div class="item">
+          <div>
+            <p>{count(app.state.library.photos, "photo")}</p>
+            <p class="quiet"><bdi>{app.state.library.root}</bdi></p>
+          </div>
+          <a class="button" href="/photos" {@attach link}>Folder and reading again</a>
+        </div>
+      </section>
+    {/if}
 
     <section>
       <h2>On this computer</h2>
@@ -133,13 +145,9 @@
 {/if}
 
 <style>
-  header {
-    padding: 0.7rem var(--gap);
-  }
   main {
-    max-width: 44rem;
-    margin: 0 auto;
-    padding: 1rem 1.25rem 5rem;
+    max-width: 60rem;
+    padding: 1.25rem var(--gap) 5rem;
   }
   h1 {
     font-size: 2rem;

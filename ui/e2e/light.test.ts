@@ -48,7 +48,9 @@ test("the same light pages on a computer set to dark, with no Claude or Vercel i
     await page.emulateMedia({ colorScheme: scheme });
     looks[scheme] = [];
     for (const [name, path, ready] of [
-      ["home", "/", "h1, h2"],
+      ["photos", "/", "[data-at] img"],
+      ["one photo", "/#photo-1", "dialog aside h2"],
+      ["trips", "/trips", "h1, h2"],
       ["settings", "/settings", "text=On this computer"],
       ["trip", `/trip/${trip}`, "text=/Fill in places and times|Write them on this computer/"],
       ["photo", "", "label:has-text('Caption')"],

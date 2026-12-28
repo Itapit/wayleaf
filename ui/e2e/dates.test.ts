@@ -41,7 +41,7 @@ test("a copied photo has no date, and its folder's month is offered first", asyn
   await page.goto(`${app.address}/photos`);
   await page.locator("dl.stats div", { hasText: "No date" }).getByText("2", { exact: true }).waitFor();
 
-  await page.goto(`${app.address}/`);
+  await page.goto(`${app.address}/trips`);
   await page.getByRole("button", { name: "New trip" }).click();
   await page.getByLabel("Trip name").fill("An old summer");
   await page.getByRole("button", { name: "Create trip" }).click();

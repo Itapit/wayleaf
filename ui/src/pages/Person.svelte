@@ -1,9 +1,8 @@
 <script lang="ts">
   import { ask, face, type Merged, type Person, type PersonPage } from "../lib/api";
-  import { app, link, photo } from "../lib/app.svelte";
+  import { app, photo } from "../lib/app.svelte";
   import { count, dates } from "../lib/words";
   import Dialog from "../parts/Dialog.svelte";
-  import Icon from "../parts/Icon.svelte";
   import SamePerson from "../parts/SamePerson.svelte";
   let { id }: { id: number } = $props();
 
@@ -108,7 +107,6 @@
 </script>
 
 <svelte:head><title>{called} | Wayleaf</title></svelte:head>
-<header><a class="button bare" href="/people" {@attach link}><Icon name="back" size={18} />People</a></header>
 
 <main>
   {#if gone}
@@ -167,13 +165,8 @@
 {#if namesake && p}<SamePerson a={p} b={namesake} done={merged} />{/if}
 
 <style>
-  header {
-    padding: 0.7rem var(--gap);
-  }
   main {
-    max-width: 68rem;
-    margin: 0 auto;
-    padding: 1rem 1.25rem 6rem;
+    padding: 1.25rem var(--gap) 6rem;
   }
   .who {
     display: flex;
