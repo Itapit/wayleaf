@@ -15,7 +15,8 @@ const api = (path: string, body?: unknown, method = "POST") =>
   );
 
 before(async () => {
-  app = await start();
+  // Claude is put away; these screens are kept working for when it is back.
+  app = await start({ WAYLEAF_CLAUDE: "on" });
   await api("library", { path: app.photos });
   await app.page.evaluate(async () => {
     while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 200));

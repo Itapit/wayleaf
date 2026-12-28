@@ -19,6 +19,7 @@
 | Make a trip, add photos (PR 15) | works, with faults on some drives and after a failure: TODO.md, task 1 |
 | Captions one at a time (PR 16) | done |
 | Polish of every page (PR 17) | done |
+| Light only, and Claude put away: local models only (PR 19) | done |
 
 ## Picking this up
 

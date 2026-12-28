@@ -35,6 +35,7 @@ search on 27 December 2026; not a trademark search).
 
 ## The editor
 
+- **Light only.** Itamar decided on 28 December 2026 that the app needs no dark mode as of now. Sites were always light.
 - **Every change saves itself**, with undo and redo. Two windows can't overwrite each other: the one that is behind is told.
 - **"Cut" is both things.** Taking a photo or whole days out of the trip, and cropping. A crop is only a note in the
   trip; the photo is never touched.
@@ -67,6 +68,9 @@ search on 27 December 2026; not a trademark search).
   photo is captioned in English and TranslateGemma translates, one model in memory at a time. In tests the 12B translator
   got about 10 of 12 right, the 4B one fewer: captions need a look before publishing.
 - **The processor does the work, not the graphics card.** The llama.cpp that Smriti ships is built that way.
+- **Claude is put away for now** (Itamar, 28 December 2026): only local models write captions. The code stays behind one
+  switch, `App::claude_on`. While it is off, no page mentions Claude and the program refuses to send, also for a trip that
+  allowed it before. Only a test build can switch it on (`WAYLEAF_CLAUDE=on`). The next three points hold for when it is back.
 - **The outside model is Claude, and it is off.** It is switched on per trip, and then sees only photos approved one by
   one; switching it off takes back every approval. The program enforces this, not only the page.
 - **What Claude gets:** a copy of at most 860 pixels with nothing hidden in it, the town, and the time of day. Never the

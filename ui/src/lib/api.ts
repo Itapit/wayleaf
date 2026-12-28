@@ -269,6 +269,8 @@ export interface Settings {
     computer: { memory: number; free: number; cores: number };
     unused: number;
   };
+  /** Whether Claude is offered at all. Put away for now. */
+  claude_on: boolean;
   claude: boolean;
   vercel: boolean;
 }
