@@ -14,7 +14,7 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
   set to a scratch folder.
 - Add an outside service, tracker, map server or web font, to the app or to the sites it makes.
 - Replace words the person wrote.
-- Publish a site, push a `v*` tag, or spend money. Those are the owner's to do.
+- Publish a site, publish a release, push a `v*` tag, or spend money. Those are the owner's to do.
 - Merge a pull request the owner hasn't said yes to (see below).
 - Weaken, skip or delete a test to get it green.
 - Leave `main` red. After a merge, look at its Test run, and if it failed, fix that before the next task.
@@ -40,6 +40,18 @@ Itamar decided on 28 December 2026 that Claude merges, after a yes.
 - A yes covers what was shown. Bringing in `main` and fixing a conflict is fine after it. If what the owner would see or what
   happens to their photos changes, show it again.
 - Merge one, wait for the Test run on `main`, bring `main` into the next one, and only then show or merge that.
+
+## Releases
+
+Versions go `1.0.0-beta.1`, `1.0.0-beta.2` and so on until `1.0.0`. People see "1.0 beta 1".
+
+1. When Itamar asks for a new version, open a pull request that sets it in `Cargo.toml` and `Cargo.lock` and adds its part at
+   the top of `CHANGELOG.md`: what changed since the last one, in plain words. A test checks that the two agree.
+2. Once it is merged and `main` is green, run the Windows workflow on `main` with "Draft a release" ticked. It builds and tests
+   the zip, then makes a draft with those notes.
+3. Itamar publishes the draft, and that makes the tag. A published version is never changed: a fix is the next beta.
+
+Other pull requests leave the version and `CHANGELOG.md` alone, or they clash.
 
 ## Keeping pull requests from clashing
 

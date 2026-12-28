@@ -195,6 +195,12 @@ search on 27 December 2026; not a trademark search).
 - **A zip, not an installer**, built by GitHub. Models stay optional downloads, so the zip stays small.
 - **iPhone photos are read by libheif without its encoder**, which is under the GPL.
 - **Not built on every pull request.** Windows minutes count double against a private repo's free ones.
+- **Betas of 1.0, not 0.x.** The number says where it is going, and only the last digit moves. The app shows "1.0 beta 1" in
+  Settings and in the report, so what Itamar finds can be tied to a version.
+- **A release starts as a draft.** GitHub builds and tests the zip and writes the draft, a person publishes it, and only then
+  is there a tag. Tags used to start the build, which would have built the same version twice.
+- **What's new is written once per version**, not in every pull request, because a shared list is what kept clashing.
+- **No check for updates in the app.** The repo is private, and Wayleaf doesn't call out by itself.
 - **Not signed.** A certificate costs money every year; Windows asks once instead.
 
 ## Speed with a big library

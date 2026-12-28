@@ -13,11 +13,14 @@ beach week gets a calmer page.
 
 ## Use it on Windows
 
-1. Get `Wayleaf-Windows-x64-Portable.zip`: from [Releases](../../releases) once there is one, until then from the newest
-   green run of [Windows](../../actions/workflows/windows.yml), under Artifacts.
+1. Get the Windows zip: the newest one on [Releases](../../releases), under Assets. Wayleaf is
+   in beta, and [CHANGELOG.md](CHANGELOG.md) says what each version brings.
 2. Unpack it on the SSD and open `Wayleaf.exe`. There is nothing to install, and it opens in your browser. It isn't signed,
    so Windows may warn the first time: choose More info, then Run anyway.
 3. Choose the folder that holds all your photos, or try the two sample trips.
+
+To update, close Wayleaf and copy the new files over the old ones. Keep the folders `Trips`, `WayleafData` and `SmritiData`.
+Settings says which version you have.
 
 The first scan reads every photo once, so give a big library time. If Smriti has already indexed the folder, Wayleaf uses
 its index.

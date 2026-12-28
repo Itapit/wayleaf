@@ -130,7 +130,7 @@ pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
     }
 
     let mut report = LibraryReport {
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        version: crate::version::name(),
         photos,
         videos,
         no_date,
