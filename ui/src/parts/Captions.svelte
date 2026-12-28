@@ -36,7 +36,7 @@
       <p class="quiet">Every photo has words of yours.</p>
     {:else if settings?.models.pen.installed}
       <p class="quiet">
-        Up to three a day, for the photos with something to say, with the names you gave people. Your own words are never replaced.
+        Up to three a day, with the names you gave people. Your own words are never replaced.
       </p>
       <div class="stack">
         {#if needingLocal}

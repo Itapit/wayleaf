@@ -30,7 +30,7 @@
   }
   const models = [
     { id: "eye", name: "See what photos show", why: "Better photo choices, covers and pages. Looks for beaches, mountains, sunsets and more." },
-    { id: "pen", name: "Write captions", why: "Writes a few captions a day, with the names you gave people. It takes about half a minute each, more on an older computer, and you can stop it any time." },
+    { id: "pen", name: "Write captions", why: "Up to three captions a day, with the names you gave people. Each takes about half a minute, or more on an older computer." },
   ] as const;
   const sizes: { id: ModelSize; name: string }[] = [
     { id: "small", name: "Small, fastest" },

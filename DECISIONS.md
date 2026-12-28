@@ -165,6 +165,10 @@ search on 27 December 2026; not a trademark search).
   in memory at a time. Of 16 lines it got all but a word or two right, with he and she as they should be. TranslateGemma
   12B, used until then, spelled the same name in different ways and made Tal a man in one line and a woman in the next. Hy-MT3
   1.8B turned a lamb into a cow. So every size uses the 7B one, slow as it may be with 8 GB of memory.
+- **Names never pass through the models as final text.** Qwen respells a Hebrew name in an English sentence, and Hy-MT3 puts a
+  Latin one in Hebrew letters, now and then wrong. So the caption is written with a stand-in that the model does well with,
+  and Wayleaf puts the name back as it was typed. When a name got lost on the way, the photo has no caption. A
+  Hebrew line that begins with a Latin name gets an unseen right to left mark, or the page would turn it around.
 - **The processor does the work, not the graphics card.** The llama.cpp that Smriti ships is built that way.
 - **A few captions a day.** One for every three photos and three at most, counting the person's own. Photos with named people
   go first, then a birthday or a feast, the trip's first and last photo, and favourites. Two of the same people within ten

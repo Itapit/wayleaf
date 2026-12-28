@@ -175,6 +175,15 @@ fn put_back(said: &str, names: &[(String, String)], terms: &[(String, String)]) 
             said = swap(&said, there, typed);
         }
     }
+    // A page takes its direction from the first letter, and an English one
+    // would turn the line around. This mark is not seen.
+    if said
+        .chars()
+        .find(|c| c.is_alphabetic())
+        .is_some_and(|c| !hebrew(&c.to_string()))
+    {
+        said.insert(0, '\u{200f}');
+    }
     Some(said)
 }
 
@@ -223,7 +232,7 @@ mod tests {
         let terms = pairs(&[("Itamar", "יתמר"), ("Tal", "טל")]);
         assert_eq!(
             put_back("יתמר וטל רצים", &names, &terms).as_deref(),
-            Some("Itamar ו-Tal רצים")
+            Some("\u{200f}Itamar ו-Tal רצים")
         );
         // Someone was lost on the way.
         assert_eq!(put_back("יתמר רץ", &names, &terms), None);
