@@ -30,7 +30,7 @@ one at a time (16), and a polish of every page (17). What the review found in th
 
 ## Part 1: Safe with a real library
 
-### [ ] 1. "Add photos" on every drive, and after a failure
+### [x] 1. "Add photos" on every drive, and after a failure
 
 Found by trying it, not by the tests. All in `src/import.rs` and `ui/src/parts/AddPhotos.svelte`.
 

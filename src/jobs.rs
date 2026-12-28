@@ -154,6 +154,15 @@ impl Handle {
         Ok(())
     }
 
+    /// The same job, but no longer stopped by the person: for a last step that
+    /// would leave things half done.
+    pub fn unstoppable(&self) -> Self {
+        Self {
+            cancel: Default::default(),
+            ..self.clone()
+        }
+    }
+
     /// A handle that reports to nobody, for tests and the command line.
     pub fn quiet() -> Self {
         Self {
