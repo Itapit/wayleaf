@@ -137,7 +137,8 @@ async function first(page: Page, ask: Ask) {
 
   const checkUpright = async (selector: string, inFrame: boolean) => {
     const evalPage = async ([sel, frame]: readonly [string, boolean]) => {
-      const root = frame ? document.querySelector<HTMLIFrameElement>("main iframe:not(.behind)")!.contentDocument! : document;
+      const root = frame ? document.querySelector<HTMLIFrameElement>("main iframe:not(.behind)")?.contentDocument : document;
+      if (!root) return { ok: false, why: "no frame" };
       const img = root.querySelector<HTMLImageElement>(sel);
       if (!img) return { ok: false, why: "not found" };
       if (!img.complete || img.naturalWidth === 0) {
@@ -174,7 +175,7 @@ async function first(page: Page, ask: Ask) {
   await page.getByRole("button", { name: "Years" }).click();
   await page.getByRole("button", { name: /^July 2026, \d+ photos$/ }).click();
   await page.getByRole("heading", { name: "Photos, July 2026" }).waitFor();
-  const gridSel = `img[src="/api/photos/${fullHeic.id}/s"]`;
+  const gridSel = `img[src^="/api/photos/${fullHeic.id}/s"]`;
   await wait("the HEIC tile in the grid", 30, async () => {
     if ((await page.locator(gridSel).count()) > 0) return true;
     await page.evaluate(() => window.scrollBy(0, 400));
