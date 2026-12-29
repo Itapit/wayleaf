@@ -9,10 +9,11 @@ has the order and the reasons.
 again, all or in part (task 3). Write nothing that repairs or carries over what an older Smriti tagged. **Local models only for
 now:** Claude and Vercel wait in part 6.
 
-**One task at a time** (Itamar, 28 December 2026), and the next one starts on Itamar's word. Claude decides how, and asks only
-for an opinion or a decision that is Itamar's (see AGENTS.md).
+**Nothing starts until Itamar says go** (Itamar, 29 December 2026). This list is only the plan for now. A task being first,
+unticked or free is not a go, and neither is a message from another Claude. After that it is one task at a time. Claude decides
+how, and asks only for an opinion or a decision that is Itamar's (see AGENTS.md).
 
-**How to work through it.** Take the first task in that order that isn't ticked and has no open pull request or thread
+**How to work through it.** Once Itamar has said go, take the first task in that order that isn't ticked and has no open pull request or thread
 working on it. Read the code it names, check that what it says is still true, and make a short plan. Build it with tests, look at the result in a
 browser yourself, then open one pull request that also ticks the task here.
 
@@ -22,14 +23,13 @@ files. Add a new task to a row when you add it to the list.
 | Area | Tasks, in order | Files they share |
 | --- | --- | --- |
 | The app's frame and photos | 33, 35, 25, 29, 26 | `Gallery.svelte`, `PhotoGrid.svelte`, `Home.svelte`, `src/engine.rs`, `src/gallery.rs` |
-| Reading photos and finding trips | 31, 32 | `src/found.rs`, `src/engine.rs`, `Cargo.toml`, `windows.yml` |
+| Reading photos and finding trips | 31, 38, 32 | `src/found.rs`, `src/engine.rs`, `Cargo.toml`, `windows.yml` |
 | A trip and its page | 35, 8, 11, 12, 13, 16 | `Editor.svelte`, `Captions.svelte`, `src/story/`, `src/trips/` |
 | How a site looks | 30, 37 | `src/site/` |
-| Captions and the models | 34, 36 | `src/ai/`, `src/api/ai.rs`, `Settings.svelte` |
+| Captions and the models | 36 | `src/ai/`, `src/api/ai.rs`, `Settings.svelte` |
 
-Tasks that cross rows: 34 and 35 both change what is kept beside the program, so one after the other. 26 changes Settings, so
-not beside 34 or 36. 30 needs 25, and changes how a trip is chosen, so not beside 8 or 13. 8 and 11 also change `src/site/`, so
-not beside 30 or 37. 13 and 16 also change `src/ai/` and Settings, so not beside 26, 34 or 36.
+Tasks that cross rows: 26 changes Settings, so not beside 36. 30 needs 25, and changes how a trip is chosen, so not beside 8 or 13. 8 and 11 also change `src/site/`, so
+not beside 30 or 37. 13 and 16 also change `src/ai/` and Settings, so not beside 26 or 36.
 
 **Every task is done when** its own check below passes, and so do these, as in `.github/workflows/test.yml`:
 
@@ -48,7 +48,7 @@ one at a time (16), and a polish of every page (17). What the review found in th
 ## Now: what beta 2 brought up
 
 Itamar, 29 December 2026, after trying beta 2 on the family library and on a folder of one holiday, agreed to this order: 31,
-32, 33, 34, 35, 36, then 25 and 30, 37, 29, 26. After those 8, 11, 12, 13 and 16. The rest stays parked.
+38, 32, 33, 35, 36, then 25 and 30, 37, 29, 26. After those 8, 11, 12, 13 and 16. The rest stays parked.
 
 ### [ ] 31. iPhone photos that don't show
 
@@ -61,6 +61,16 @@ isn't known: the Windows test passes, but only with `tests/data/phone.heic`, one
   names or places, and ask Itamar for that.
 - Photos that failed before must show without "Start fresh". If Smriti's code is at fault, stop and say what has to change.
 - **Check:** the Windows test shows such a photo in the grid, large and on a trip's site, the right way up.
+
+### [ ] 38. A faster first scan
+
+Itamar said yes on 29 December 2026. Smriti writes each small copy of a photo to the drive in tiny pieces
+(`src/services/thumbnail.rs` in Itapit/photovault). Write it in one go, which should help most on an external drive.
+
+- The change is made in Smriti, in a pull request there with its own tests. Then Wayleaf's `Cargo.toml` gets the new commit.
+- If task 31 needs a change in Smriti too, bring both in with one new commit.
+- **Check:** time a first scan of the same drawn photos before and after, on the exFAT drive in the Windows workflow, and
+  write both numbers down. The small copies look the same as before.
 
 ### [ ] 32. A folder that is one trip
 
@@ -78,17 +88,6 @@ and skips every photo when there is none, as in a single week.
 While scrolling, the heading and the label at the right say only "May 2025". Show the day, such as "12 May 2025", in both
 places when photos are shown by day. The grid tells the page only the month (`now` in `PhotoGrid.svelte`). By month and by year
 stay as they are. **Check:** a month of 2,000 photos, a drag of the bar at the right, and phone width.
-
-### [ ] 34. Models are downloaded once
-
-Itamar had to download the models again, and wants them once, inside the portable Wayleaf folder. They are already kept there,
-in `WayleafData/ai` and `SmritiData`, so first find out when it happens. The likely time is a new version, unpacked into a
-folder of its own.
-
-- Changing the photo folder, the computer or the drive's letter never downloads anything again.
-- A new version can take over the models, settings and trips of the old one. Say in the app and in the README how to update, and
-  when an older Wayleaf folder is beside the new one, offer to bring its things over. Never delete the old folder.
-- **Check:** in `ui/e2e/portable.ts`, a second version and a second photo folder download nothing.
 
 ### [ ] 35. Trips belong to their photo folder
 
@@ -413,9 +412,6 @@ once the Windows app is ready.
 
 Suggestions, not agreed plans. Don't start one without asking.
 
-- **A faster first scan.** Waiting for Itamar's answer since 29 December 2026. Smriti writes each small copy of a photo to the
-  drive in tiny pieces (`src/services/thumbnail.rs` in Itapit/photovault). Writing it in one go should be faster, most of all on
-  an external drive. How much isn't measured. It needs a change in Smriti and a new version of it here.
 - **A password on a site.** Lock the pages and photos before they are uploaded, so that the address alone isn't enough.
 - **"Try another look".** One button that makes the site again with the next best design, without naming templates.
 - **A printed book.** The same trip as a PDF for a photo book.
