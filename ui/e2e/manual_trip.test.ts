@@ -15,7 +15,7 @@ before(async () => {
     const ask = async (at: string, body?: unknown) =>
       (await fetch(`/api/${at}`, { method: body ? "POST" : "GET", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined })).json();
     await ask("library", { path });
-    while ((await ask("state")).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 200));
+    while ((await ask("state")).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 40));
   }, app.photos);
   await app.page.goto(`${app.address}/trips`);
 });
@@ -74,10 +74,10 @@ test("create a named trip, pick an undated photo, and add new + duplicate files"
 
   // Wait for background import job to finish and attach the new photo.
   await page.evaluate(async () => {
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 1500; i++) {
       const s = await (await fetch("/api/state")).json();
       if (s.jobs.some((j: any) => j.kind === "import" && j.state === "done")) return;
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 40));
     }
     throw new Error("import job did not finish");
   });

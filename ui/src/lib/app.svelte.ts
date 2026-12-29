@@ -14,6 +14,8 @@ class Shared {
   notice = $state<{ text: string; bad: boolean; action?: { label: string; run: () => void } } | null>(null);
 
   #watchers = new Set<(event: any) => void>();
+  #ended = new Set<number>();
+  #refreshed = 0;
   #timer = 0;
 
   start() {
@@ -21,7 +23,10 @@ class Shared {
     void this.refresh();
     const events = new EventSource("/api/events");
     events.onopen = () => {
-      if (this.gone) void this.refresh();
+      if (this.gone) {
+        this.#ended.clear();
+        void this.refresh(true);
+      }
       this.gone = false;
     };
     events.onerror = () => (this.gone = true);
@@ -42,6 +47,8 @@ class Shared {
   }
 
   #job(job: Job) {
+    if (job.state === "running") this.#ended.delete(job.id);
+    else this.#ended.add(job.id);
     const others = this.jobs.filter((j) => j.id !== job.id);
     this.jobs = job.state === "running" ? [...others, job] : others;
     if (job.state === "failed") this.say(job.error ?? "That didn't work.", true);
@@ -64,12 +71,21 @@ class Shared {
     return this.jobs.find((j) => j.kind === kind && (trip === null || j.trip === trip));
   }
 
-  async refresh() {
+  async refresh(reset = false) {
+    const mine = ++this.#refreshed;
     try {
       const state = await ask<State>("state");
+      if (mine !== this.#refreshed) return;
       this.state = state;
       this.#making(state.making);
-      this.jobs = state.jobs.filter((j) => j.state === "running");
+      if (reset) {
+        this.jobs = state.jobs.filter((j) => j.state === "running");
+      } else {
+        const seen = new Set(state.jobs.map((j) => j.id));
+        const running = state.jobs.filter((j) => j.state === "running" && !this.#ended.has(j.id));
+        const newer = this.jobs.filter((j) => j.state === "running" && !seen.has(j.id) && !this.#ended.has(j.id));
+        this.jobs = [...running, ...newer];
+      }
       await this.lists();
     } catch (e) {
       this.say((e as Error).message, true);

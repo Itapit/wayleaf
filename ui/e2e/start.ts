@@ -1,7 +1,7 @@
 // Starts a real Wayleaf on drawn samples, and a real browser at it.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
@@ -37,7 +37,44 @@ async function keep(kept: string, make: (into: string) => Promise<void>) {
   } else rmSync(making, { recursive: true });
 }
 
-const copy = (from: string, to: string) => cpSync(from, to, { recursive: true, preserveTimestamps: true });
+function copyFileWithTime(from: string, to: string) {
+  copyFileSync(from, to);
+  const st = statSync(from);
+  utimesSync(to, st.atime, st.mtime);
+}
+
+function copyDir(from: string, to: string, linkPhotos = true) {
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const src = join(from, entry.name);
+    const dst = join(to, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === ".photovault" || !linkPhotos) {
+        cpSync(src, dst, { recursive: true, preserveTimestamps: true });
+      } else {
+        copyDir(src, dst, true);
+      }
+    } else if (linkPhotos && process.platform !== "win32" && entry.name.toLowerCase().endsWith(".jpg")) {
+      try {
+        linkSync(src, dst);
+      } catch {
+        copyFileWithTime(src, dst);
+      }
+    } else {
+      copyFileWithTime(src, dst);
+    }
+  }
+}
+
+const copy = (from: string, to: string) => copyDir(from, to, true);
+
+/** Wait until all running jobs finish. */
+export const settled = (page: Page) =>
+  page.evaluate(async () => {
+    while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) {
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  });
 
 /** Drawn once, until how they are drawn changes. */
 async function drawn(): Promise<string> {
@@ -66,7 +103,7 @@ export async function scanned(): Promise<string> {
       const { jobs } = (await (await fetch(`${address}/api/state`, { headers })).json()) as { jobs: { state: string }[] };
       if (jobs.some((j) => j.state === "failed")) throw new Error(JSON.stringify(jobs));
       if (jobs.length && jobs.every((j) => j.state !== "running")) break;
-      await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 30));
     }
     await stop();
     rmSync(home, { recursive: true, force: true });
@@ -80,7 +117,7 @@ async function run(home: string, env: Record<string, string> = {}) {
     stdio: "ignore",
   });
   const file = join(home, "WayleafData", "running.json");
-  for (let i = 0; i < 100 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < 500 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 20));
   const { port, key } = JSON.parse(readFileSync(file, "utf8")) as { port: number; key: string };
   const stop = async () => {
     app.kill();

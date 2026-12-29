@@ -240,6 +240,13 @@ impl Library {
             for step in Step::ALL {
                 step.note_done(&database.conn)?;
             }
+            if smriti::db::geonames::geonames_db_path().is_file() {
+                database.conn.execute(
+                    "INSERT INTO library_meta (key, value) VALUES (?1, ?2)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    rusqlite::params![GEOCODING_VERSION_KEY, naming_version()],
+                )?;
+            }
         }
 
         Ok(Self {
@@ -406,6 +413,24 @@ impl Library {
             "UPDATE photos SET content_hash = ?1 WHERE id = ?2 AND content_hash IS NULL",
             rusqlite::params![content_hash, photo_id],
         )?;
+        Ok(())
+    }
+
+    pub fn cache_content_hashes(&self, pairs: &[(i64, String)]) -> Result<()> {
+        if pairs.is_empty() {
+            return Ok(());
+        }
+        let mut db = self.db.blocking_lock();
+        let tx = db.conn.transaction()?;
+        {
+            let mut stmt = tx.prepare(
+                "UPDATE photos SET content_hash = ?1 WHERE id = ?2 AND content_hash IS NULL",
+            )?;
+            for (photo_id, content_hash) in pairs {
+                stmt.execute(rusqlite::params![content_hash, photo_id])?;
+            }
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -812,39 +837,27 @@ impl Library {
         job.check()
     }
 
-    /// Whether this library has GPS-tagged photos whose place names are missing
-    /// or came from older naming rules.
+    /// Whether this library's place names came from older naming rules (or none yet).
     pub fn needs_place_backfill(&self) -> bool {
         if !smriti::db::geonames::geonames_db_path().is_file() {
             return false;
         }
-        let version = naming_version();
-        let conn = self.conn();
-        let outdated = names_outdated(&conn, &version);
-        let pending: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM photos
-                 WHERE is_trashed = FALSE
-                   AND gps_latitude IS NOT NULL AND gps_longitude IS NOT NULL
-                   AND (?1 OR location_city IS NULL OR location_city = '')",
-                [outdated],
-                |r| r.get(0),
-            )
-            .unwrap_or(0);
-        pending > 0 || outdated
+        names_outdated(&self.conn(), &naming_version())
     }
 
     /// Name places for photos with coordinates when the naming rules changed
-    /// since this library was last named (or when any GPS photo has no place
-    /// yet). Runs once per naming version and resumes cleanly after a stop.
+    /// since this library was last named. Runs once per naming version and
+    /// resumes cleanly after a stop.
     pub fn backfill_places_if_needed(&self, job: &Handle) -> Result<u64> {
         let path = smriti::db::geonames::geonames_db_path();
         if !path.is_file() {
             return Ok(0);
         }
         let version = naming_version();
-        let outdated = names_outdated(&self.conn(), &version);
-        let (updated, cleared) = self.geocode_photos(&path, job, outdated, &version)?;
+        if !names_outdated(&self.conn(), &version) {
+            return Ok(0);
+        }
+        let (updated, cleared) = self.geocode_photos(&path, job, true, &version)?;
         Ok(updated + cleared)
     }
 

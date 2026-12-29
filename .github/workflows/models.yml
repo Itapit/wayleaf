@@ -14,9 +14,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libheif-dev libdbus-1-dev
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: app
+          save-if: false
+      - id: smriti
+        run: echo "tree=$(git rev-parse HEAD:smriti)" >> "$GITHUB_OUTPUT"
+      - id: smriti-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: target/debug/build/smriti
+          key: smriti-app-Linux-1.101.0-${{ steps.smriti.outputs.tree }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'smriti/Cargo.toml') }}
+      - if: steps.smriti-cache.outputs.cache-hit == 'true'
+        run: find smriti -type f -exec touch -t 202001010000 {} +
       - run: ./scripts/get_assets.sh
       - run: mkdir -p ui/dist && cargo test --test all real_models::the_caption -- --ignored --nocapture

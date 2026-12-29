@@ -26,7 +26,7 @@ before(async () => {
   app = await start();
   await api("library", { path: app.photos });
   await app.page.evaluate(async () => {
-    while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 200));
+    while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 40));
   });
   trip = (await api("trips", { start: "2026-07-11", end: "2026-07-13" })).body.id;
   // It makes its site first, which writes in the same file.
@@ -34,7 +34,7 @@ before(async () => {
     for (;;) {
       const { making } = await (await fetch("/api/state")).json();
       if (!making.now && !making.waiting.length) break;
-      await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 40));
     }
   });
   // A trip from before, when Claude and Vercel existed.

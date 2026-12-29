@@ -18,7 +18,7 @@ before(async () => {
   app = await start();
   await api("library", { path: app.photos });
   await app.page.evaluate(async () => {
-    while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 200));
+    while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 40));
   });
   trip = (await api("trips", { start: "2026-07-11", end: "2026-07-13" })).id;
   await app.page.goto(`${app.address}/trip/${trip}`);

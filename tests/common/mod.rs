@@ -17,6 +17,8 @@ use wayleaf::samples::{self, Made};
 pub fn samples() -> &'static Made {
     static MADE: OnceLock<Made> = OnceLock::new();
     MADE.get_or_init(|| {
+        // Keep test scans from fetching GeoNames packs from the internet.
+        std::env::set_var("WAYLEAF_OFFLINE", "1");
         let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
         let mut drawn = std::hash::DefaultHasher::new();
         include_str!("../../src/samples.rs").hash(&mut drawn);
@@ -65,15 +67,41 @@ fn files(dir: &Path) -> usize {
 }
 
 pub fn copy_dir(from: &Path, to: &Path) {
+    copy_or_link_dir(from, to, true);
+}
+
+fn copy_or_link_dir(from: &Path, to: &Path, link_photos: bool) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap().flatten() {
-        let target = to.join(entry.file_name());
+        let name = entry.file_name();
+        let target = to.join(&name);
         if entry.file_type().unwrap().is_dir() {
-            copy_dir(&entry.path(), &target);
+            let child_link = link_photos && name != ".photovault";
+            copy_or_link_dir(&entry.path(), &target, child_link);
         } else {
-            copy_file(&entry.path(), &target);
+            let src = entry.path();
+            let is_jpg = src
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("jpg"));
+            if link_photos && is_jpg {
+                link_or_copy_file(&src, &target);
+            } else {
+                copy_file(&src, &target);
+            }
         }
     }
+}
+
+#[cfg(unix)]
+fn link_or_copy_file(from: &Path, to: &Path) {
+    if std::fs::hard_link(from, to).is_err() {
+        copy_file(from, to);
+    }
+}
+
+#[cfg(not(unix))]
+fn link_or_copy_file(from: &Path, to: &Path) {
+    copy_file(from, to);
 }
 
 /// With its time, or a scan would take it for another file.
@@ -156,11 +184,11 @@ pub fn fingerprint(dir: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
 /// Wait for work to end. Tests run side by side, so on a busy machine what
 /// takes a second alone can take a minute: only something stuck is given up.
 pub async fn until(what: &str, done: impl Fn() -> bool) {
-    for _ in 0..3600 {
+    for _ in 0..12000 {
         if done() {
             return;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(15)).await;
     }
     panic!("still waiting after three minutes: {what}");
 }

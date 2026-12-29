@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::app::{new_key, App};
-use crate::paths::{write_atomic, Paths};
+use crate::paths::{write_replace, Paths};
 use crate::server;
 
 /// Where Wayleaf listens when nothing else is there ("WAYL" on a phone).
@@ -72,7 +72,7 @@ pub async fn run(options: Options) -> Result<()> {
         port: listener.local_addr()?.port(),
         key: app.key.clone(),
     };
-    write_atomic(&file, &serde_json::to_vec(&running)?)?;
+    write_replace(&file, &serde_json::to_vec(&running)?)?;
     println!("Wayleaf is at {}", address(&running));
 
     let reopened = app.clone();

@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use crate::app::App;
 use crate::engine::Library;
 use crate::jobs::{Event, Handle, Job};
-use crate::paths::write_atomic;
+use crate::paths::write_replace;
 use crate::story::{self, shape};
 use crate::trips::{Built, MapDetail, Shape, Style, Ticket, TicketKind, Trip, TripPhoto};
 use pictures::Picture;
@@ -101,7 +101,7 @@ impl Folder {
         if std::fs::read(&path).is_ok_and(|now| now == bytes) {
             return Ok(());
         }
-        write_atomic(&path, bytes)
+        write_replace(&path, bytes)
             .with_context(|| format!("{} couldn't be written", path.display()))
     }
 

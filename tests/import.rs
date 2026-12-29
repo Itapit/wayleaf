@@ -37,12 +37,12 @@ fn tiny_jpeg(seed: u32) -> Vec<u8> {
 }
 
 async fn wait_job(app: &App, id: u64) -> wayleaf::jobs::Job {
-    for _ in 0..3600 {
+    for _ in 0..12000 {
         let j = app.jobs.get(id).unwrap();
         if j.state != JobState::Running {
             return j;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(15)).await;
     }
     let last = app.jobs.get(id);
     panic!("job {id} never finished (last state: {last:?})");

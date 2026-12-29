@@ -27,7 +27,7 @@ use sha2::{Digest, Sha256};
 use crate::app::App;
 use crate::engine::{Library, Photo};
 use crate::jobs::{Event, Handle};
-use crate::paths::write_atomic;
+use crate::paths::write_replace;
 use crate::story;
 
 pub const FOLDER_LAYOUT_KEY: &str = "wayleaf.folder_layout";
@@ -904,7 +904,7 @@ fn finalize_staged(
         stored,
         modified,
     };
-    write_atomic(
+    write_replace(
         &dir.join(format!("{seq:06}.json")),
         &serde_json::to_vec(&entry)?,
     )?;
@@ -1161,14 +1161,16 @@ async fn attach(
             }
         }
         let mut unread = 0usize;
+        let mut hashes = Vec::with_capacity(brought.files.len());
         for (rel_path, hash, explicit) in brought.files {
             if let Some(photo) = lib.find_by_path(&rel_path) {
-                let _ = lib.cache_content_hash(photo.id, &hash);
+                hashes.push((photo.id, hash));
                 to_attach.push((photo, explicit));
             } else {
                 unread += 1;
             }
         }
+        let _ = lib.cache_content_hashes(&hashes);
         if to_attach.is_empty() && unread > 0 {
             bail!("the new photos couldn't be read");
         }

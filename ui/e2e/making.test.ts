@@ -21,7 +21,7 @@ before(async () => {
   app = await start();
   await api("library", { path: app.photos });
   await app.page.evaluate(async () => {
-    while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 200));
+    while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 40));
   });
   // Something to say about every photo.
   const { library } = await api("state", undefined, "GET");
