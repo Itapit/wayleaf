@@ -566,7 +566,7 @@ async fn verify_release_checksum(
         .text()
         .await
         .map_err(|error| format!("checksum list unreadable at {sums_url}: {error}"))?;
-    let expected = crate::services::self_replace::parse_sha256sums(&body, file_name)
+    let expected = parse_sha256sums(&body, file_name)
         .ok_or_else(|| format!("{sums_url} has no entry for {file_name}"))?;
     if expected.eq_ignore_ascii_case(actual_sha256) {
         Ok(())
@@ -575,6 +575,21 @@ async fn verify_release_checksum(
             "checksum mismatch for {url}: expected {expected}, got {actual_sha256}"
         ))
     }
+}
+
+/// Parse a single entry out of a standard `sha256sum` file. Each line
+/// looks like: `<64-hex-chars>  <filename>` or `<64-hex-chars> *<filename>`.
+pub(crate) fn parse_sha256sums(body: &str, want: &str) -> Option<String> {
+    for line in body.lines() {
+        let mut parts = line.split_whitespace();
+        let Some(hash) = parts.next() else { continue };
+        let Some(name) = parts.next() else { continue };
+        let name = name.trim_start_matches('*');
+        if name == want {
+            return Some(hash.to_lowercase());
+        }
+    }
+    None
 }
 
 fn install_downloaded_asset_packs(
@@ -918,5 +933,46 @@ mod tests {
             .expect("runtime marker");
 
         assert_eq!(onnx_runtime_path_in_root(temp.path()), None);
+    }
+
+    #[test]
+    fn sha256sums_parse_plain_format() {
+        let body = "\
+abc123  Smriti-x86_64.AppImage
+def456  Smriti-Setup-x64.msi
+";
+        assert_eq!(
+            parse_sha256sums(body, "Smriti-x86_64.AppImage"),
+            Some("abc123".to_string())
+        );
+        assert_eq!(
+            parse_sha256sums(body, "Smriti-Setup-x64.msi"),
+            Some("def456".to_string())
+        );
+    }
+
+    #[test]
+    fn sha256sums_parse_binary_star_format() {
+        // Some sha256sum implementations use `*` to mark binary mode.
+        let body = "abc123 *Smriti-x86_64.AppImage\n";
+        assert_eq!(
+            parse_sha256sums(body, "Smriti-x86_64.AppImage"),
+            Some("abc123".to_string())
+        );
+    }
+
+    #[test]
+    fn sha256sums_returns_none_when_missing() {
+        let body = "abc123  other-file\n";
+        assert!(parse_sha256sums(body, "Smriti-x86_64.AppImage").is_none());
+    }
+
+    #[test]
+    fn sha256sums_skips_blank_lines() {
+        let body = "\n\nabc123  Smriti-x86_64.AppImage\n\n";
+        assert_eq!(
+            parse_sha256sums(body, "Smriti-x86_64.AppImage"),
+            Some("abc123".to_string())
+        );
     }
 }

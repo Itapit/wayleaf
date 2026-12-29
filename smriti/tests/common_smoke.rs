@@ -4,7 +4,7 @@
 //! test that imports `mod common;` will be broken — so it's worth
 //! its own integration target.
 
-mod common;
+use super::common;
 
 #[test]
 fn make_jpeg_produces_decodable_bytes() {

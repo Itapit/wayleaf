@@ -12,7 +12,7 @@
 //! in a fresh test library). Person-resolved search has its own
 //! integration tests under face_clustering_integration.rs.
 
-mod common;
+use super::common;
 
 use chrono::{TimeZone, Utc};
 

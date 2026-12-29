@@ -1,7 +1,6 @@
 //! Application services
 
 pub mod album_suggestions;
-pub mod assistant;
 pub mod borders;
 pub mod burst_detector;
 pub mod cache_location;
@@ -17,8 +16,6 @@ pub mod face_processor;
 pub mod geocoding;
 pub mod image_io;
 pub mod image_utils;
-pub mod insights;
-pub mod install_method;
 pub mod journeys;
 pub mod junk;
 pub mod library_health;
@@ -37,7 +34,6 @@ pub mod same_person;
 pub mod scanner;
 pub mod scenes;
 pub mod search;
-pub mod self_replace;
 pub mod semantic;
 pub mod story;
 pub mod takeout_import;
@@ -45,7 +41,6 @@ pub mod taste;
 pub mod thumbnail;
 pub mod title_writer;
 pub mod trash;
-pub mod update_checker;
 
 pub use burst_detector::{BurstConfig, BurstDetector};
 pub use drive_detector::{DriveDetector, DriveInfo};

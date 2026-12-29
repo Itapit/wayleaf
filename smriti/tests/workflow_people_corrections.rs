@@ -4,7 +4,7 @@
 //! next clustering run instead of being quietly redone by it, and faces
 //! skipped in review stop coming back.
 
-mod common;
+use super::common;
 
 use rusqlite::params;
 

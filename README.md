@@ -49,8 +49,10 @@ Finished sites ask search engines to stay away unless you choose otherwise.
 
 ## Work on it
 
-Rust and Svelte, on [Smriti](https://github.com/Itapit/photovault)'s engine. [DECISIONS.md](DECISIONS.md) says why things
-are as they are; [PROGRESS.md](PROGRESS.md) says how to build and test, and [TODO.md](TODO.md) what is left.
+Rust and Svelte. The engine in `smriti/` comes from [Smriti](https://github.com/Itapit/photovault) 0.7.0 (`3b7ff970`,
+Apache 2.0, by Virinchi Chivukula, Chekka Umesh Kumar and Smriti contributors), with its `LICENSE` and
+`THIRD_PARTY_LICENSES.md` beside it. [DECISIONS.md](DECISIONS.md) says why things are as they are;
+[PROGRESS.md](PROGRESS.md) says how to build and test, and [TODO.md](TODO.md) what is left.
 
 Apache 2.0. The Windows zip lists the licences of everything inside. Place names are from
 [GeoNames](https://www.geonames.org) (CC BY 4.0), borders from [Natural Earth](https://www.naturalearthdata.com).

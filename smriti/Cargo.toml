@@ -1,15 +1,3 @@
-[workspace]
-members = [".", "src-tauri"]
-resolver = "2"
-
-[workspace.dependencies]
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-chrono = { version = "0.4", features = ["serde"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "fs", "io-util", "time"] }
-thiserror = "2"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "multipart", "blocking", "json"] }
-
 [package]
 name = "smriti"
 version = "0.7.0"
@@ -20,7 +8,8 @@ license = "Apache-2.0"
 description = "Offline-first desktop photo library manager with face recognition, smart albums, and full-text search."
 repository = "https://github.com/Itapit/photovault"
 documentation = "https://github.com/Itapit/photovault/tree/master/docs"
-readme = "README.md"
+publish = false
+autotests = false
 keywords = ["photos", "gallery", "face-recognition", "offline", "desktop"]
 categories = ["multimedia::images", "gui"]
 exclude = [
@@ -57,13 +46,17 @@ raw = []
 # Library-only crate. The bin lives in src-tauri/.
 name = "smriti"
 
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
 [dependencies]
 # Database
 rusqlite = { version = "0.43", features = ["bundled", "blob"] }
 
 # Async runtime
-tokio.workspace = true
-reqwest.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "fs", "io-util", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "multipart", "blocking", "json"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # Serialization
@@ -137,10 +130,7 @@ thiserror = "2"
 # Logging
 tracing = "0.1"
 
-# Update mechanism (Phase 3)
-semver = { version = "1", features = ["serde"] }
 futures = "0.3"
-open = "5"
 tempfile = "3"
 
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -155,46 +145,3 @@ ort = { version = "=2.0.0-rc.11", default-features = false, features = ["cuda", 
 keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
 libc = "0.2"
 ort = { version = "=2.0.0-rc.11", default-features = false, features = ["coreml"] }
-
-# Optimize key deps even in debug mode — image decoding is unusable without this
-[profile.dev.package.smriti]
-debug = 0
-strip = "debuginfo"
-# The dev build is what gets used day to day while building the app: face
-# grouping, galleries and title writing are number crunching that ran 10x
-# slower unoptimised and made People feel broken.
-opt-level = 1
-[profile.dev.package.smriti-tauri]
-debug = 0
-strip = "debuginfo"
-
-[profile.dev.package.image]
-opt-level = 3
-[profile.dev.package.png]
-opt-level = 3
-[profile.dev.package.zune-jpeg]
-opt-level = 3
-[profile.dev.package.ort]
-opt-level = 3
-[profile.dev.package.ort-sys]
-opt-level = 3
-[profile.dev.package.ndarray]
-opt-level = 2
-[profile.dev.package.sha2]
-opt-level = 3
-# Every query the app makes runs in SQLite's C code; built unoptimised it
-# made People and Memories feel slow in the dev build.
-[profile.dev.package.libsqlite3-sys]
-opt-level = 3
-
-[profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 1
-strip = true
-# Unwind (the default) rather than abort: decoders run on arbitrary user
-# files, and `image_io::catch_decode` turns a decoder panic into a failed
-# file instead of a dead app.
-
-# Bundle configuration moved to src-tauri/tauri.conf.json — Tauri's
-# bundler owns .deb, AppImage, .msi, and .dmg packaging now.

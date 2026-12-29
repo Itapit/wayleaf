@@ -12,7 +12,7 @@
 //! `#[cfg(feature = "heic")]`. RAW is default-on (the embedded-
 //! JPEG path) so its test always runs.
 
-mod common;
+use super::common;
 
 use smriti::services::image_io::open_image;
 

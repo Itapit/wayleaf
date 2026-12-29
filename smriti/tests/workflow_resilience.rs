@@ -6,7 +6,7 @@
 //! processing remaining photos rather than aborting the whole
 //! scan. These tests pin that "keep going on error" behaviour.
 
-mod common;
+use super::common;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;

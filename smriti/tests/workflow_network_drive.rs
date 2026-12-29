@@ -10,7 +10,7 @@
 //! (e.g. `\\nas\photos\tmp` or `/mnt/nas/tmp`) and run
 //! `cargo test -p smriti --test workflow_network_drive -- --ignored`.
 
-mod common;
+use super::common;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;

@@ -7,7 +7,7 @@
 //! accidentally show up in Timeline / search / face-detection
 //! queries because someone forgot the `is_trashed = FALSE` clause.
 
-mod common;
+use super::common;
 
 use smriti::services::trash::TrashService;
 

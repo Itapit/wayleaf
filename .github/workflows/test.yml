@@ -49,8 +49,8 @@ jobs:
       - run: ./scripts/get_assets.sh
       # The pages are packed into the program, and tested in the other job.
       - run: mkdir -p ui/dist
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
   browser:
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.already != 'yes' }}

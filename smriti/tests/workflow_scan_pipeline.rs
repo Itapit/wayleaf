@@ -14,7 +14,7 @@
 //! 3. Awaits the scan task to completion.
 //! 4. Asserts on the resulting rows.
 
-mod common;
+use super::common;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;

@@ -82,9 +82,6 @@ have, and twice also big files that several of them changed at once.
 ## Things that will trip you up
 
 - Build the pages before the program: `cargo build` packs `ui/dist`, so without `npm run build` you see old pages.
-- Smriti is pinned by commit in `Cargo.toml` and lives in another repository. Read its source in
-  `~/.cargo/git/checkouts/photovault-*`; never edit it there. If a task needs it changed, stop and say what. Task 39 brings it
-  into this repository, and then this point goes.
 - Smriti's index (`<photos>/.photovault`) may have been made by the Smriti app and hold years of named faces. It is
   never deleted, only moved aside by "Start fresh" (TODO.md, task 3), and written to only through Smriti's own functions. No
   code that migrates old Smriti tags: the photos are read again instead.

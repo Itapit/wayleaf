@@ -13,7 +13,7 @@
 //! for every unclustered face after Stage A, Stage B, the merge pass,
 //! and the rescue pass have all run. This test pins that contract.
 
-mod common;
+use super::common;
 
 use rusqlite::params;
 

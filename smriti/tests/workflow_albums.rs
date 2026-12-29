@@ -7,7 +7,7 @@
 //! - "get_all returns trashed-album rows"
 //! - "auto_pick_cover picked a photo that's not in the album"
 
-mod common;
+use super::common;
 
 use smriti::db::album_repo::AlbumRepo;
 use smriti::db::album_suggestion_repo::AlbumSuggestionRepo;

@@ -11,9 +11,11 @@ search on 27 December 2026; not a trademark search).
 
 - **One program, no installer.** `Wayleaf.exe` starts a small web server on this computer and opens the browser at it.
   Closing the last page ends it after ten minutes, so the drive can be unplugged. Rust, because Smriti's engine is.
-- **Smriti's engine as a library.** A pinned commit of Itapit/photovault (release 0.7.0), not a copy: scanning, dates,
-  places, trips, picking and collages stay one codebase. Its index is in `<photos>/.photovault` and is backed up
-  before an upgrade.
+- **Smriti's engine as a crate here.** Smriti 0.7.0 (`3b7ff970`, from Itapit/photovault) lives in `smriti/` as its own
+  crate in the workspace, so engine fixes land in one pull request. Unused updater, assistant, OSRM roads and insights
+  modules were removed, and its integration tests share `smriti/tests/all.rs`. Its index stays in `<photos>/.photovault`
+  and downloads stay in `SmritiData`. `smriti/Cargo.toml` keeps `repository = "https://github.com/Itapit/photovault"`
+  while asset packs (`assets-v1`) and visual model files (`models-v1`) are still hosted there.
 - **Read again, not migrated.** When the app or a local model gets better, the photos are read again, in part or from the
   start, whenever the person asks (28 December 2026). Nothing repairs or carries over what an older Smriti tagged.
 - **Places.** Names in Israel are exactly Smriti's finer ones. Elsewhere the index names the nearest *big* city, up to

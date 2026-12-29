@@ -22,7 +22,6 @@
 //! (moves, living away, flights, days without GPS, day trips) rather than
 //! tuning to one.
 
-pub mod roads;
 pub mod route;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
