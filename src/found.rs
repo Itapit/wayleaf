@@ -47,6 +47,12 @@ const FEW_PHOTOS: usize = 5;
 /// Nearer than that it takes more photos.
 const ENOUGH_PHOTOS: usize = 10;
 
+/// Days in one place (across at least three weeks) that look like a short
+/// stay at home rather than a holiday, when the folder has no longer home.
+const SHORT_HOME_DAYS: i64 = 18;
+/// Maximum quiet stretch in days within one continuous stay at home.
+const SHORT_HOME_GAP_DAYS: i64 = 10;
+
 struct Shot {
     id: i64,
     taken: NaiveDateTime,
@@ -116,6 +122,8 @@ struct Homes {
     /// Each place and the weeks it has photos from.
     places: Vec<(At, BTreeSet<i64>)>,
     by_week: HashMap<i64, Vec<At>>,
+    /// Fixed homes found from a short stay when the folder has no longer home.
+    fixed: Vec<At>,
 }
 
 impl Homes {
@@ -151,10 +159,28 @@ impl Homes {
         Self {
             places,
             by_week: HashMap::new(),
+            fixed: Vec::new(),
         }
     }
 
+    fn fixed(places: Vec<At>) -> Self {
+        Self {
+            places: Vec::new(),
+            by_week: HashMap::new(),
+            fixed: places,
+        }
+    }
+
+    fn has_any(&mut self, shots: &[Shot]) -> bool {
+        shots
+            .iter()
+            .any(|s| s.at.is_some() && !self.on(s.day()).is_empty())
+    }
+
     fn on(&mut self, day: i64) -> &[At] {
+        if !self.fixed.is_empty() {
+            return &self.fixed;
+        }
         let week = day.div_euclid(7);
         let places = &self.places;
         self.by_week.entry(week).or_insert_with(|| {
@@ -187,6 +213,113 @@ impl Homes {
             .map(|home| (*home, geo::km(*home, at)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
+}
+
+/// Clustered places with the exact calendar days that have photos there.
+fn places_by_day(shots: &[Shot]) -> Vec<(At, BTreeSet<i64>)> {
+    let mut cells: HashMap<(i64, i64), (f64, At, BTreeSet<i64>)> = HashMap::new();
+    for s in shots {
+        let Some(at) = s.at else { continue };
+        let c = cells.entry(cell(at)).or_default();
+        c.0 += 1.0;
+        c.1 .0 += at.0;
+        c.1 .1 += at.1;
+        c.2.insert(s.day());
+    }
+    let mut cells: Vec<_> = cells.into_iter().collect();
+    cells.sort_by(|a, b| b.1 .0.total_cmp(&a.1 .0).then(a.0.cmp(&b.0)));
+    let mut places: Vec<(At, BTreeSet<i64>)> = Vec::new();
+    for (_, (n, sum, days)) in cells {
+        let middle = (sum.0 / n, sum.1 / n);
+        let nearest = places
+            .iter_mut()
+            .filter(|(at, _)| (at.0 - middle.0).abs() < 0.3)
+            .map(|p| (geo::km(p.0, middle), p))
+            .filter(|(km, _)| *km <= PLACE_KM)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        match nearest {
+            Some((_, place)) => place.1.extend(days),
+            None => places.push((middle, days)),
+        }
+    }
+    places
+}
+
+/// Whether photos in one place look like a short stay at home rather than a holiday.
+fn stayed_at_home(days: &BTreeSet<i64>) -> bool {
+    let days: Vec<i64> = days.iter().copied().collect();
+    if days.is_empty() {
+        return false;
+    }
+    for run in days.chunk_by(|a, b| b - a <= SHORT_HOME_GAP_DAYS) {
+        let first = run[0];
+        let span = run[run.len() - 1] - first + 1;
+        let weeks: BTreeSet<i64> = run.iter().map(|d| (d - first) / 7).collect();
+        let visits = run.chunk_by(|a, b| b - a <= STEP_DAYS).count();
+        if weeks.len() >= 3 && (span >= SHORT_HOME_DAYS || visits >= 3) {
+            return true;
+        }
+    }
+    // Three or more separate visits to the same place within a season (~17 weeks).
+    for season in days.chunk_by(|a, b| b - a <= HOME_WEEKS * 7) {
+        let first = season[0];
+        let weeks: BTreeSet<i64> = season.iter().map(|d| (d - first) / 7).collect();
+        let visits = season.chunk_by(|a, b| b - a <= STEP_DAYS).count();
+        if visits >= 3 && weeks.len() >= 3 {
+            return true;
+        }
+    }
+    false
+}
+
+fn short_stay_homes(shots: &[Shot]) -> Option<Homes> {
+    let places: Vec<At> = places_by_day(shots)
+        .into_iter()
+        .filter(|(_, days)| stayed_at_home(days))
+        .map(|(at, _)| at)
+        .collect();
+    (!places.is_empty()).then(|| Homes::fixed(places))
+}
+
+fn is_folder_trip(own: &[&Shot]) -> bool {
+    if own.len() < FEW_PHOTOS {
+        return false;
+    }
+    if !own.iter().any(|s| s.at.is_some()) {
+        let span = own.last().unwrap().day() - own[0].day() + 1;
+        if span >= SHORT_HOME_DAYS {
+            return false;
+        }
+    }
+    true
+}
+
+/// When a folder has no home, group close days across all cameras and unlocated photos.
+fn find_without_home(shots: &[Shot]) -> Vec<Journey> {
+    if shots.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut own: Vec<&Shot> = vec![&shots[0]];
+    for s in &shots[1..] {
+        if s.day() - own.last().unwrap().day() <= STEP_DAYS {
+            own.push(s);
+        } else {
+            if is_folder_trip(&own) {
+                if let Some(j) = told(&own, None) {
+                    out.push(j);
+                }
+            }
+            own = vec![s];
+        }
+    }
+    if is_folder_trip(&own) {
+        if let Some(j) = told(&own, None) {
+            out.push(j);
+        }
+    }
+    out.sort_by(|a, b| b.start.cmp(&a.start).then(a.id.cmp(&b.id)));
+    out
 }
 
 /// Enough weeks, on more than one visit or in one long stay.
@@ -232,6 +365,13 @@ struct Camera {
 
 fn find(shots: &[Shot]) -> Vec<Journey> {
     let mut homes = Homes::of(shots);
+    if !homes.has_any(shots) {
+        if let Some(stay) = short_stay_homes(shots) {
+            homes = stay;
+        } else {
+            return find_without_home(shots);
+        }
+    }
     // How far from home each located photo is, for those that are away.
     let mut away: Vec<Option<f64>> = vec![None; shots.len()];
     let mut groups = Groups((0..shots.len()).collect());

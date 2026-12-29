@@ -354,7 +354,8 @@ fn found_in(library: &Library, after: Option<u64>) -> Vec<Found> {
         .iter()
         .map(|j| (j.id.as_str(), j.photo_ids.as_slice()))
         .collect();
-    let home = library.home().map(|h| h.1);
+    let has_home = journeys.iter().any(|j| j.origin.is_some());
+    let home = has_home.then(|| library.home().map(|h| h.1)).flatten();
     // On a connection of its own: the pictures on the page need the others.
     let all = library.apart().map_or_else(
         |_| Vec::new(),

@@ -41,6 +41,13 @@ fn on(m: u32, d: u32, hour: u32) -> NaiveDateTime {
 }
 
 impl Folder {
+    fn empty() -> Self {
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+            count: 0,
+        }
+    }
+
     /// Dad's and Mum's phones at home in Tel Aviv, three days a week from March
     /// to the end of June, but not on the days they are `away`.
     fn with_home(away: &[(&str, std::ops::RangeInclusive<NaiveDateTime>)]) -> Self {
@@ -125,9 +132,11 @@ impl Found {
             .photo_ids
             .iter()
             .map(|id| {
-                conn.query_row("SELECT camera_model FROM photos WHERE id = ?1", [id], |r| {
-                    r.get(0)
-                })
+                conn.query_row(
+                    "SELECT COALESCE(camera_model, '') FROM photos WHERE id = ?1",
+                    [id],
+                    |r| r.get(0),
+                )
                 .unwrap()
             })
             .collect();
@@ -408,4 +417,267 @@ async fn a_new_index_in_the_same_folder_is_looked_through_anew() {
     let trips = library.journeys();
     assert_eq!(trips.len(), 1);
     assert_eq!(trips[0].start, on(4, 7, 8));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_one_week_folder_with_several_cameras_and_unlocated_photos_is_one_trip() {
+    const RETHYMNO: At = (35.37, 24.47);
+    const HERAKLION: At = (35.34, 25.13);
+    let mut f = Folder::empty();
+    // Seven days across three towns in Crete, with two phones, a friend's camera
+    // without GPS, and unlocated photos with no camera model at all.
+    for day in 5..=6 {
+        f.photos(3, DAD, on(5, day, 10), Some(CHANIA));
+    }
+    for day in 7..=8 {
+        f.photos(3, DAD, on(5, day, 10), Some(RETHYMNO));
+    }
+    for day in 9..=11 {
+        f.photos(3, MUM, on(5, day, 10), Some(HERAKLION));
+    }
+    f.photos(2, MUM, on(5, 9, 15), None);
+    f.photos(4, "Friend camera", on(5, 8, 13), None);
+    f.photos(3, "", on(5, 10, 14), None);
+
+    let total = f.count as usize;
+    let found = f.scan().await;
+    assert_eq!(found.spans(), [span("05-05", "05-11", total)]);
+    assert!(found.trips[0].origin.is_none());
+    assert_eq!(
+        found.cameras_of(&found.trips[0]),
+        ["", "Friend camera", DAD, MUM]
+    );
+
+    let (app, _home) = common::app_on(found.library.clone());
+    let all = ask(&app, "GET", "/api/found", None).await;
+    assert_eq!(all.as_array().unwrap().len(), 1);
+    assert_eq!(all[0]["photos"], total);
+    // Without a home country, a three-town holiday abroad still names its country.
+    assert_eq!(all[0]["title"], "Greece", "{all}");
+
+    let made = ask(
+        &app,
+        "POST",
+        "/api/trips",
+        Some(json!({ "journey": found.trips[0].id })),
+    )
+    .await;
+    let trip: wayleaf::trips::Trip = serde_json::from_value(made).unwrap();
+    let material = wayleaf::story::material(&found.library, &trip).unwrap();
+    assert_eq!(material.len(), total, "no holiday photos stripped as home");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_one_week_folder_without_any_places_is_one_trip() {
+    let mut f = Folder::empty();
+    for day in 5..=10 {
+        f.photos(2, DAD, on(5, day, 10), None);
+        f.photos(1, MUM, on(5, day, 15), None);
+    }
+    let total = f.count as usize;
+    let found = f.scan().await;
+    assert_eq!(found.spans(), [span("05-05", "05-10", total)]);
+    assert_eq!(found.trips[0].located, 0);
+    assert!(found.trips[0].origin.is_none());
+
+    let (app, _home) = common::app_on(found.library.clone());
+    let all = ask(&app, "GET", "/api/found", None).await;
+    assert_eq!(all.as_array().unwrap().len(), 1);
+    assert_eq!(all[0]["photos"], total);
+    assert!(!all[0]["cover"].is_null(), "{all}");
+    assert!(!all[0]["title"].as_str().unwrap().is_empty(), "{all}");
+
+    let made = ask(
+        &app,
+        "POST",
+        "/api/trips",
+        Some(json!({ "journey": found.trips[0].id })),
+    )
+    .await;
+    assert_eq!(made["start"], "2025-05-05");
+    assert_eq!(made["end"], "2025-05-10");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_holidays_in_one_folder_are_two_trips() {
+    // Different places, months apart, with several cameras and unlocated photos.
+    let mut f = Folder::empty();
+    for day in 5..=11 {
+        f.photos(2, DAD, on(5, day, 10), Some(CHANIA));
+    }
+    f.photos(2, "Friend camera", on(5, 8, 12), None);
+    for day in 10..=16 {
+        f.photos(2, MUM, on(8, day, 10), Some(ROME));
+    }
+    f.photos(2, "", on(8, 12, 12), None);
+    let found = f.scan().await;
+    assert_eq!(
+        found.spans(),
+        [span("05-05", "05-11", 16), span("08-10", "08-16", 16)]
+    );
+
+    // Different places, only 16 days apart (May 5 to 11 and May 27 to June 2).
+    let mut close = Folder::empty();
+    for day in 5..=11 {
+        close.photos(2, DAD, on(5, day, 10), Some(CHANIA));
+    }
+    for offset in 0..=6 {
+        close.photos(2, DAD, on(5, 27, 10) + Duration::days(offset), Some(ROME));
+    }
+    let found = close.scan().await;
+    assert_eq!(
+        found.spans(),
+        [span("05-05", "05-11", 14), span("05-27", "06-02", 14)]
+    );
+
+    // Two holidays without any GPS, weeks apart.
+    let mut unlocated = Folder::empty();
+    for day in 5..=11 {
+        unlocated.photos(2, DAD, on(5, day, 10), None);
+    }
+    for offset in 0..=6 {
+        unlocated.photos(2, DAD, on(5, 27, 10) + Duration::days(offset), None);
+    }
+    let found = unlocated.scan().await;
+    assert_eq!(
+        found.spans(),
+        [span("05-05", "05-11", 14), span("05-27", "06-02", 14)]
+    );
+
+    // Same place, more than a year apart.
+    let mut across_years = Folder::empty();
+    for day in 5..=11 {
+        let may_2024 = NaiveDate::from_ymd_opt(2024, 5, day)
+            .unwrap()
+            .and_hms_opt(10, 0, 0)
+            .unwrap();
+        across_years.photos(2, DAD, may_2024, Some(CHANIA));
+        across_years.photos(2, DAD, on(8, day, 10), Some(CHANIA));
+    }
+    let found = across_years.scan().await;
+    assert_eq!(
+        found.spans(),
+        [span("05-05", "05-11", 14), span("08-05", "08-11", 14)]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_one_day_folder_is_one_trip_and_few_stray_photos_are_not() {
+    let mut day_out = Folder::empty();
+    day_out.photos(4, DAD, on(5, 10, 9), Some(HAIFA));
+    day_out.photos(3, MUM, on(5, 10, 12), Some(HAIFA));
+    day_out.photos(3, "Friend camera", on(5, 10, 15), None);
+    let found = day_out.scan().await;
+    assert_eq!(found.spans(), [span("05-10", "05-10", 10)]);
+    assert_eq!(found.trips[0].days, 1);
+
+    let mut stray = Folder::empty();
+    stray.photos(3, DAD, on(5, 10, 9), Some(HAIFA));
+    let found = stray.scan().await;
+    assert!(found.trips.is_empty(), "{:?}", found.spans());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_few_weeks_at_home_is_not_a_trip_while_a_two_week_or_moving_holiday_is() {
+    // Four weeks at home, three days a week, two cameras plus unlocated photos.
+    let mut four_weeks = Folder::empty();
+    for day in (0..28).filter(|d| d % 7 % 2 == 0) {
+        four_weeks.photos(2, DAD, on(5, 1, 10) + Duration::days(day), Some(TEL_AVIV));
+        four_weeks.photos(1, MUM, on(5, 1, 18) + Duration::days(day), None);
+    }
+    assert!(four_weeks.scan().await.trips.is_empty());
+
+    // Three weeks at home with daily photos.
+    let mut daily = Folder::empty();
+    for day in 0..21 {
+        daily.photos(2, DAD, on(5, 1, 10) + Duration::days(day), Some(TEL_AVIV));
+    }
+    assert!(daily.scan().await.trips.is_empty());
+
+    // Four Saturdays at home.
+    let mut saturdays = Folder::empty();
+    for week in 0..4 {
+        saturdays.photos(
+            6,
+            DAD,
+            on(5, 3, 10) + Duration::days(week * 7),
+            Some(TEL_AVIV),
+        );
+    }
+    assert!(saturdays.scan().await.trips.is_empty());
+
+    // Four weeks without any GPS at all.
+    let mut unlocated = Folder::empty();
+    for day in (0..28).step_by(2) {
+        unlocated.photos(2, DAD, on(5, 1, 10) + Duration::days(day), None);
+    }
+    assert!(unlocated.scan().await.trips.is_empty());
+
+    // Contrast: two weeks in one city is one trip.
+    let mut two_weeks = Folder::empty();
+    for day in 0..14 {
+        two_weeks.photos(2, DAD, on(5, 1, 10) + Duration::days(day), Some(ROME));
+    }
+    assert_eq!(two_weeks.scan().await.spans(), [span("05-01", "05-14", 28)]);
+
+    // Contrast: a three-week moving holiday is one trip.
+    const TOKYO: At = (35.68, 139.69);
+    const KYOTO: At = (35.01, 135.77);
+    const HOKKAIDO: At = (43.06, 141.35);
+    let mut moving = Folder::empty();
+    for (start_day, place) in [(0, TOKYO), (7, KYOTO), (14, HOKKAIDO)] {
+        for offset in 0..7 {
+            moving.photos(
+                2,
+                DAD,
+                on(5, 1, 10) + Duration::days(start_day + offset),
+                Some(place),
+            );
+        }
+    }
+    assert_eq!(moving.scan().await.spans(), [span("05-01", "05-21", 42)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn not_a_trip_is_remembered_for_a_single_holiday_folder() {
+    let mut f = Folder::empty();
+    for day in 5..=11 {
+        f.photos(2, DAD, on(5, day, 10), Some(CHANIA));
+    }
+    let found = f.scan().await;
+    let folder = found._dir.path().to_path_buf();
+    let home = tempfile::tempdir().unwrap();
+    let start = || {
+        let paths = Paths::under(home.path());
+        App::new(paths, "test-key".into()).unwrap()
+    };
+    drop(found.library);
+
+    let app = start();
+    app.open_library(&folder).unwrap();
+    say(&app, 0, "not", json!({})).await;
+    let said = [trip("05-05", "05-11", true)];
+    assert_eq!(listed(&app).await, said);
+
+    // Two more photos in the holiday, restart, and scan new photos.
+    let mut more = Folder {
+        dir: tempfile::tempdir().unwrap(),
+        count: 5000,
+    };
+    more.photos(2, DAD, on(5, 8, 15), Some(CHANIA));
+    common::copy_dir(more.dir.path(), &folder);
+    drop(app);
+    let app = start();
+    let library = app.open_library(&folder).unwrap();
+    assert_eq!(library.clone().read_new(Handle::quiet()).await.unwrap(), 2);
+    assert_eq!(listed(&app).await, said);
+    drop(library);
+
+    // Start fresh keeps the answer too.
+    tokio::task::block_in_place(|| app.start_fresh(false)).unwrap();
+    common::until("start fresh", || !app.jobs.busy()).await;
+    assert_eq!(listed(&app).await, said);
+
+    say(&app, 0, "yes", json!({})).await;
+    assert_eq!(listed(&app).await, [trip("05-05", "05-11", false)]);
 }
