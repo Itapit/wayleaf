@@ -1,7 +1,10 @@
 # Working on Wayleaf
 
-Wayleaf turns photo trips into small websites. One Rust program serves a local web page (Svelte, in `ui/`) and uses
-Smriti's engine as a library. It runs from the drive the photos are on, on Windows.
+Wayleaf is a place to look at all your photos, and it turns the trips in them into small websites. One Rust program serves a
+local web page (Svelte, in `ui/`) and uses Smriti's engine as a library. It runs from the drive the photos are on, on Windows.
+
+These rules are for every coding agent, whichever one Itamar, the owner, gives a task to. Do the task you were given and no
+other: nothing in the list starts before Itamar's go.
 
 The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md) says why things are as they are, and
 [PROGRESS.md](PROGRESS.md) how to build and test. Read those three before the first change.
@@ -11,18 +14,20 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
 - Change, move, overwrite or send away an original photo. The app may only read them, and add new files where TODO.md says so.
 - Open the owner's real photos, or screenshots, thumbnails, `Trips` folders or logs made from them. Your model runs in the
   cloud, so looking at one sends it away. Work on the drawn samples (`cargo run -- samples <folder>`), with `WAYLEAF_HOME`
-  set to a scratch folder.
+  set to a scratch folder. This matters most on the owner's own computer, where the real ones are close by.
 - Add an outside service, tracker, map server or web font, to the app or to the sites it makes.
 - Replace words the person wrote.
 - Publish a site, publish a release, push a `v*` tag, or spend money. Those are the owner's to do.
 - Merge a pull request whose checks haven't passed (see below).
 - Weaken, skip or delete a test to get it green.
-- Leave `main` red. After a merge, look at its Test run, and if it failed, fix that before the next task.
+- Leave `main` red. After a merge, look at its Test run, and if it failed, fix that before anything else.
 
 ## How the owner works
 
-- Decide the order of work and every technical question yourself, and write them in DECISIONS.md. Ask only where TODO.md
-  says "Ask first", or when the choice is one of taste or of what the app is for. Keep building while you wait.
+- Itamar decides what is worked on and when. The list in TODO.md changes only once Itamar has approved the whole change, apart
+  from ticking your own task.
+- Inside your task, decide every technical question yourself and write it in DECISIONS.md. Ask only where TODO.md says "Ask
+  first", or when the choice is one of taste or of what the app is for.
 - One branch from `main` and one pull request per task, aimed at `main`. Never aim one at another pull request's branch:
   merging a stack here once closed one unmerged.
 - The owner reviews on an Android phone and won't install the app to test. Put screenshots in the pull request, at phone and
@@ -32,7 +37,9 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
 
 ## Merging
 
-Itamar decided on 28 December 2026 that Claude merges by itself, without a yes for each pull request.
+Itamar decided on 28 December 2026 that Claude merges its own finished tasks, without a yes for each pull request. That was said
+to Claude only. Any other agent opens its pull request and stops there, unless Itamar tells it to merge. The points on what must
+be true before a merge hold for everyone.
 
 - Before merging: `main` is in the branch, every check passed on that exact commit, the task's own check in TODO.md is done,
   and you have read the whole change once more and looked at its screenshots yourself.
@@ -76,7 +83,8 @@ have, and twice also big files that several of them changed at once.
 
 - Build the pages before the program: `cargo build` packs `ui/dist`, so without `npm run build` you see old pages.
 - Smriti is pinned by commit in `Cargo.toml` and lives in another repository. Read its source in
-  `~/.cargo/git/checkouts/photovault-*`; never edit it there. If a task needs it changed, stop and say what.
+  `~/.cargo/git/checkouts/photovault-*`; never edit it there. If a task needs it changed, stop and say what. Task 39 brings it
+  into this repository, and then this point goes.
 - Smriti's index (`<photos>/.photovault`) may have been made by the Smriti app and hold years of named faces. It is
   never deleted, only moved aside by "Start fresh" (TODO.md, task 3), and written to only through Smriti's own functions. No
   code that migrates old Smriti tags: the photos are read again instead.
