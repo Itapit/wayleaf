@@ -14,7 +14,7 @@
 
   $effect(() => {
     const done = app.watch((e) => {
-      if (e.type !== "made") return;
+      if (e.type !== "made" || app.notice?.bad) return;
       const path = `/trip/${e.trip}`;
       app.say(`${asOne(e.title)} is ready.`, false, app.path === path ? undefined : { label: "Open", run: () => app.go(path) });
     });

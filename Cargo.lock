@@ -3155,16 +3155,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "semver"
-version = "1.0.28"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
-dependencies = [
- "serde",
- "serde_core",
-]
-
-[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3341,7 +3331,6 @@ checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 [[package]]
 name = "smriti"
 version = "0.7.0"
-source = "git+https://github.com/Itapit/photovault?rev=3b7ff970dc08bb7f96f62a1e03ab1282bbed68bb#3b7ff970dc08bb7f96f62a1e03ab1282bbed68bb"
 dependencies = [
  "async-channel",
  "chrono",
@@ -3358,13 +3347,11 @@ dependencies = [
  "libloading",
  "lru",
  "ndarray",
- "open",
  "ort",
  "rayon",
  "regex",
  "reqwest",
  "rusqlite",
- "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",

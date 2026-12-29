@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "smriti"]
+resolver = "2"
+
 [package]
 name = "wayleaf"
 version = "1.0.0-beta.2"
@@ -18,7 +22,7 @@ heic = ["smriti/heic"]
 
 [dependencies]
 # Smriti 0.7.0's engine: scanning, photo details, trips, place names, thumbnails.
-smriti = { git = "https://github.com/Itapit/photovault", rev = "3b7ff970dc08bb7f96f62a1e03ab1282bbed68bb" }
+smriti = { path = "smriti" }
 
 anyhow = "1"
 async-channel = "2"

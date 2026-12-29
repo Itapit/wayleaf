@@ -2,3 +2,5 @@
 *.bin binary
 *.woff2 binary
 *.ico binary
+*.onnx binary
+*.heic binary

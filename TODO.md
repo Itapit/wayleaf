@@ -52,7 +52,7 @@ one at a time (16), and a polish of every page (17). What the review found in th
 Itamar, 29 December 2026, after trying beta 2 on the family library and on a folder of one holiday, agreed to this order: 39,
 31, 38, 32, 33, 35, 36, then 25 and 30, 37, 29, 26. After those 8, 11, 12, 13 and 16. The rest stays parked.
 
-### [ ] 39. Smriti's engine in this repository
+### [x] 39. Smriti's engine in this repository
 
 Itamar said yes on 29 December 2026. Smriti isn't developed on its own any more, and Wayleaf uses it for scanning, dates, places,
 faces, albums and the small copies. Today each build fetches one fixed version of Itapit/photovault (`3b7ff970`, release 0.7.0,

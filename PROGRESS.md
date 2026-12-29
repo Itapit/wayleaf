@@ -5,8 +5,9 @@ What is done and what comes next is in [TODO.md](TODO.md), and only there. This 
 - A new page layout is a template and a style sheet in `src/site/look/`, a `Shape`, and a rule in `src/story/shape.rs`.
 - First time: `./scripts/get_assets.sh`, then `npm ci && npm run build` in `ui/`. Linux needs `libheif-dev` and `libdbus-1-dev`.
 - Try it: `cargo run -- samples /tmp/samples`, then `WAYLEAF_HOME=/tmp/wayleaf cargo run` and choose `/tmp/samples/Photos`.
-- Tests: `cargo test`; in `ui/`, `npm run check`, `npm test`, and `npm run e2e` (real browser; needs `cargo build` and
-  `npm run build` first; `CHROME` says where Chrome is).
+- Tests: `cargo test --workspace` (runs Wayleaf and `smriti/` engine tests) and
+  `cargo clippy --workspace --all-targets -- -D warnings`; in `ui/`, `npm run check`, `npm test`, and `npm run e2e`
+  (real browser; needs `cargo build` and `npm run build` first; `CHROME` says where Chrome is).
 - A new test file in `tests/` gets a line in `tests/all.rs`. Ask `common::app()` or `common::scanned()` for the samples already
   read; read a folder yourself only when reading is what you test. In `ui/e2e/`, `start()` gives them read and
   `start({ fresh: true })` unread.
