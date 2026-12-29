@@ -23,7 +23,7 @@ pub struct File {
 #[cfg(windows)]
 pub const RUNTIME: File = File {
     name: "Smriti-Runtime-Windows.zip",
-    url: "https://github.com/Itapit/photovault/releases/download/assets-v1/Smriti-Runtime-Windows.zip",
+    url: "https://github.com/Itapit/wayleaf/releases/download/assets-v1/Smriti-Runtime-Windows.zip",
     sha256: "a7f1e35e27b669509f934922cf0d067cc3501ee852bba686cea6b4a98cf57794",
     bytes: 6_000_000,
     what: "Downloading what runs the visual model",
@@ -31,8 +31,7 @@ pub const RUNTIME: File = File {
 #[cfg(not(windows))]
 pub const RUNTIME: File = File {
     name: "Smriti-Runtime-Linux.zip",
-    url:
-        "https://github.com/Itapit/photovault/releases/download/assets-v1/Smriti-Runtime-Linux.zip",
+    url: "https://github.com/Itapit/wayleaf/releases/download/assets-v1/Smriti-Runtime-Linux.zip",
     sha256: "ce2bc69d284d2b64e72b16658d3d37ba01e0f554bb2730338c71026bd8b8f22b",
     bytes: 8_080_441,
     what: "Downloading what runs the visual model",
@@ -41,7 +40,7 @@ pub const RUNTIME: File = File {
 /// What finds faces and tells them apart.
 pub const FACES: File = File {
     name: "Smriti-Faces.zip",
-    url: "https://github.com/Itapit/photovault/releases/download/assets-v1/Smriti-Faces.zip",
+    url: "https://github.com/Itapit/wayleaf/releases/download/assets-v1/Smriti-Faces.zip",
     sha256: "086ae42a9bfe85a7a280e4495482628803eb4b105c6406cb6fa1a37bc1461853",
     bytes: 258_798_676,
     what: "Downloading what finds faces",
@@ -51,7 +50,8 @@ pub const FACES: File = File {
 #[cfg(windows)]
 pub const SERVER: File = File {
     name: "Smriti-Assistant-Windows.zip",
-    url: "https://github.com/Itapit/photovault/releases/download/assets-v1/Smriti-Assistant-Windows.zip",
+    url:
+        "https://github.com/Itapit/wayleaf/releases/download/assets-v1/Smriti-Assistant-Windows.zip",
     sha256: "86551847de2d893a28e0e4942a519b283c14f3be9069ac38e04ab729f9b4a8d4",
     bytes: 18_000_000,
     what: "Downloading what runs the caption model",
@@ -59,7 +59,7 @@ pub const SERVER: File = File {
 #[cfg(not(windows))]
 pub const SERVER: File = File {
     name: "Smriti-Assistant-Linux.zip",
-    url: "https://github.com/Itapit/photovault/releases/download/assets-v1/Smriti-Assistant-Linux.zip",
+    url: "https://github.com/Itapit/wayleaf/releases/download/assets-v1/Smriti-Assistant-Linux.zip",
     sha256: "8c1da1a5286126ea4d22b4c8e1baf75361deb5e087282ddf17d7f21bd15becdd",
     bytes: 18_620_811,
     what: "Downloading what runs the caption model",
