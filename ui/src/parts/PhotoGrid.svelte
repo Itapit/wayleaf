@@ -9,7 +9,7 @@
   import { untrack } from "svelte";
   import { hearts } from "../lib/albums.svelte";
   import { photo } from "../lib/app.svelte";
-  import { place, rowAt, rowOf, type Group } from "../lib/rows";
+  import { markAt, place, rowAt, rowOf, type Group, type Mark } from "../lib/rows";
   import Icon from "./Icon.svelte";
   import Rail from "./Rail.svelte";
 
@@ -22,6 +22,7 @@
     chosen,
     choosing,
     marked = true,
+    bar = 64,
     named,
     open,
     choose,
@@ -38,12 +39,14 @@
     choosing: boolean;
     /** A heart on the favourites. */
     marked?: boolean;
+    /** Measured height of the sticky header above the grid. */
+    bar?: number;
     /** What a photo is called, for those who don't see it. */
     named: (at: number) => string;
     open: (at: number) => void;
     /** From this photo up to, and without, that one. */
     choose: (from: number, to: number, yes: boolean) => void;
-    /** The month at the top of the window, "2026-07". */
+    /** The day or month at the top of the window, "2025-05-12", "2025-05" or "none". */
     now?: string;
   } = $props();
 
@@ -66,24 +69,19 @@
       : [],
   );
   const marks = $derived.by(() => {
-    const out: { month: string; top: number }[] = [];
-    for (const { top, heads } of placed.rows)
-      for (const { group } of heads) {
-        const month = group.key.slice(0, 7);
-        if (out.at(-1)?.month !== month) out.push({ month, top });
-      }
+    const out: Mark[] = [];
+    for (const { top, heads } of placed.rows) {
+      const key = heads[0]?.group.key;
+      if (key && out.at(-1)?.key !== key) out.push({ key, top });
+    }
     return out;
   });
 
-  /** The bar that stays at the top of the window. */
-  const BAR = 64;
-  const start = () => box.getBoundingClientRect().top + scrollY - BAR;
-  /** The last month that has reached the top; at the very end, the last one. */
-  const month = $derived(
-    Math.max(0, exact + windowHeight >= placed.height ? marks.length - 1 : marks.findLastIndex((m) => m.top <= exact + 20)),
-  );
+  const start = () => box.getBoundingClientRect().top + scrollY - bar;
+  /** The last mark that has reached the top; at the very end, the last one. */
+  const current = $derived(markAt(marks, exact, windowHeight, placed.height));
   $effect(() => {
-    now = marks[month]?.month ?? "";
+    now = marks[current]?.key ?? "";
   });
 
   function look() {
@@ -208,7 +206,7 @@
     {/each}
   {/each}
 </div>
-<Rail {marks} at={month} height={placed.height} {windowHeight} depth={exact} go={(top) => scrollTo(0, start() + top)} />
+<Rail {marks} at={current} top={bar + 12} height={placed.height} {windowHeight} depth={exact} go={(top) => scrollTo(0, start() + top)} />
 
 <style>
   .photos {
