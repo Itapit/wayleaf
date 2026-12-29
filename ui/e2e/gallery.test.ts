@@ -130,6 +130,9 @@ test("a month of 2,000 photos shows the day while scrolling and dragging on desk
     // Phone widths: no overflow, unclipped day heading, rail handle drags inside the viewport.
     for (const width of [375, 360]) {
       await page.setViewportSize({ width, height: 667 });
+      // Wait for PhotoGrid's resize restore effect to finish before jumping to the top.
+      await page.waitForFunction((w) => document.querySelector(".photos")!.clientWidth <= w, width);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       await page.evaluate(() => scrollTo(0, 0));
       await page.getByRole("heading", { name: "Photos, 25 May 2025" }).waitFor();
       await page.waitForTimeout(100);
