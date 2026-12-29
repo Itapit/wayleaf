@@ -157,15 +157,45 @@ impl Library {
     /// A photo in a smaller size. Only what that takes is looked up: a page
     /// of the gallery asks for a hundred at once.
     pub fn picture(&self, id: i64, size: ThumbnailSize) -> Result<Picture> {
-        let (path, hash, orientation) = self.file(id)?;
-        let original = self.on_disk(&path)?;
-        let small = self
+        let (path, hash, orientation, thumbnailed) = self.file(id)?;
+        let original = match self.on_disk(&path) {
+            Ok(at) => at,
+            Err(e) => {
+                let raw = e.to_string();
+                let reason = self.failures.record(id, &path, &raw);
+                let kind = crate::unreadable::safe_file_type(&path);
+                tracing::warn!("photo {id} ({kind}) could not be opened: {reason}");
+                return Err(anyhow!("{reason}"));
+            }
+        };
+        let small = match self
             .thumbs
             .generate_thumbnail(&original, &hash, orientation, size)
-            .map_err(|e| anyhow!("{e}"))?;
+        {
+            Ok(small) => small,
+            Err(e) => {
+                let reason = self.failures.record(id, &path, &e);
+                let kind = crate::unreadable::safe_file_type(&path);
+                tracing::warn!("photo {id} ({kind}) could not be opened: {reason}");
+                return Err(anyhow!("{reason}"));
+            }
+        };
+        let bytes = match std::fs::read(small) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                let reason = self.failures.record(id, &path, &e.to_string());
+                let kind = crate::unreadable::safe_file_type(&path);
+                tracing::warn!("photo {id} ({kind}) could not be opened: {reason}");
+                return Err(anyhow!("{reason}"));
+            }
+        };
+        self.failures.clear(id);
+        if !thumbnailed && size == ThumbnailSize::Medium {
+            self.mark_thumbnailed(id, &hash);
+        }
         Ok(Picture {
             kind: "image/jpeg",
-            bytes: std::fs::read(small)?,
+            bytes,
         })
     }
 
@@ -179,19 +209,68 @@ impl Library {
             Some(end) if end == "webp" => "image/webp",
             _ => return self.picture(id, ThumbnailSize::Original),
         };
-        Ok(Picture {
-            kind,
-            bytes: std::fs::read(self.on_disk(&path)?).context("That photo can't be opened")?,
-        })
+        let original = match self.on_disk(&path) {
+            Ok(at) => at,
+            Err(e) => {
+                let reason = self.failures.record(id, &path, &e.to_string());
+                return Err(anyhow!("{reason}"));
+            }
+        };
+        let bytes = match std::fs::read(original) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                let reason = self.failures.record(id, &path, &e.to_string());
+                return Err(anyhow!("{reason}"));
+            }
+        };
+        self.failures.clear(id);
+        Ok(Picture { kind, bytes })
     }
 
-    fn file(&self, id: i64) -> Result<(String, String, i32)> {
-        self.conn()
+    /// Safe, copyable explanation for why a photo failed to open.
+    pub fn photo_why(&self, id: i64) -> Result<crate::unreadable::PhotoWhy> {
+        const GONE: &str = "That photo isn't in the folder any more";
+        let (path, orientation, w, h, bytes): (String, i32, i64, i64, i64) = self
+            .conn()
             .query_row(
-                "SELECT file_path, file_hash, COALESCE(orientation, 1) FROM photos
+                "SELECT file_path, COALESCE(orientation, 1), COALESCE(width, 0),
+                        COALESCE(height, 0), file_size
+                 FROM photos
                  WHERE id = ?1 AND is_trashed = FALSE AND media_type = 'photo'",
                 [id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()?
+            .context(GONE)?;
+        let (w, h) = if (5..=8).contains(&orientation) {
+            (h.max(0) as u32, w.max(0) as u32)
+        } else {
+            (w.max(0) as u32, h.max(0) as u32)
+        };
+        let file_type = crate::unreadable::safe_file_type(&path);
+        let reason = match self.failures.get(id) {
+            Some((_, reason)) => reason,
+            None => match self.picture(id, ThumbnailSize::Large) {
+                Ok(_) => "This photo opens now. Try again.".to_string(),
+                Err(e) => self
+                    .failures
+                    .get(id)
+                    .map(|(_, r)| r)
+                    .unwrap_or_else(|| crate::unreadable::sanitize_error(&e.to_string())),
+            },
+        };
+        let details = crate::unreadable::format_photo_details(&file_type, w, h, bytes, &reason);
+        Ok(crate::unreadable::PhotoWhy { reason, details })
+    }
+
+    fn file(&self, id: i64) -> Result<(String, String, i32, bool)> {
+        self.conn()
+            .query_row(
+                "SELECT file_path, file_hash, COALESCE(orientation, 1), COALESCE(thumbnailed, FALSE)
+                 FROM photos
+                 WHERE id = ?1 AND is_trashed = FALSE AND media_type = 'photo'",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?
             .context("That photo isn't in the folder any more")

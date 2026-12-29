@@ -49,7 +49,8 @@ Icons and no style or shape choices (PR 10), "Your photos" and the Windows folde
 place names again and finer ones for Israel (13), the counts-only report (14), making a trip and adding photos (15), captions
 one at a time (16), and a polish of every page (17). What the review found in them is in tasks 1 and 4. Since beta 2:
 Smriti's engine moved into this repository (task 39, PR 47), asset packs and models moved to this repository's releases (PRs 48
-and 49), and scanning, tests and GitHub Actions were sped up (task 38, PR 50).
+and 49), scanning, tests and GitHub Actions were sped up (task 38, PR 50), and iPhone HEIC decoding, recovery and safe failure
+details were fixed (task 31).
 
 ## Now: what beta 2 brought up
 
@@ -79,7 +80,7 @@ both change it.
 - **Check:** the engine's own tests run here too, without making the Test run much longer. A photo folder indexed before the
   change opens after it with its names, albums and trips. The Windows workflow passes, run by hand with the models.
 
-### [ ] 31. iPhone photos that don't show
+### [x] 31. iPhone photos that don't show
 
 None of Itamar's HEIC photos show, in the grid or opened large. An example is from an iPhone 15, 4284 x 5712, 1.7 MB. The cause
 isn't known: the Windows test passes, but only with `tests/data/phone.heic`, one small picture of 640 x 480.
@@ -90,6 +91,13 @@ isn't known: the Windows test passes, but only with `tests/data/phone.heic`, one
   names or places, and ask Itamar for that.
 - Photos that failed before must show without "Start fresh". If Smriti's code is at fault, fix it here, after task 39.
 - **Check:** the Windows test shows such a photo in the grid, large and on a trip's site, the right way up.
+- **Done:** kept one `libheif` instance for the whole process instead of closing it after each decode, read HEIC files through
+  Rust instead of C++ file paths, capped decode threads, turned on 8 bit HDR conversion, resized before turning, raised the
+  timeout to 30 seconds, read HEIC header dimensions, cleared old sideways HEIC copies on open, healed `thumbnailed` when a
+  photo opens on demand, and added `colrrICC` color profile support. Added safe copyable failure reasons in the viewer and in
+  "Copy a report" without paths, names, dates or places. Added a drawn 4284 x 5712 tiled HEIC fixture (`tests/data/iphone.heic`)
+  in a Hebrew folder and checked it in the grid, viewer and trip site on Windows. If any real iPhone photo still does not show
+  in the next beta, click it and copy its details (or copy a report) to see why.
 
 ### [x] 38. A faster first scan
 

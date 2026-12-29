@@ -9,6 +9,7 @@ mod dates;
 mod engine;
 mod found;
 mod gallery;
+mod heic;
 mod import;
 mod making;
 mod people;

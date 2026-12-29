@@ -118,55 +118,145 @@ fn decode_raw_via_preview(path: &Path) -> Result<DynamicImage, String> {
 }
 
 #[cfg(feature = "heic")]
-fn decode_heic(path: &Path) -> Result<DynamicImage, String> {
-    use libheif_rs::{ColorSpace, DecodingOptions, HeifContext, LibHeif, RgbChroma};
+fn lib_heif() -> &'static libheif_rs::LibHeif {
+    // Keep libheif initialized for the life of the process. Calling
+    // `heif_deinit()` on every decode unregisters decoder plugins and clears
+    // color-conversion caches without a mutex while other threads decode.
+    static LIB_HEIF: std::sync::OnceLock<libheif_rs::LibHeif> = std::sync::OnceLock::new();
+    LIB_HEIF.get_or_init(libheif_rs::LibHeif::new)
+}
 
-    let lib = LibHeif::new();
-    let ctx = HeifContext::read_from_file(
-        path.to_str()
-            .ok_or_else(|| format!("non-UTF8 HEIC path: {}", path.display()))?,
-    )
-    .map_err(|e| format!("HeifContext::read_from_file failed: {}", e))?;
-    let handle = ctx
-        .primary_image_handle()
-        .map_err(|e| format!("HEIC primary_image_handle: {}", e))?;
+#[cfg(feature = "heic")]
+const HEIC_MEMORY_LIMIT: u64 = 64 * 1024 * 1024;
+
+#[cfg(feature = "heic")]
+fn heic_decode_threads() -> u32 {
+    std::thread::available_parallelism()
+        .map(|n| (n.get() / 2).clamp(1, 2) as u32)
+        .unwrap_or(2)
+}
+
+/// Version of the linked libheif library, when compiled with `heic`.
+#[cfg(feature = "heic")]
+pub fn heic_version() -> Option<String> {
+    let [a, b, c] = lib_heif().version();
+    Some(format!("{a}.{b}.{c}"))
+}
+
+/// Version of the linked libheif library, when compiled with `heic`.
+#[cfg(not(feature = "heic"))]
+pub fn heic_version() -> Option<String> {
+    None
+}
+
+#[cfg(feature = "heic")]
+fn with_heic_context<T>(
+    path: &Path,
+    f: impl FnOnce(&mut libheif_rs::HeifContext<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    use std::io::BufReader;
+
+    use libheif_rs::{HeifContext, StreamReader};
+
+    let _ = lib_heif();
+    let len = std::fs::metadata(path)
+        .map_err(|e| format!("HEIC open failed ({:?}): {e}", e.kind()))?
+        .len();
+    if len <= HEIC_MEMORY_LIMIT {
+        let bytes =
+            std::fs::read(path).map_err(|e| format!("HEIC read failed ({:?}): {e}", e.kind()))?;
+        let mut ctx =
+            HeifContext::read_from_bytes(&bytes).map_err(|e| format!("HEIC container: {e}"))?;
+        f(&mut ctx)
+    } else {
+        let file = std::fs::File::open(path)
+            .map_err(|e| format!("HEIC open failed ({:?}): {e}", e.kind()))?;
+        let reader = StreamReader::new(BufReader::new(file), len);
+        let mut ctx = HeifContext::read_from_reader(Box::new(reader))
+            .map_err(|e| format!("HEIC container: {e}"))?;
+        f(&mut ctx)
+    }
+}
+
+/// Read a HEIC/HEIF photo's raw pixel dimensions from its container header
+/// without decoding any tiles.
+#[cfg(feature = "heic")]
+pub fn heic_dimensions(path: &Path) -> Option<(u32, u32)> {
+    catch_decode(path, || {
+        with_heic_context(path, |ctx| {
+            let handle = ctx
+                .primary_image_handle()
+                .map_err(|e| format!("HEIC primary_image_handle: {e}"))?;
+            let (ispe_w, ispe_h) = (handle.ispe_width(), handle.ispe_height());
+            if ispe_w > 0 && ispe_h > 0 {
+                return Ok((ispe_w as u32, ispe_h as u32));
+            }
+            let (w, h) = (handle.width(), handle.height());
+            if w > 0 && h > 0 {
+                return Ok((w, h));
+            }
+            Err("HEIC: missing dimensions".to_string())
+        })
+    })
+    .ok()
+}
+
+/// Read a HEIC/HEIF photo's raw pixel dimensions from its container header
+/// without decoding any tiles.
+#[cfg(not(feature = "heic"))]
+pub fn heic_dimensions(_path: &Path) -> Option<(u32, u32)> {
+    None
+}
+
+#[cfg(feature = "heic")]
+fn decode_heic(path: &Path) -> Result<DynamicImage, String> {
+    use libheif_rs::{ColorSpace, DecodingOptions, RgbChroma};
+
     // Phones record a turned photo in EXIF as well as in the container, and
     // callers apply the EXIF orientation themselves, as for every format.
     // Leave the container's out then, or the photo is turned twice.
     let turned_by_exif = crate::services::exif_extractor::ExifExtractor::extract(path)
         .orientation
         .is_some_and(|o| (2..=8).contains(&o));
-    let mut options = DecodingOptions::new();
-    if let Some(options) = options.as_mut() {
-        options.set_ignore_transformations(turned_by_exif);
-    }
-    let img = lib
-        .decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), options)
-        .map_err(|e| format!("HEIC decode: {}", e))?;
 
-    let planes = img.planes();
-    let plane = planes
-        .interleaved
-        .ok_or_else(|| "HEIC: missing interleaved RGB plane".to_string())?;
-    let (w, h) = (plane.width, plane.height);
-    let stride = plane.stride;
-    let mut buf = Vec::with_capacity((w as usize) * (h as usize) * 3);
-    for y in 0..(h as usize) {
-        let row_start = y * stride;
-        let row_end = row_start + (w as usize) * 3;
-        if row_end > plane.data.len() {
-            return Err(format!(
-                "HEIC: RGB plane too short at row {} (need {}, have {})",
-                y,
-                row_end,
-                plane.data.len()
-            ));
+    with_heic_context(path, |ctx| {
+        ctx.set_max_decoding_threads(heic_decode_threads());
+        let handle = ctx
+            .primary_image_handle()
+            .map_err(|e| format!("HEIC primary_image_handle: {e}"))?;
+        let mut options = DecodingOptions::new();
+        if let Some(options) = options.as_mut() {
+            options.set_ignore_transformations(turned_by_exif);
+            options.set_convert_hdr_to_8bit(true);
         }
-        buf.extend_from_slice(&plane.data[row_start..row_end]);
-    }
-    image::RgbImage::from_raw(w, h, buf)
-        .map(DynamicImage::ImageRgb8)
-        .ok_or_else(|| "HEIC: RGB buffer size mismatch".to_string())
+        let img = lib_heif()
+            .decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), options)
+            .map_err(|e| format!("HEIC decode: {e}"))?;
+
+        let planes = img.planes();
+        let plane = planes
+            .interleaved
+            .ok_or_else(|| "HEIC: missing interleaved RGB plane".to_string())?;
+        let (w, h) = (plane.width, plane.height);
+        let stride = plane.stride;
+        let mut buf = Vec::with_capacity((w as usize) * (h as usize) * 3);
+        for y in 0..(h as usize) {
+            let row_start = y * stride;
+            let row_end = row_start + (w as usize) * 3;
+            if row_end > plane.data.len() {
+                return Err(format!(
+                    "HEIC: RGB plane too short at row {} (need {}, have {})",
+                    y,
+                    row_end,
+                    plane.data.len()
+                ));
+            }
+            buf.extend_from_slice(&plane.data[row_start..row_end]);
+        }
+        image::RgbImage::from_raw(w, h, buf)
+            .map(DynamicImage::ImageRgb8)
+            .ok_or_else(|| "HEIC: RGB buffer size mismatch".to_string())
+    })
 }
 
 #[cfg(not(feature = "heic"))]
@@ -182,6 +272,20 @@ mod heic_tests {
     use super::*;
     use crate::services::{exif_extractor::ExifExtractor, image_utils::apply_exif_orientation};
 
+    fn iphone_fixture() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/data/iphone.heic")
+    }
+
+    fn is_red(rgb: &image::RgbImage, x: u32, y: u32) -> bool {
+        let p = rgb.get_pixel(x, y).0;
+        p[0] > 170 && p[1] < 90 && p[2] < 90
+    }
+
+    fn is_green(rgb: &image::RgbImage, x: u32, y: u32) -> bool {
+        let p = rgb.get_pixel(x, y).0;
+        p[1] > 140 && p[0] < 100
+    }
+
     /// Phones say a photo is rotated twice: in EXIF, and in the HEIC
     /// container. The fixture is 400x200 with a red top-left square, to be
     /// turned a quarter clockwise.
@@ -196,5 +300,64 @@ mod heic_tests {
         assert_eq!(shown.dimensions(), (200, 400));
         let is_red = |x, y| shown.get_pixel(x, y)[1] < 100;
         assert!(is_red(150, 50) && !is_red(50, 50) && !is_red(50, 350));
+    }
+
+    #[test]
+    fn full_size_tiled_hdr_iphone_heic_decodes_right_way_up() {
+        let path = iphone_fixture();
+        let exif = ExifExtractor::extract(&path);
+        let orientation = exif.orientation.unwrap_or(1);
+        assert_eq!(orientation, 6);
+        let raw = open_image(&path).expect("full-size tiled HEIC decode");
+        assert_eq!((raw.width(), raw.height()), (5712, 4284));
+        let shown = apply_exif_orientation(raw, orientation.into()).to_rgb8();
+        assert_eq!(shown.dimensions(), (4284, 5712));
+        assert!(is_red(&shown, 3600, 800), "top-right should be red");
+        assert!(is_green(&shown, 3600, 4900), "bottom-right should be green");
+        assert!(
+            !is_red(&shown, 800, 800) && !is_green(&shown, 800, 800),
+            "top-left should be neither red nor green"
+        );
+    }
+
+    #[test]
+    fn heic_in_hebrew_path_decodes() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("טיול ביפן");
+        std::fs::create_dir_all(&nested).unwrap();
+        let path = nested.join("תמונה_1.HEIC");
+        std::fs::copy(iphone_fixture(), &path).unwrap();
+        let img = open_image(&path).expect("HEIC in Hebrew path should decode");
+        assert_eq!((img.width(), img.height()), (5712, 4284));
+    }
+
+    #[test]
+    fn concurrent_heic_decodes_do_not_race() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/portrait-orientation-6.heic");
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..6)
+                .map(|_| {
+                    let p = path.clone();
+                    scope.spawn(move || {
+                        for _ in 0..10 {
+                            let img = open_image(&p).expect("concurrent HEIC decode");
+                            assert_eq!((img.width(), img.height()), (400, 200));
+                        }
+                    })
+                })
+                .collect();
+            for handle in handles {
+                handle.join().unwrap();
+            }
+        });
+    }
+
+    #[test]
+    fn heic_dimensions_reads_header_without_exif_dims() {
+        let small = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/portrait-orientation-6.heic");
+        assert_eq!(heic_dimensions(&small), Some((400, 200)));
+        assert_eq!(heic_dimensions(&iphone_fixture()), Some((5712, 4284)));
     }
 }

@@ -31,7 +31,7 @@ use image::{DynamicImage, GenericImageView, ImageReader};
 use crate::services::image_utils::apply_exif_orientation;
 
 /// Maximum time allowed for a single thumbnail generation before giving up.
-const THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(10);
+const THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(30);
 
 // A timed-out native decoder cannot be force-killed safely. Keep the real
 // decoder slot owned by the spawned thread so repeated timeouts cannot create
@@ -534,18 +534,19 @@ impl ThumbnailService {
         // bounded (one per timeout, distinct keys only — the deduper
         // serializes same-key requests) and its result is dropped.
         let img = Self::decode_with_timeout(photo_path, size)?;
-        let img = apply_exif_orientation(img, orientation);
 
         // Check timeout after decode
         if start.elapsed() > THUMBNAIL_TIMEOUT {
             return Err("Thumbnail generation timed out after decode".to_string());
         }
 
-        // Generate thumbnail
+        // Resize before turning so huge phone photos do not allocate and rotate
+        // a full-resolution copy only to shrink it immediately after.
         let thumb = if size == ThumbnailSize::Original {
-            img
+            apply_exif_orientation(img, orientation)
         } else {
-            self.create_thumbnail(&img, size)
+            let resized = self.create_thumbnail(&img, size);
+            apply_exif_orientation(resized, orientation)
         };
 
         // Lanczos3 on a huge source can outlive the budget on its own;
@@ -785,10 +786,10 @@ impl ThumbnailService {
         // Calculate new dimensions maintaining aspect ratio
         let (new_width, new_height) = if width > height {
             let ratio = max_dim as f64 / width as f64;
-            (max_dim, (height as f64 * ratio) as u32)
+            (max_dim, ((height as f64 * ratio) as u32).max(1))
         } else {
             let ratio = max_dim as f64 / height as f64;
-            ((width as f64 * ratio) as u32, max_dim)
+            (((width as f64 * ratio) as u32).max(1), max_dim)
         };
 
         let filter = match size {
@@ -797,7 +798,13 @@ impl ThumbnailService {
             ThumbnailSize::Large => FilterType::Lanczos3,
             ThumbnailSize::Original => unreachable!("originals are not resized"),
         };
-        img.resize(new_width, new_height, filter)
+        if width.max(height) > max_dim * 3 {
+            // Averaging down to twice the size first is as sharp and far quicker.
+            img.thumbnail(max_dim * 2, max_dim * 2)
+                .resize_exact(new_width, new_height, filter)
+        } else {
+            img.resize(new_width, new_height, filter)
+        }
     }
 
     /// The thumbnail cache folder: in the library, or on this computer.
@@ -1120,6 +1127,43 @@ mod tests {
             .unwrap();
         assert_eq!(pending, 1);
         assert_eq!(service.redo_turned_heic(&conn).unwrap(), 0);
+    }
+
+    #[cfg(feature = "heic")]
+    #[test]
+    fn full_size_tiled_heic_thumbnails_are_upright() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = ThumbnailService::new(dir.path(), 1.0).unwrap();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/data/iphone.heic");
+        for (size, expected_h) in [
+            (ThumbnailSize::Small, 260),
+            (ThumbnailSize::Medium, 430),
+            (ThumbnailSize::Large, 860),
+            (ThumbnailSize::Original, 5712),
+        ] {
+            let out = service
+                .generate_thumbnail(&source, "iphone15hash", 6, size)
+                .expect("thumbnail generation for full-size HEIC");
+            let img = image::open(&out).expect("decode generated JPEG").to_rgb8();
+            let (w, h) = img.dimensions();
+            assert_eq!(h, expected_h, "unexpected height for {size:?}: {w}x{h}");
+            assert!(h > w, "expected portrait thumbnail for {size:?}: {w}x{h}");
+            let tr = img.get_pixel(w * 85 / 100, h * 15 / 100).0;
+            let br = img.get_pixel(w * 85 / 100, h * 85 / 100).0;
+            let tl = img.get_pixel(w * 15 / 100, h * 15 / 100).0;
+            assert!(
+                tr[0] > 170 && tr[1] < 90 && tr[2] < 90,
+                "{size:?} top-right should be red, got {tr:?}"
+            );
+            assert!(
+                br[1] > 140 && br[0] < 100,
+                "{size:?} bottom-right should be green, got {br:?}"
+            );
+            assert!(
+                !(tl[0] > 170 && tl[1] < 90 && tl[2] < 90),
+                "{size:?} top-left should not be red, got {tl:?}"
+            );
+        }
     }
 
     #[test]

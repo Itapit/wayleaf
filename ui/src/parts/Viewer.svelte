@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { ask, face, type About } from "../lib/api";
+  import { ask, face, type About, type PhotoWhy } from "../lib/api";
   import { hearts, setHearts } from "../lib/albums.svelte";
   import { app, link, photo } from "../lib/app.svelte";
   import { clock, count, dates, megabytes, monthName, weekday } from "../lib/words";
@@ -16,6 +16,10 @@
   let about = $state<About | null>(null);
   let sharp = $state<number | null>(null);
   let failed = $state<number | null>(null);
+  let why = $state<{ id: number; data: PhotoWhy } | null>(null);
+  let copied = $state(false);
+  let showDetails = $state(false);
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
   const show = (node: HTMLDialogElement) => {
     node.showModal();
@@ -49,7 +53,10 @@
       image.src = photo(wanted, "sharpest");
       try {
         await image.decode();
-        if (here) sharp = wanted;
+        if (here) {
+          sharp = wanted;
+          if (failed === wanted) failed = null;
+        }
       } catch {
         // The small one stays.
       }
@@ -60,6 +67,49 @@
       clearTimeout(wait);
     };
   });
+
+  $effect(() => {
+    if (failed !== id) return;
+    const wanted = id;
+    let here = true;
+    copied = false;
+    showDetails = false;
+    ask<PhotoWhy>(`photos/${wanted}/why`).then(
+      (data) => {
+        if (here) why = { id: wanted, data };
+      },
+      () => {},
+    );
+    return () => {
+      here = false;
+      if (copyTimer) {
+        clearTimeout(copyTimer);
+        copyTimer = null;
+      }
+    };
+  });
+
+  async function copyWhy() {
+    if (why?.id !== id) return;
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(why.data.details);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (ok) {
+      copied = true;
+      if (copyTimer) clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => {
+        copied = false;
+      }, 3000);
+    } else {
+      showDetails = true;
+    }
+  }
 
   const it = $derived(about?.photo.id === id ? about : null);
   const size = (bytes: number) => (bytes < 1e5 ? `${Math.ceil(bytes / 1000)} KB` : megabytes(bytes));
@@ -99,7 +149,23 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="picture" onpointerdown={(e) => (from = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY })} onpointerup={lift} onpointercancel={() => (from = null)}>
         {#if failed === id}
-          <p>This photo can't be shown.</p>
+          <div class="broken">
+            <p class="broken-title">This photo can't be shown.</p>
+            {#if why?.id === id}
+              <p class="broken-reason">{why.data.reason}</p>
+              <div class="broken-actions">
+                <button class="broken-btn" onclick={copyWhy}>
+                  {#if copied}<Icon name="check" size={16} />Copied{:else}Copy details{/if}
+                </button>
+                <button class="broken-btn bare" onclick={() => (showDetails = !showDetails)}>
+                  {showDetails ? "Hide details" : "Show details"}
+                </button>
+              </div>
+              {#if showDetails}
+                <pre class="broken-details" dir="ltr">{why.data.details}</pre>
+              {/if}
+            {/if}
+          </div>
         {:else}
           {#key id}<img src={photo(id, sharp === id ? "sharpest" : "m")} alt="" draggable="false" onerror={() => (failed = id)} />{/key}
         {/if}
@@ -216,6 +282,76 @@
     place-items: center;
     height: 100%;
     touch-action: pan-y pinch-zoom;
+  }
+  .broken {
+    display: grid;
+    justify-items: center;
+    gap: 0.75rem;
+    max-width: min(30rem, 100%);
+    max-height: 100%;
+    padding: 4rem 1.25rem 1.5rem;
+    overflow: auto;
+    text-align: center;
+  }
+  .broken-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 500;
+  }
+  .broken-reason {
+    margin: 0;
+    color: rgb(255 255 255 / 0.78);
+    font-size: 0.92rem;
+    overflow-wrap: anywhere;
+  }
+  .broken-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.2rem;
+  }
+  .broken-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2.3rem;
+    padding: 0 0.9rem;
+    border: 1px solid rgb(255 255 255 / 0.28);
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.12);
+    color: #fff;
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  .broken-btn:hover {
+    background: rgb(255 255 255 / 0.2);
+  }
+  .broken-btn.bare {
+    border-color: transparent;
+    background: none;
+    color: rgb(255 255 255 / 0.8);
+  }
+  .broken-btn.bare:hover {
+    color: #fff;
+    background: rgb(255 255 255 / 0.1);
+  }
+  .broken-details {
+    width: 100%;
+    margin: 0.2rem 0 0;
+    padding: 0.75rem 0.9rem;
+    overflow: auto;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 10px;
+    background: rgb(255 255 255 / 0.06);
+    color: rgb(255 255 255 / 0.9);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .picture img {
     position: absolute;

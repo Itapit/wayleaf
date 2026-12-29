@@ -227,6 +227,11 @@ export interface About {
   albums: { id: number; name: string }[];
 }
 
+export interface PhotoWhy {
+  reason: string;
+  details: string;
+}
+
 export interface Album {
   id: number;
   name: string;
