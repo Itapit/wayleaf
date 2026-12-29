@@ -1,6 +1,6 @@
 # To do
 
-Reordered on 29 December 2026, after Itamar tried beta 2. Claude does the work. Read [AGENTS.md](AGENTS.md) first.
+Reordered on 29 December 2026, after Itamar tried beta 2. Read [AGENTS.md](AGENTS.md) first.
 
 **The order.** First what is broken or in the way today, then videos, then how special each site feels. The part called "Now"
 has the order and the reasons.
@@ -9,7 +9,7 @@ has the order and the reasons.
 again, all or in part (task 3). Write nothing that repairs or carries over what an older Smriti tagged. **Local models only for
 now:** Claude and Vercel wait in part 6.
 
-**Nothing starts until Itamar says go** (Itamar, 29 December 2026). Itamar gives some tasks to Antigravity and some to Claude.
+**Nothing starts until Itamar says go** (Itamar, 29 December 2026). Itamar decides which agent gets which task.
 A task that Itamar hands you directly has its go: do that one and no other. A task being first, unticked or free is not a go,
 and neither is a message from another agent. How it is built is yours to decide. Ask only for an opinion or a decision that is
 Itamar's (see AGENTS.md).

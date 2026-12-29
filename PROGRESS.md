@@ -20,5 +20,7 @@ What is done and what comes next is in [TODO.md](TODO.md), and only there. This 
   and by hand, where ticking "Draft a release" also makes a release (see AGENTS.md). It runs from an exFAT drive, which
   has no hard links. The same test on Linux: put a release build with `--features heic` in `<folder>/Wayleaf/` with `data/geonames.db` and `portable.txt`, then `node --experimental-strip-types
   e2e/portable.ts <folder>` in `ui/`. HEIC needs libheif's HEVC decoder plugin there.
-- Before asking Itamar to merge: a demo that opens on a phone, with nothing to install. The page and its files are in the
-  project files under `demo/`.
+- `./scripts/get_assets.sh` is a bash script: on Windows, run it in Git Bash. GitHub runs all the tests on Linux only, and on
+  Windows only the zip's own test. If a test fails on a Windows computer, see whether it passes in the pull request's Test run.
+- A plain `cargo build` can't open HEIC photos. `--features heic` can, and needs libheif: `windows.yml` shows how on Windows.
+- Pictures for a pull request: at phone and desktop width, of the drawn samples only. This repository is public.
