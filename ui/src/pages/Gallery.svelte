@@ -13,7 +13,7 @@
   import { changeAlbum, fillAlbum, hearts, loadHearts, setHearts } from "../lib/albums.svelte";
   import { app, libraryJob, link } from "../lib/app.svelte";
   import type { Group } from "../lib/rows";
-  import { count, dates, dayName, monthName } from "../lib/words";
+  import { count, dateName, dates, dayName, monthName } from "../lib/words";
   import AddToAlbum from "../parts/AddToAlbum.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import EditAlbum from "../parts/EditAlbum.svelte";
@@ -121,6 +121,7 @@
   });
 
   let small = $state(innerWidth <= 640);
+  let bar = $state(64);
   let grid = $state<PhotoGrid>();
   let now = $state("");
   const day = (at: number) => byDay.find((g) => at < g.to)!;
@@ -234,7 +235,7 @@
   <button class={["button act", { main: icon === "route" }]} aria-label={label} title={label} disabled={!chosen.size || off} onclick={run}><Icon name={icon} size={18} /><span>{label}</span></button>
 {/snippet}
 
-<header class={{ choosing }}>
+<header bind:clientHeight={bar} class={{ choosing }}>
   {#if choosing}
     <button class="round" aria-label="Stop choosing" title="Stop choosing" onclick={stop}><Icon name="close" /></button>
     <span class="many" role="status">{chosen.size.toLocaleString("en-GB")} chosen</span>
@@ -256,7 +257,7 @@
     {#if ids.length}<button class="round" aria-label="Choose photos" title="Choose photos" onclick={() => (choosing = true)}><Icon name="check" /></button>{/if}
     {#if album && !gone}<button class="round" aria-label="Edit album" title="Edit album" onclick={() => (editing = true)}><Icon name="pencil" /></button>{/if}
   {:else}
-    <h1><span class="hidden">Photos, </span>{by === "years" || !now ? "Photos" : monthName(now, small)}</h1>
+    <h1>{#if by === "years" || !now}Photos{:else}<span class="hidden">Photos,</span> {dateName(now, small)}{/if}</h1>
     <span class="space"></span>
     {#if ids.length}
       <div class="by" role="group" aria-label="Show by">
@@ -295,7 +296,7 @@
   {:else if ids.length}
     {#key by}
       <PhotoGrid bind:this={grid} bind:now view={view + by} groups={by === "days" ? byDay : byMonth} {ids} {shapes}
-        row={by === "days" ? (small ? 118 : 205) : small ? 74 : 112} {chosen} {choosing} marked={set !== "favourites"} {named} {open} {choose} />
+        row={by === "days" ? (small ? 118 : 205) : small ? 74 : 112} {chosen} {choosing} marked={set !== "favourites"} bar={bar || 64} {named} {open} {choose} />
     {/key}
   {/if}
 </main>
@@ -343,7 +344,10 @@
     background: var(--leaf-soft);
   }
   h1 {
+    min-width: 0;
+    overflow: hidden;
     font-size: 1.35rem;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   h1.name {
@@ -467,6 +471,20 @@
     main,
     main.rail {
       padding: 0 0.5rem 2rem;
+    }
+  }
+  @media (max-width: 30rem) {
+    header:not(.choosing) {
+      flex-wrap: wrap;
+      row-gap: 0.35rem;
+      padding: 0.4rem 0.4rem 0.5rem 0.9rem;
+    }
+    .by {
+      order: 1;
+      width: 100%;
+    }
+    .by button {
+      flex: 1;
     }
   }
 </style>

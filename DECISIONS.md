@@ -33,6 +33,7 @@ search on 27 December 2026; not a trademark search).
   shows in under half a second.
 - **Small days share a row**, or a library with many days of one photo would be mostly empty.
 - **The place is kept by photo and not by height**, so it holds when the window changes or photos come in.
+- **The heading and the bar at the right show the day** (such as "12 May 2025") when photos are shown by day, using the first day on each heading row so a single month of thousands of photos still scrubs day by day. By month and by year stay as they are.
 - **An open photo is in the address**, so Back closes it, on a phone too.
 - **Large photos are the files themselves**, only read. A copy is made only where a browser can't show the file, such as HEIC.
 - **Black around a large photo** isn't dark mode: it is only there, so that nothing competes with the photo.

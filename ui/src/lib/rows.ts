@@ -86,6 +86,9 @@ export function place(groups: Group[], shapes: ArrayLike<number>, look: Look): {
     return n;
   };
 
+  /** The month of a day key ("2026-07-31" -> "2026-07"), or null for months/no-date. */
+  const dayMonth = (key: string) => (/^\d{4}-\d{2}-\d{2}$/.test(key) ? key.slice(0, 7) : null);
+
   /** A heading needs some room, also over one upright photo. */
   const least = Math.min(width, 116);
   for (const group of groups) {
@@ -94,7 +97,7 @@ export function place(groups: Group[], shapes: ArrayLike<number>, look: Look): {
     const natural = count > 40 ? Infinity : sum(group) * row + (count - 1) * gap;
     const wide = Math.max(least, natural);
     if (wide <= width) {
-      if (shared.length && used + between + wide > width) flush();
+      if (shared.length && (used + between + wide > width || dayMonth(shared[0]!.group.key) !== dayMonth(group.key))) flush();
       used += (shared.length ? between : 0) + wide;
       shared.push({ group, width: natural < least ? least : 0 });
       continue;
@@ -155,4 +158,23 @@ export function rowOf(rows: Row[], at: number): Row | undefined {
     else high = middle;
   }
   return rows[low];
+}
+
+export interface Mark {
+  key: string;
+  top: number;
+}
+
+/** The last mark at or above this scroll depth (or the last one at the very bottom). */
+export function markAt(marks: Mark[], depth: number, windowHeight: number, height: number): number {
+  if (marks.length <= 1) return 0;
+  if (depth + windowHeight >= height) return marks.length - 1;
+  const target = depth + 20;
+  let [low, high] = [0, marks.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (marks[middle]!.top <= target) low = middle + 1;
+    else high = middle;
+  }
+  return Math.max(0, low - 1);
 }

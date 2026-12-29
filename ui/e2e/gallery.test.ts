@@ -21,16 +21,16 @@ before(async () => {
 });
 after(() => app?.stop());
 
-const newest = () => app.page.getByRole("heading", { name: "Photos, November 2026" }).waitFor();
+const newest = () => app.page.getByRole("heading", { name: "Photos, 13 November 2026" }).waitFor();
 
-test("only what is on screen is drawn, and a month is one press away", async () => {
+test("only what is on screen is drawn, and a day is one press away", async () => {
   const { page } = app;
   await newest();
   assert.ok((await tiles().count()) < 80, "not all 200");
-  const rail = page.getByRole("slider", { name: "Go to a month" });
+  const rail = page.getByRole("slider", { name: "Go to a day" });
   await rail.focus();
   await page.keyboard.press("End");
-  await page.waitForFunction(() => document.querySelector("[role=slider]")!.getAttribute("aria-valuetext") !== "November 2026");
+  await page.waitForFunction(() => document.querySelector("[role=slider]")!.getAttribute("aria-valuetext") !== "13 November 2026");
   await page.getByRole("heading", { name: `Photos, ${await rail.getAttribute("aria-valuetext")}` }).waitFor();
   await at(199).waitFor();
   await page.keyboard.press("Home");
@@ -67,8 +67,112 @@ test("a month from the years", async () => {
   const { page } = app;
   await page.getByRole("button", { name: "Years" }).click();
   await page.getByRole("button", { name: /^July 2026, \d+ photos$/ }).click();
-  await page.getByRole("heading", { name: "Photos, July 2026" }).waitFor();
+  await page.getByRole("heading", { name: /^Photos, \d+ July 2026$/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Days" }).getAttribute("aria-pressed"), "true");
+});
+
+test("months and years keep their own headings and rail labels", async () => {
+  const { page } = app;
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.getByRole("button", { name: "Months" }).click();
+  await page.getByRole("heading", { name: "Photos, November 2026" }).waitFor();
+  const rail = page.getByRole("slider", { name: "Go to a month" });
+  assert.equal(await rail.getAttribute("aria-valuetext"), "November 2026");
+
+  await page.getByRole("button", { name: "Years" }).click();
+  await page.getByRole("heading", { name: "Photos", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Days" }).click();
+  await page.getByRole("heading", { name: /^Photos, \d+ \w+ 2026$/ }).waitFor();
+});
+
+test("a month of 2,000 photos shows the day while scrolling and dragging on desktop and phone", async () => {
+  const { page, address } = app;
+  const may2025 = Array.from({ length: 25 }, (_, i) => ({
+    day: `2025-05-${String(25 - i).padStart(2, "0")}`,
+    ids: Array.from({ length: 80 }, (__, j) => 10_000 + i * 80 + j),
+    shapes: Array.from({ length: 80 }, (__, j) => (j % 3 === 0 ? 75 : 150)),
+  }));
+  // Serve valid sample bytes for synthetic gallery IDs so console errors stay empty.
+  const tiny = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.route("**/api/gallery", (route) => route.fulfill({ json: may2025 }));
+  await page.route("**/api/photos/1**", (route) => route.fulfill({ contentType: "image/png", body: tiny }));
+  try {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.goto(`${address}/`);
+    await page.getByRole("heading", { name: "Photos, 25 May 2025" }).waitFor();
+    const rail = page.getByRole("slider", { name: "Go to a day" });
+    await rail.waitFor();
+
+    // Scrolling updates the heading to another day in May 2025.
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight * 0.45));
+    await page.waitForFunction(() => {
+      const text = document.querySelector("h1")?.textContent ?? "";
+      return /^Photos, \d+ May 2025$/.test(text) && text !== "Photos, 25 May 2025";
+    });
+
+    // Dragging the rail to the middle shows the day in both bubble and heading.
+    const box = (await rail.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.1);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.5, { steps: 6 });
+    const bubble = page.locator(".bubble");
+    await bubble.waitFor();
+    const midBubble = (await bubble.textContent())!.trim();
+    assert.match(midBubble, /^\d+ May 2025$/);
+    await page.getByRole("heading", { name: `Photos, ${midBubble}` }).waitFor();
+
+    // Dragging to the bottom lands on 1 May 2025 in both bubble and heading.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2, { steps: 4 });
+    await page.waitForFunction(() => document.querySelector(".bubble")?.textContent?.trim() === "1 May 2025");
+    await page.getByRole("heading", { name: "Photos, 1 May 2025" }).waitFor();
+    await page.mouse.up();
+
+    // Phone widths: no overflow, unclipped day heading, rail handle drags inside the viewport.
+    for (const width of [375, 360]) {
+      await page.setViewportSize({ width, height: 667 });
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.getByRole("heading", { name: "Photos, 25 May 2025" }).waitFor();
+      await page.waitForTimeout(100);
+      const fit = await page.evaluate(() => {
+        const h1 = document.querySelector("h1")!;
+        return {
+          overflow: document.documentElement.scrollWidth > window.innerWidth,
+          clipped: h1.scrollWidth > h1.clientWidth + 1,
+        };
+      });
+      assert.deepEqual(fit, { overflow: false, clipped: false }, `width ${width}`);
+
+      await page.evaluate(() => scrollTo(0, 600));
+      await rail.waitFor();
+      const phoneBox = (await rail.boundingBox())!;
+      const handleY = await page.evaluate(() => {
+        const r = document.querySelector(".here")!.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+      const x = phoneBox.x + phoneBox.width - 10;
+      await page.mouse.move(x, handleY);
+      await page.mouse.down();
+      await page.mouse.move(x, phoneBox.y + phoneBox.height * 0.6, { steps: 6 });
+      await bubble.waitFor();
+      const bText = (await bubble.textContent())!.trim();
+      assert.match(bText, /^\d+ May 2025$/);
+      const bBox = (await bubble.boundingBox())!;
+      assert.ok(bBox.x >= 0 && bBox.x + bBox.width <= width, `bubble inside viewport at ${width}`);
+      assert.ok(bBox.y >= 0 && bBox.y + bBox.height <= 667, `bubble height inside viewport at ${width}`);
+      await page.getByRole("heading", { name: `Photos, ${bText}` }).waitFor();
+      await page.mouse.up();
+    }
+  } finally {
+    await page.goto("about:blank");
+    await page.unroute("**/api/photos/1**");
+    await page.unroute("**/api/gallery");
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.goto(`${address}/`);
+    await tiles().first().waitFor();
+    await page.getByRole("button", { name: "Years" }).click();
+    await page.getByRole("button", { name: /^July 2026, \d+ photos$/ }).click();
+    await page.getByRole("heading", { name: /^Photos, \d+ July 2026$/ }).waitFor();
+  }
 });
 
 test("choose photos and make a trip, which then shows on the photo", async () => {

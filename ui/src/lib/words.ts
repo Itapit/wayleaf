@@ -16,11 +16,22 @@ export function dates(start: string, end: string): string {
 export const weekday = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(day(iso));
 
+const dayFull = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const dayShort = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const monthFull = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+const monthShort = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric" });
+
 /** "2026-07" as "July 2026". Anything else has no date. */
 export const monthName = (month: string, short = false) =>
   /^\d{4}-\d{2}/.test(month)
-    ? new Intl.DateTimeFormat("en-GB", { month: short ? "short" : "long", year: "numeric" }).format(day(`${month.slice(0, 7)}-01`))
+    ? (short ? monthShort : monthFull).format(day(`${month.slice(0, 7)}-01`))
     : "No date";
+
+/** "2025-05-12" as "12 May 2025", "2025-05" as "May 2025", anything else as "No date". */
+export const dateName = (key: string, short = false) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(key)
+    ? (short ? dayShort : dayFull).format(day(key))
+    : monthName(key, short);
 
 /** A day as a heading: no year when it is this one. */
 export function dayName(iso: string, today = new Date()): string {

@@ -1,15 +1,17 @@
 <script lang="ts">
-  // The years beside the photos: press or drag to go to a month.
-  import { monthName } from "../lib/words";
+  // The years beside the photos: press or drag to go to a day or month.
+  import { markAt, type Mark } from "../lib/rows";
+  import { dateName } from "../lib/words";
 
   let {
     marks,
     at,
+    top = 80,
     height,
     windowHeight,
     depth,
     go,
-  }: { marks: { month: string; top: number }[]; at: number; height: number; windowHeight: number; depth: number; go: (top: number) => void } = $props();
+  }: { marks: Mark[]; at: number; top?: number; height: number; windowHeight: number; depth: number; go: (top: number) => void } = $props();
 
   let track = $state<HTMLElement>();
   let long = $state(0);
@@ -18,20 +20,21 @@
   let moving = $state(false);
   let still = 0;
 
+  const byDay = $derived(marks.some((m) => /^\d{4}-\d{2}-\d{2}$/.test(m.key)));
   const most = $derived(Math.max(1, height - windowHeight * 0.6));
   const share = (top: number) => Math.min(1, Math.max(0, top / most));
   const years = $derived.by(() => {
     const out: { year: string; y: number }[] = [];
     let before = "";
-    for (const { month, top } of marks) {
-      const year = month.slice(0, 4);
+    for (const { key, top } of marks) {
+      const year = key.slice(0, 4);
       const y = share(top) * long;
       if (year !== before && /^\d/.test(year) && (!out.length || y - out.at(-1)!.y >= 24)) out.push({ year, y });
       before = year;
     }
     return out;
   });
-  /** A dot for each month, where they aren't too close. */
+  /** A dot for each mark, where they aren't too close. */
   const dots = $derived.by(() => {
     const out: number[] = [];
     for (const { top } of marks) {
@@ -40,7 +43,9 @@
     }
     return out;
   });
-  const under = $derived(pointer === null ? null : marks[Math.max(0, marks.findLastIndex((m) => m.top <= (pointer! / long) * most))]);
+  const target = $derived(pointer === null || !long ? null : (pointer / long) * most);
+  const under = $derived(target === null ? null : (marks[markAt(marks, target, windowHeight, height)] ?? null));
+  const bubbleTop = $derived(pointer === null ? 0 : long >= 36 ? Math.min(long - 18, Math.max(18, pointer)) : pointer);
 
   $effect(() => {
     void depth;
@@ -52,14 +57,14 @@
 
   const where = (e: PointerEvent) => Math.min(long, Math.max(0, e.clientY - track!.getBoundingClientRect().top));
   function down(e: PointerEvent) {
-    if (e.button) return;
+    if (e.button || !long) return;
     track!.setPointerCapture(e.pointerId);
     dragging = true;
     pointer = where(e);
     go((pointer / long) * most);
   }
   function move(e: PointerEvent) {
-    if (!dragging && e.pointerType !== "mouse") return;
+    if (!long || (!dragging && e.pointerType !== "mouse")) return;
     pointer = where(e);
     if (dragging) go((pointer / long) * most);
   }
@@ -68,7 +73,7 @@
     pointer = null;
   }
   function key(e: KeyboardEvent) {
-    const year = (i: number) => marks[i]?.month.slice(0, 4);
+    const year = (i: number) => marks[i]?.key.slice(0, 4);
     let to = at;
     if (e.key === "ArrowDown" || e.key === "ArrowRight") to++;
     else if (e.key === "ArrowUp" || e.key === "ArrowLeft") to--;
@@ -83,13 +88,13 @@
 </script>
 
 {#if marks.length > 1 && height > windowHeight * 1.5}
-  <div class={["rail", { live: moving || dragging, dragging }]} bind:this={track} bind:clientHeight={long} role="slider" tabindex="0" aria-orientation="vertical"
-    aria-label="Go to a month" aria-valuemin={0} aria-valuemax={marks.length - 1} aria-valuenow={at} aria-valuetext={monthName(marks[at]!.month)}
+  <div class={["rail", { live: moving || dragging, dragging }]} style:top="{top}px" bind:this={track} bind:clientHeight={long} role="slider" tabindex="0" aria-orientation="vertical"
+    aria-label={byDay ? "Go to a day" : "Go to a month"} aria-valuemin={0} aria-valuemax={marks.length - 1} aria-valuenow={at} aria-valuetext={dateName(marks[at]?.key ?? "")}
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => !dragging && (pointer = null)} onkeydown={key}>
     {#each years as { year, y } (year)}<span class="year" style:top="{y}px">{year}</span>{/each}
     {#each dots as y (y)}<span class="dot" style:top="{y}px"></span>{/each}
     <span class="here" style:top="{share(depth) * long}px"></span>
-    {#if under}<span class="bubble" style:top="{pointer}px">{monthName(under.month)}</span>{/if}
+    {#if under}<span class="bubble" style:top="{bubbleTop}px">{dateName(under.key)}</span>{/if}
   </div>
 {/if}
 

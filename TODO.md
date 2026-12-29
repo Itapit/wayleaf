@@ -125,7 +125,7 @@ and skips every photo when there is none, as in a single week.
 - **Check:** made-up folders of one week with several cameras, of two holidays, of one day, and of a few weeks at home, which
   is not a trip. "Not a trip" is still remembered.
 
-### [ ] 33. The day while scrolling
+### [x] 33. The day while scrolling
 
 While scrolling, the heading and the label at the right say only "May 2025". Show the day, such as "12 May 2025", in both
 places when photos are shown by day. The grid tells the page only the month (`now` in `PhotoGrid.svelte`). By month and by year
