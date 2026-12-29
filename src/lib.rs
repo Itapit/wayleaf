@@ -26,4 +26,5 @@ pub mod settings;
 pub mod site;
 pub mod story;
 pub mod trips;
+pub mod unreadable;
 pub mod version;

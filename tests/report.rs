@@ -64,6 +64,7 @@ async fn report_has_counts_and_timings_and_never_leaks_private_data() {
         text.contains("Wayleaf library report (counts only)"),
         "{text}"
     );
+    assert!(text.contains("HEIC support: "), "{text}");
     assert!(text.contains("Photos: "), "{text}");
     assert!(text.contains("No date: "), "{text}");
     assert!(text.contains("No place name: "), "{text}");

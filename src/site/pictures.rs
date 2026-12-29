@@ -97,7 +97,9 @@ fn profile(path: &Path) -> Option<Vec<u8>> {
             .take(1 << 20)
             .read_to_end(&mut head)
             .ok()?;
-        let at = head.windows(8).position(|w| w == b"colrprof")?;
+        let at = head
+            .windows(8)
+            .position(|w| w == b"colrprof" || w == b"colrrICC")?;
         let size = u32::from_be_bytes(head.get(at.checked_sub(4)?..at)?.try_into().ok()?) as usize;
         return Some(head.get(at + 8..at - 4 + size)?.to_vec());
     }

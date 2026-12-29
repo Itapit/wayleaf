@@ -16,6 +16,7 @@ pub fn routes() -> Router<App> {
     Router::new()
         .route("/gallery", get(gallery))
         .route("/photos/{id}/about", get(about))
+        .route("/photos/{id}/why", get(why))
         .route("/photos/{id}/{size}", get(photo))
 }
 
@@ -47,6 +48,14 @@ async fn about(State(app): State<App>, Path(id): Path<i64>) -> Answer<Json<About
     Ok(Json(
         blocking(move || library.about(id, &app.trips.all())).await?,
     ))
+}
+
+async fn why(
+    State(app): State<App>,
+    Path(id): Path<i64>,
+) -> Answer<Json<crate::unreadable::PhotoWhy>> {
+    let library = app.need_library()?;
+    Ok(Json(blocking(move || library.photo_why(id)).await?))
 }
 
 async fn photo(State(app): State<App>, Path((id, size)): Path<(i64, String)>) -> Answer<Response> {

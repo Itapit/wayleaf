@@ -14,19 +14,12 @@ use serde::Serialize;
 
 use crate::engine::Library;
 use crate::jobs::Jobs;
-
-/// Known media extensions allowed in the "could not open by type" summary.
-/// Anything else is grouped under `"other"` so unusual suffixes can never leak
-/// words from a file name.
-const KNOWN_TYPES: &[&str] = &[
-    "jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp", "tif", "tiff", "avif", "dng",
-    "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf", "pef", "srw", "raw", "psd", "mp4", "mov",
-    "avi", "mkv", "3gp", "m4v", "mts", "webm",
-];
+use crate::unreadable::safe_file_type;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LibraryReport {
     pub version: String,
+    pub heic_support: Option<String>,
     pub photos: i64,
     pub videos: i64,
     pub no_date: i64,
@@ -36,6 +29,7 @@ pub struct LibraryReport {
     pub home_found: bool,
     pub unreadable_total: usize,
     pub unreadable_by_type: Vec<(String, usize)>,
+    pub unreadable_reasons: Vec<(String, usize)>,
     pub steps: Vec<StepTiming>,
     pub trips: Vec<TripCounts>,
     pub text: String,
@@ -103,7 +97,8 @@ pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
 
     let date_sources = count_date_sources(&conn)?;
 
-    let (unreadable_total, unreadable_by_type) = count_unreadable(&conn)?;
+    let (mut unreadable_total, mut unreadable_by_type, mut unreadable_ids, samples) =
+        count_unreadable(&conn)?;
 
     let steps: Vec<StepTiming> = jobs
         .step_timings()
@@ -115,6 +110,38 @@ pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
         .collect();
 
     drop(conn);
+
+    // If a freshly reopened library already has unreadable photos with no reason
+    // recorded yet in this session, probe up to one sample per type (max 3).
+    let mut probed_ok = false;
+    let mut probes = 0usize;
+    for (kind, sample_id) in samples {
+        if probes >= 3 {
+            break;
+        }
+        if !library.failures.has_type(&unreadable_ids, &kind) {
+            probes += 1;
+            if library
+                .picture(
+                    sample_id,
+                    smriti::services::thumbnail::ThumbnailSize::Medium,
+                )
+                .is_ok()
+            {
+                probed_ok = true;
+            }
+        }
+    }
+    if probed_ok {
+        let conn = library.dated();
+        let updated = count_unreadable(&conn)?;
+        unreadable_total = updated.0;
+        unreadable_by_type = updated.1;
+        unreadable_ids = updated.2;
+    }
+    let unreadable_reasons = library.failures.counts_for(&unreadable_ids);
+    let heic_support = smriti::services::image_io::heic_version();
+
     let home_found = library.home().is_some();
 
     let journeys = library.journeys();
@@ -131,6 +158,7 @@ pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
 
     let mut report = LibraryReport {
         version: crate::version::name(),
+        heic_support,
         photos,
         videos,
         no_date,
@@ -140,6 +168,7 @@ pub fn build(library: &Library, jobs: &Jobs) -> Result<LibraryReport> {
         home_found,
         unreadable_total,
         unreadable_by_type,
+        unreadable_reasons,
         steps,
         trips,
         text: String::new(),
@@ -181,37 +210,35 @@ fn count_date_sources(conn: &Connection) -> Result<DateSources> {
     Ok(out)
 }
 
-fn safe_file_type(path: &str) -> String {
-    let ext = path
-        .rsplit(['/', '\\'])
-        .next()
-        .and_then(|name| name.rsplit_once('.').map(|(_, e)| e))
-        .map(|e| e.to_ascii_lowercase())
-        .unwrap_or_default();
-    if KNOWN_TYPES.contains(&ext.as_str()) {
-        ext
-    } else {
-        "other".to_string()
-    }
-}
+type UnreadableSummary = (usize, Vec<(String, usize)>, Vec<i64>, Vec<(String, i64)>);
 
-fn count_unreadable(conn: &Connection) -> Result<(usize, Vec<(String, usize)>)> {
+fn count_unreadable(conn: &Connection) -> Result<UnreadableSummary> {
     let mut stmt = conn.prepare(
-        "SELECT file_path FROM photos
+        "SELECT id, file_path FROM photos
          WHERE is_trashed = FALSE AND media_type = 'photo'
-           AND metadata_extracted = TRUE AND thumbnailed = FALSE",
+           AND metadata_extracted = TRUE AND thumbnailed = FALSE
+         ORDER BY id",
     )?;
-    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
     let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut first_by_type: HashMap<String, i64> = HashMap::new();
+    let mut ids = Vec::new();
     let mut total = 0usize;
-    for path in rows {
-        let kind = safe_file_type(&path?);
+    for row in rows {
+        let (id, path) = row?;
+        let kind = safe_file_type(&path);
+        first_by_type.entry(kind.clone()).or_insert(id);
         *counts.entry(kind).or_default() += 1;
+        ids.push(id);
         total += 1;
     }
     let mut list: Vec<(String, usize)> = counts.into_iter().collect();
     list.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    Ok((total, list))
+    let samples = list
+        .iter()
+        .filter_map(|(kind, _)| first_by_type.get(kind).map(|id| (kind.clone(), *id)))
+        .collect();
+    Ok((total, list, ids, samples))
 }
 
 fn count_trip(
@@ -302,6 +329,14 @@ fn format_text(r: &LibraryReport) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "Wayleaf library report (counts only)");
     let _ = writeln!(out, "Version: {}", r.version);
+    match &r.heic_support {
+        Some(v) => {
+            let _ = writeln!(out, "HEIC support: yes (libheif {v})");
+        }
+        None => {
+            let _ = writeln!(out, "HEIC support: no");
+        }
+    }
     let _ = writeln!(out);
     let _ = writeln!(out, "Photos: {}", r.photos);
     if r.videos > 0 {
@@ -335,6 +370,9 @@ fn format_text(r: &LibraryReport) -> String {
             r.unreadable_total,
             by_type.join(", ")
         );
+        for (reason, count) in &r.unreadable_reasons {
+            let _ = writeln!(out, "  {reason} ({count})");
+        }
     }
 
     let _ = writeln!(out);
@@ -393,14 +431,6 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-
-    #[test]
-    fn file_type_never_leaks_unusual_suffixes() {
-        assert_eq!(safe_file_type("2026/07/IMG_0001.HEIC"), "heic");
-        assert_eq!(safe_file_type("photos/raw/DSC1234.CR3"), "cr3");
-        assert_eq!(safe_file_type("family/SecretName.Itamar"), "other");
-        assert_eq!(safe_file_type("no_extension_file"), "other");
-    }
 
     #[test]
     fn minutes_format_cleanly() {

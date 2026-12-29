@@ -6,7 +6,7 @@
 // --models also downloads both local models and uses them, about 7.5 GB with 16 GB of memory.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
 
@@ -102,18 +102,103 @@ async function first(page: Page, ask: Ask) {
   await done(ask, "scan", 180);
   say("drew the samples and found both trips");
 
-  // An iPhone's photo.
-  const photos = (await ask("state")).library.photos;
+  // An iPhone's photo (both the small fixture and a full-size tiled one in a Hebrew folder).
+  const photosBefore = (await ask("state")).library.photos;
   copyFileSync("../tests/data/phone.heic", join(disk, "Wayleaf", "Wayleaf samples", "Photos", "2026", "07", "phone.heic"));
+  const hebrewDir = join(disk, "Wayleaf", "Wayleaf samples", "Photos", "2026", "07", "טיול");
+  mkdirSync(hebrewDir, { recursive: true });
+  copyFileSync("../tests/data/iphone.heic", join(hebrewDir, "אייפון.HEIC"));
   await ask("library/scan", {});
-  await done(ask, "scan", 60);
-  assert.equal((await ask("state")).library.photos, photos + 1);
+  await done(ask, "scan", 120);
+  assert.equal((await ask("state")).library.photos, photosBefore + 2);
+
+  const findPhoto = async (suffix: string) => {
+    const days = await ask("gallery");
+    for (const d of days) {
+      for (const id of d.ids) {
+        const about = await ask(`photos/${id}/about`);
+        if (about.photo.path.endsWith(suffix)) return { id: id as number, about };
+      }
+    }
+    throw new Error(`Could not find ${suffix} in gallery`);
+  };
+
+  const smallHeic = await findPhoto("phone.heic");
   const seen = await page.evaluate(async (id) => {
     const r = await fetch(`/api/photos/${id}/full`);
     return r.ok ? (await createImageBitmap(await r.blob())).width : await r.text();
-  }, photos + 1);
+  }, smallHeic.id);
   assert.equal(seen, 640, `the HEIC photo: ${seen}`);
-  say("an iPhone photo opens");
+
+  const fullHeic = await findPhoto("אייפון.HEIC");
+  assert.equal(fullHeic.about.photo.w, 4284);
+  assert.equal(fullHeic.about.photo.h, 5712);
+  assert.equal(fullHeic.about.camera, "Apple iPhone 15");
+
+  const checkUpright = async (selector: string, inFrame: boolean) => {
+    const evalPage = async ([sel, frame]: readonly [string, boolean]) => {
+      const root = frame ? document.querySelector<HTMLIFrameElement>("main iframe:not(.behind)")!.contentDocument! : document;
+      const img = root.querySelector<HTMLImageElement>(sel);
+      if (!img) return { ok: false, why: "not found" };
+      if (!img.complete || img.naturalWidth === 0) {
+        img.scrollIntoView();
+        return { ok: false, why: "not loaded" };
+      }
+      if (img.naturalHeight <= img.naturalWidth) return { ok: false, why: `not portrait: ${img.naturalWidth}x${img.naturalHeight}` };
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const px = (xf: number, yf: number) => [...ctx.getImageData(Math.floor(c.width * xf), Math.floor(c.height * yf), 1, 1).data];
+      const tr = px(0.85, 0.15);
+      const br = px(0.85, 0.85);
+      const tl = px(0.15, 0.15);
+      const redOk = tr[0]! > 170 && tr[1]! < 90 && tr[2]! < 90;
+      const greenOk = br[1]! > 140 && br[0]! < 100;
+      const tlOk = !(tl[0]! > 170 && tl[1]! < 90 && tl[2]! < 90);
+      if (!redOk || !greenOk || !tlOk) {
+        return { ok: false, why: `wrong orientation tr=${tr} br=${br} tl=${tl} (${c.width}x${c.height})` };
+      }
+      return { ok: true, why: `${c.width}x${c.height}` };
+    };
+    const res = await wait(selector, 60, async () => {
+      const r = await page.evaluate(evalPage, [selector, inFrame] as const);
+      return r.ok ? r : null;
+    });
+    return res.why;
+  };
+
+  // Grid check: navigate to July 2026 and confirm the HEIC tile loads upright.
+  await page.goto(new URL("/", page.url()).href);
+  await page.getByRole("button", { name: "Years" }).click();
+  await page.getByRole("button", { name: /^July 2026, \d+ photos$/ }).click();
+  await page.getByRole("heading", { name: "Photos, July 2026" }).waitFor();
+  const gridSel = `img[src="/api/photos/${fullHeic.id}/s"]`;
+  await wait("the HEIC tile in the grid", 30, async () => {
+    if ((await page.locator(gridSel).count()) > 0) return true;
+    await page.evaluate(() => window.scrollBy(0, 400));
+    return false;
+  });
+  await page.locator(gridSel).scrollIntoViewIfNeeded();
+  const gridSize = await checkUpright(gridSel, false);
+
+  // Large viewer check: click the tile and verify upright pixels plus details.
+  await page.locator(gridSel).click();
+  const viewer = page.getByRole("dialog", { name: "Photo" });
+  await viewer.getByText("4284 × 5712").waitFor();
+  await viewer.getByText("Apple iPhone 15").waitFor();
+  const viewerSize = await checkUpright('dialog .picture img[src*="/sharpest"]', false);
+  await page.keyboard.press("Escape");
+  await viewer.waitFor({ state: "detached" });
+
+  // Trip site check: make a trip with the HEIC photo and verify the built site image is upright.
+  const heicTrip = await ask("trips", { title: "iPhone check", photo_ids: [fullHeic.id] });
+  await page.goto(new URL(`/trip/${heicTrip.id}`, page.url()).href);
+  await page.frameLocator("main iframe:not(.behind)").getByRole("heading", { name: "iPhone check" }).waitFor();
+  const siteSize = await checkUpright(`a.ph[data-photo="${fullHeic.id}"] img`, true);
+  say(`an iPhone photo opens in grid (${gridSize}), viewer (${viewerSize}), and site (${siteSize})`);
+  await page.evaluate((id) => fetch(`/api/trips/${id}`, { method: "DELETE" }), heicTrip.id);
 
   await page.goto(new URL("/trips", page.url()).href);
   await page.locator("li").filter({ hasText: "July 2026" }).getByRole("button", { name: /^Make this trip/ }).click();

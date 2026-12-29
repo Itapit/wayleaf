@@ -54,6 +54,8 @@ pub struct Library {
     /// Here and not for the whole program: a new index can be in the same state.
     trips: Mutex<Option<FoundTrips>>,
     pub thumbs: Arc<ThumbnailService>,
+    /// Privacy-safe reasons why photos failed to open in this session.
+    pub failures: crate::unreadable::Failures,
 }
 
 const LAST_LOOKED_KEY: &str = "wayleaf.last_looked";
@@ -235,6 +237,11 @@ impl Library {
         let dated = smriti::db::open_secondary(&smriti::db::db_path_for(root))?;
         dates::hide_guesses(&dated)?;
         let thumbs = Arc::new(ThumbnailService::new(root, 2.0)?);
+        if !new {
+            if let Err(e) = thumbs.redo_turned_heic(&database.conn) {
+                tracing::warn!("couldn't clear turned HEIC copies: {e}");
+            }
+        }
         if new {
             // Nothing here was read by an older version.
             for step in Step::ALL {
@@ -259,7 +266,20 @@ impl Library {
             answers: Answers::default(),
             trips: Mutex::new(None),
             thumbs,
+            failures: Default::default(),
         })
+    }
+
+    /// Best-effort update when an on-demand Medium copy succeeds for a photo
+    /// that failed before. Non-blocking so image serving never waits on scans.
+    pub(crate) fn mark_thumbnailed(&self, id: i64, hash: &str) {
+        if let Ok(db) = self.db.try_lock() {
+            let _ = db.conn.execute(
+                "UPDATE photos SET thumbnail_path = ?1, thumbnailed = TRUE
+                 WHERE id = ?2 AND file_hash = ?3",
+                rusqlite::params![saved_thumbnail(hash), id, hash],
+            );
+        }
     }
 
     /// Whether this is the only hold on the index, so letting go closes it.
@@ -1206,9 +1226,10 @@ impl Library {
             );
             let mut db = self.db.blocking_lock();
             let tx = db.conn.transaction()?;
-            for ((id, _, hash, _), result) in chunk.iter().zip(results) {
+            for ((id, path, hash, _), result) in chunk.iter().zip(results) {
                 match result {
                     Some(Ok(_)) => {
+                        self.failures.clear(*id);
                         tx.execute(
                             "UPDATE photos SET thumbnail_path = ?1, thumbnailed = TRUE
                              WHERE id = ?2 AND file_hash = ?3",
@@ -1216,7 +1237,8 @@ impl Library {
                         )?;
                     }
                     Some(Err(e)) => {
-                        tracing::debug!("no small copy of photo {id}: {e}");
+                        let reason = self.failures.record(*id, path, &e);
+                        tracing::debug!("no small copy of photo {id}: {reason}");
                         failed.insert(*id);
                     }
                     None => {}
@@ -1226,7 +1248,23 @@ impl Library {
             done += chunk.len() as u64;
         }
         if !failed.is_empty() {
-            tracing::info!("{} photos couldn't be opened", failed.len());
+            let ids: Vec<i64> = failed.iter().copied().collect();
+            let reasons: Vec<String> = self
+                .failures
+                .counts_for(&ids)
+                .into_iter()
+                .take(5)
+                .map(|(text, n)| format!("{text} ({n})"))
+                .collect();
+            if reasons.is_empty() {
+                tracing::warn!("{} photos couldn't be opened", failed.len());
+            } else {
+                tracing::warn!(
+                    "{} photos couldn't be opened: {}",
+                    failed.len(),
+                    reasons.join("; ")
+                );
+            }
         }
 
         // On a connection of their own: these take a while on a new library
