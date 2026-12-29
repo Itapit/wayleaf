@@ -137,7 +137,7 @@ keyring = { version = "3.6.3", default-features = false, features = ["windows-na
 ort = { version = "=2.0.0-rc.11", default-features = false, features = ["directml"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
+keyring = { version = "3.6.3", default-features = false, features = ["linux-native"] }
 ort = { version = "=2.0.0-rc.11", default-features = false, features = ["cuda", "openvino"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

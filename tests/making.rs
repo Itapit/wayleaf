@@ -109,6 +109,7 @@ async fn a_trip_makes_its_site_and_captions_and_keeps_what_is_typed_meanwhile() 
             Ok(())
         })
         .unwrap();
+    answers_take(&app, 0.0);
     still(&app).await;
 
     let done = load(&app, &id);
@@ -161,6 +162,7 @@ async fn closing_the_app_keeps_the_line_and_stopping_keeps_the_place() {
 
     let uri = format!("/api/trips/{b}/captions");
     ask(&next, "POST", &uri, Some(json!({ "with": "local" }))).await;
+    answers_take(&next, 0.0);
     still(&next).await;
     let all = captions(&load(&next, &b));
     assert!(all.len() > some.len() && some.iter().all(|c| all.contains(c)));

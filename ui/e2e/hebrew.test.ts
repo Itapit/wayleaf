@@ -25,7 +25,7 @@ before(async () => {
   await api("library", { path: app.photos });
   await app.page.evaluate(async () => {
     while ((await (await fetch("/api/state")).json()).jobs.some((j: any) => j.state === "running")) {
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 40));
     }
   });
   const he = await api("trips", { start: "2026-07-11", end: "2026-07-12" });

@@ -14,7 +14,7 @@ before(async () => {
     const ask = async (at: string, body?: unknown) =>
       (await fetch(`/api/${at}`, { method: body ? "POST" : "GET", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined })).json();
     await ask("library", { path });
-    while ((await ask("state")).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 200));
+    while ((await ask("state")).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 40));
     return (await ask("trips", { start: "2026-07-11", end: "2026-07-13" })).id;
   }, app.photos);
   await app.page.goto(`${app.address}/trip/${trip}`);

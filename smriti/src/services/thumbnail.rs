@@ -16,7 +16,10 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, Instant};
-use std::{fs::File, io::BufReader};
+use std::{
+    fs::File,
+    io::{BufReader, BufWriter, Seek, SeekFrom, Write},
+};
 
 use exif::{In, Reader as ExifReader, Tag};
 use lru::LruCache;
@@ -563,10 +566,16 @@ impl ThumbnailService {
         let mut out =
             tempfile::NamedTempFile::new_in(thumb_path.parent().expect("cache directory"))
                 .map_err(|e| format!("Failed to create thumbnail file: {}", e))?;
-        let mut encoder = JpegEncoder::new_with_quality(&mut out, quality);
-        encoder
-            .encode_image(&thumb)
-            .map_err(|e| format!("Failed to encode thumbnail: {}", e))?;
+        {
+            let mut writer = BufWriter::with_capacity(64 * 1024, &mut out);
+            let mut encoder = JpegEncoder::new_with_quality(&mut writer, quality);
+            encoder
+                .encode_image(&thumb)
+                .map_err(|e| format!("Failed to encode thumbnail: {}", e))?;
+            writer
+                .flush()
+                .map_err(|e| format!("Failed to flush thumbnail: {}", e))?;
+        }
         {
             // Keep the publication/accounting critical section short. Disk
             // inventory and eviction can be expensive and must not hold
@@ -651,14 +660,27 @@ impl ThumbnailService {
             return crate::services::image_io::open_image(photo_path);
         }
 
+        let mut jpeg_reader = None;
         if matches!(ext.as_deref(), Some("jpg") | Some("jpeg")) {
-            if let Some(img) = Self::decode_embedded_jpeg_thumbnail(photo_path, target_size) {
-                return Ok(img);
+            if let Ok(file) = File::open(photo_path) {
+                let mut reader = BufReader::new(file);
+                if let Some(img) =
+                    Self::decode_embedded_jpeg_thumbnail(&mut reader, photo_path, target_size)
+                {
+                    return Ok(img);
+                }
+                if reader.seek(SeekFrom::Start(0)).is_ok() {
+                    jpeg_reader = Some(reader);
+                }
             }
         }
 
-        let reader =
-            ImageReader::open(photo_path).map_err(|e| format!("Failed to open image: {}", e))?;
+        let reader = match jpeg_reader {
+            Some(reader) => ImageReader::new(reader),
+            None => {
+                ImageReader::open(photo_path).map_err(|e| format!("Failed to open image: {}", e))?
+            }
+        };
 
         // Use with_guessed_format for proper format detection
         let reader = reader
@@ -715,12 +737,11 @@ impl ThumbnailService {
     }
 
     fn decode_embedded_jpeg_thumbnail(
+        reader: &mut BufReader<File>,
         photo_path: &Path,
         target_size: ThumbnailSize,
     ) -> Option<DynamicImage> {
-        let file = File::open(photo_path).ok()?;
-        let mut reader = BufReader::new(file);
-        let exif = ExifReader::new().read_from_container(&mut reader).ok()?;
+        let exif = ExifReader::new().read_from_container(reader).ok()?;
         let offset = exif
             .get_field(Tag::JPEGInterchangeFormat, In::THUMBNAIL)
             .and_then(|f| f.value.get_uint(0))? as usize;

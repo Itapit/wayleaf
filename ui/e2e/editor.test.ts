@@ -17,7 +17,7 @@ test("choose the photo folder", async () => {
   // It opens on the photos.
   await page.locator("[data-at] img").first().waitFor();
   await page.getByRole("link", { name: "Trips" }).click();
-  await page.getByRole("button", { name: /Make this trip/ }).first().waitFor();
+  await page.getByRole("button", { name: /Make this trip/ }).nth(1).waitFor();
   assert.equal(await page.getByRole("button", { name: /Make this trip/ }).count(), 2);
   // The scan ends by itself.
   await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached", timeout: 60_000 });

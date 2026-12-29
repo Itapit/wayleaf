@@ -205,6 +205,7 @@ fn at_most_a_few(trip: &Trip) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_few_captions_a_day_with_the_right_names() {
     let (app, _home) = common::app().await;
+    let _hold = app.hold_making();
     let trip = beach(&app).await;
     let (pen, asked) = model(line, |_, _| unreachable!()).await;
     let n = write(&writer(&app, &trip), pen).await.unwrap();
@@ -247,6 +248,7 @@ async fn a_few_captions_a_day_with_the_right_names() {
 #[tokio::test(flavor = "multi_thread")]
 async fn wrong_names_places_and_repeats_never_get_in() {
     let (app, _home) = common::app().await;
+    let _hold = app.hold_making();
     let trip = beach(&app).await;
     for wrong in [
         "Rina jumps over a wave",
@@ -286,6 +288,7 @@ async fn wrong_names_places_and_repeats_never_get_in() {
 #[tokio::test(flavor = "multi_thread")]
 async fn your_words_stay_and_count() {
     let (app, _home) = common::app().await;
+    let _hold = app.hold_making();
     let trip = beach(&app).await;
     let id = trip["id"].as_str().unwrap();
     app.trips
@@ -321,6 +324,7 @@ async fn your_words_stay_and_count() {
 #[tokio::test(flavor = "multi_thread")]
 async fn writing_again_takes_away_the_ones_from_before() {
     let (app, _home) = common::app().await;
+    let _hold = app.hold_making();
     let trip = beach(&app).await;
     let id = trip["id"].as_str().unwrap();
     // As it used to be: a line under every photo.
@@ -349,6 +353,7 @@ async fn writing_again_takes_away_the_ones_from_before() {
 #[tokio::test(flavor = "multi_thread")]
 async fn one_photo_is_written_when_asked() {
     let (app, _home) = common::app().await;
+    let _hold = app.hold_making();
     let trip = beach(&app).await;
     let (pen, _) = model(line, |_, _| unreachable!()).await;
     write(&writer(&app, &trip), pen).await.unwrap();
@@ -414,6 +419,7 @@ async fn one_photo_is_written_when_asked() {
 async fn writing_everything_again_goes_on_after_a_stop() {
     use std::sync::atomic::Ordering;
     let (app, _home) = common::app().await;
+    let _hold = app.hold_making();
     let trip = beach(&app).await;
     let (pen, _) = model(line, |_, _| unreachable!()).await;
     let total = write(&writer(&app, &trip), pen).await.unwrap();
@@ -452,6 +458,7 @@ async fn writing_everything_again_goes_on_after_a_stop() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caption_taken_away_stays_away() {
     let (app, _home) = common::app().await;
+    let _hold = app.hold_making();
     let trip = beach(&app).await;
     let (pen, _) = model(line, |_, _| unreachable!()).await;
     write(&writer(&app, &trip), pen).await.unwrap();
@@ -497,6 +504,7 @@ fn hebrew(prompt: &str, n: usize) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn hebrew_goes_by_way_of_english_and_keeps_names() {
     let (app, _home) = common::app().await;
+    let _hold = app.hold_making();
     let trip = beach(&app).await;
     let (pen, asked) = model(line, |_, _| unreachable!()).await;
     // The first one comes back as it was, the second without its name.
@@ -538,6 +546,7 @@ async fn stopping_halfway_keeps_hebrew_progress_across_both_phases() {
     use std::sync::atomic::Ordering;
 
     let (app, home) = common::app().await;
+    let _hold = app.hold_making();
     let trip = beach(&app).await;
     let id = trip["id"].as_str().unwrap();
     let library = app.library().unwrap();
@@ -673,6 +682,7 @@ async fn settings_update_and_omit_removed_connections() {
 #[tokio::test(flavor = "multi_thread")]
 async fn removed_external_endpoints_are_gone() {
     let (app, _home) = common::app().await;
+    let _hold = app.hold_making();
     let trip = beach(&app).await;
     let id = trip["id"].as_str().unwrap();
     for (method, uri, body) in [

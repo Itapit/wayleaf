@@ -300,7 +300,22 @@ search on 27 December 2026; not a trademark search).
 - **A merge isn't tested twice.** When `main` holds exactly the files that passed on the pull request, its Test run says so
   and stops (`scripts/already_tested.sh`). When in doubt it tests.
 - **One Rust version, written in the workflows.** A new one threw away what was cached, and its checker could fail a pull
-  request that had nothing to do with it. Raise it in all three workflows at once.
+  request that had nothing to do with it. Raise it in all three workflows and in the `smriti` cache keys at once.
+- **No `apt-get` in Linux tests.** Default builds don't enable `heic`, and Linux uses `keyring`'s pure Rust `linux-native`
+  backend instead of `libdbus`. Only `--features heic` needs `libheif-dev` on Linux.
+- **Cached `smriti` and shared caption model cache.** All three workflows keep `target/<profile>/build/smriti` in a separate
+  cache keyed by `git rev-parse HEAD:smriti`, the manifests, and the Rust version, restored after `rust-cache` so it is
+  saved before `rust-cache` cleans workspace crates. `smriti` stays at `opt-level = 3` in dev and test builds so scanning
+  and thumbnails stay fast. `models.yml` reuses `app`'s dependency and `smriti` caches read only. Release builds drop
+  `codegen-units = 1` so ThinLTO compiles across all cores on Windows.
+- **Faster test data and polling.** Rust and browser tests hard link immutable sample JPEGs outside `.photovault`, run
+  browser test files two at a time with `--test-concurrency=2` so 4 core machines aren't starved, poll jobs more closely
+  without shortening timeouts, draw quick test samples at 640 px, and avoid background site builds in `tests/ai.rs`
+  tests that don't inspect sites.
+- **Faster scanning for everyone too.** Thumbnail encoding uses a buffered writer, JPEG decoding opens each file once,
+  `create_schema` runs in a single transaction, sharpness runs in parallel and writes in one transaction, place backfill
+  skips already current libraries, site sizing binary searches its steps, and generated site files and ephemeral metadata
+  use atomic rename without `sync_all`.
 
 ## Speed with a big library
 

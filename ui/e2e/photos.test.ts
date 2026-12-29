@@ -13,7 +13,7 @@ before(async () => {
     const ask = async (at: string, body?: unknown) =>
       (await fetch(`/api/${at}`, { method: body ? "POST" : "GET", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined })).json();
     await ask("library", { path });
-    while ((await ask("state")).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 200));
+    while ((await ask("state")).jobs.some((j: any) => j.state === "running")) await new Promise((r) => setTimeout(r, 40));
   }, app.photos);
   await app.page.goto(`${app.address}/`);
 });
@@ -61,11 +61,11 @@ test("read all photos again and keep a favourite and a named person", async () =
   await page.getByRole("button", { name: "Read all photos again" }).click();
   // Wait for the reread job to finish and restore the missing date.
   await page.evaluate(async () => {
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 1500; i++) {
       const s = await (await fetch("/api/state")).json();
       const done = s.jobs.some((j: any) => j.kind === "reread" && j.state === "done");
       if (done && s.library?.no_date === 0) return;
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 40));
     }
     throw new Error("reread job did not finish");
   });

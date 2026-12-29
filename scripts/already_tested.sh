@@ -8,7 +8,7 @@ no() { echo "$1" >&2; echo "already=no"; exit 0; }
 git rev-parse -q --verify "HEAD^2" >/dev/null || no "not a merge"
 # The pull request had all of main in it, so its files are the merged files.
 [ "$(git rev-parse "HEAD^{tree}")" = "$(git rev-parse "HEAD^2^{tree}")" ] || no "main had moved on"
-git diff --quiet "HEAD^1" HEAD -- Cargo.lock Cargo.toml smriti/Cargo.toml ui/package-lock.json .github/workflows/test.yml \
+git diff --quiet "HEAD^1" HEAD -- Cargo.lock Cargo.toml smriti ui/package-lock.json .github/workflows/test.yml \
   || no "what is cached has changed"
 # New branches start from what main has cached. GitHub drops it after a week
 # without use, and only a whole run on main puts it back.

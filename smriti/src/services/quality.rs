@@ -11,6 +11,7 @@
 use std::path::Path;
 
 use image::GrayImage;
+use rayon::prelude::*;
 use rusqlite::{params, Connection};
 
 use crate::services::cache_location;
@@ -31,12 +32,20 @@ pub fn sharpness(img: &GrayImage) -> f32 {
     if w < GRID * 3 || h < GRID * 3 {
         return 0.0;
     }
-    let px = |x: u32, y: u32| img.get_pixel(x, y).0[0] as f32;
+    let raw = img.as_raw();
+    let stride = w as usize;
+    let px = |x: usize, y: usize| raw[y * stride + x] as f32;
     let mut cells = Vec::with_capacity((GRID * GRID) as usize);
     for gy in 0..GRID {
         for gx in 0..GRID {
-            let (x0, x1) = ((gx * w / GRID).max(1), ((gx + 1) * w / GRID).min(w - 1));
-            let (y0, y1) = ((gy * h / GRID).max(1), ((gy + 1) * h / GRID).min(h - 1));
+            let (x0, x1) = (
+                (gx * w / GRID).max(1) as usize,
+                ((gx + 1) * w / GRID).min(w - 1) as usize,
+            );
+            let (y0, y1) = (
+                (gy * h / GRID).max(1) as usize,
+                ((gy + 1) * h / GRID).min(h - 1) as usize,
+            );
             let (mut sum, mut sum_sq, mut n) = (0.0f64, 0.0f64, 0usize);
             for y in y0..y1 {
                 for x in x0..x1 {
@@ -80,34 +89,46 @@ pub fn measure_pending(
             .map_err(|e| e.to_string())?;
         rows.collect::<Result<_, _>>().map_err(|e| e.to_string())?
     };
-    let mut measured = 0;
-    for (id, thumb) in pending {
-        let path = cache_location::resolve(drive_root, Path::new(&thumb));
-        // A thumbnail that can't be read yet counts as unmeasured, not blurry.
-        let Ok(img) = image::open(&path) else {
-            continue;
-        };
-        let small = fit(&img.to_luma8());
-        conn.execute(
-            "INSERT OR REPLACE INTO photo_quality (photo_id, sharpness) VALUES (?1, ?2)",
-            params![id, sharpness(&small)],
-        )
-        .map_err(|e| e.to_string())?;
-        measured += 1;
+    if pending.is_empty() {
+        return Ok(0);
     }
-    Ok(measured)
+    let measured: Vec<(i64, f32)> = pending
+        .par_iter()
+        .filter_map(|(id, thumb)| {
+            let path = cache_location::resolve(drive_root, Path::new(thumb));
+            // A thumbnail that can't be read yet counts as unmeasured, not blurry.
+            let img = image::open(&path).ok()?;
+            let small = fit(img.to_luma8());
+            Some((*id, sharpness(&small)))
+        })
+        .collect();
+    if measured.is_empty() {
+        return Ok(0);
+    }
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    {
+        let mut stmt = tx
+            .prepare("INSERT OR REPLACE INTO photo_quality (photo_id, sharpness) VALUES (?1, ?2)")
+            .map_err(|e| e.to_string())?;
+        for &(id, score) in &measured {
+            stmt.execute(params![id, score])
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(measured.len())
 }
 
 /// The image scaled so its longest side is [`MEASURE_SIDE`] (never up).
-fn fit(img: &GrayImage) -> GrayImage {
+fn fit(img: GrayImage) -> GrayImage {
     let (w, h) = img.dimensions();
     let long = w.max(h);
     if long <= MEASURE_SIDE {
-        return img.clone();
+        return img;
     }
     let scale = MEASURE_SIDE as f32 / long as f32;
     image::imageops::resize(
-        img,
+        &img,
         ((w as f32 * scale).round() as u32).max(1),
         ((h as f32 * scale).round() as u32).max(1),
         image::imageops::FilterType::Triangle,

@@ -168,7 +168,14 @@ fn open(library: &Library, p: &TripPhoto, most: u32) -> Result<DynamicImage> {
 }
 
 fn webp(image: &DynamicImage, quality: f32) -> Result<Vec<u8>> {
-    let rgb = image.to_rgb8();
+    let owned;
+    let rgb = match image.as_rgb8() {
+        Some(rgb) => rgb,
+        None => {
+            owned = image.to_rgb8();
+            &owned
+        }
+    };
     let encoded = webp::Encoder::from_rgb(rgb.as_raw(), rgb.width(), rgb.height())
         .encode_simple(false, quality)
         .map_err(|e| anyhow!("The photo couldn't be made smaller: {e:?}"))?;
@@ -181,6 +188,21 @@ fn put(path: &Path, bytes: &[u8]) -> Result<u64> {
     std::fs::write(&part, bytes)?;
     std::fs::rename(&part, path)?;
     Ok(bytes.len() as u64)
+}
+
+fn picture_pool() -> &'static rayon::ThreadPool {
+    // Big phone photos take 150 MB each while open.
+    static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(
+                std::thread::available_parallelism()
+                    .map_or(2, |n| n.get())
+                    .min(4),
+            )
+            .build()
+            .expect("picture thread pool")
+    })
 }
 
 fn make(library: &Library, p: &TripPhoto, dir: &Path, step: usize, cover: bool) -> Result<Picture> {
@@ -256,14 +278,7 @@ pub fn make_all(
         Ok(made)
     };
 
-    // Big phone photos take 150 MB each while open.
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(
-            std::thread::available_parallelism()
-                .map_or(2, |n| n.get())
-                .min(4),
-        )
-        .build()?;
+    let pool = picture_pool();
 
     // A few photos show how small the rest have to be.
     let few: Vec<&&TripPhoto> = photos
@@ -271,21 +286,30 @@ pub fn make_all(
         .step_by((photos.len() / 6).max(1))
         .take(6)
         .collect();
-    let mut step = 0;
-    while step + 1 < STEPS.len() && !few.is_empty() {
+    let fits_at = |candidate: usize| -> Result<bool> {
         job.check()?;
-        job.step("Finding the right size", step as u64, 0);
+        job.step("Finding the right size", candidate as u64, 0);
         let sizes: Vec<u64> = pool.install(|| {
             few.par_iter()
-                .filter_map(|p| again(p, step, false).ok())
+                .filter_map(|p| again(p, candidate, false).ok())
                 .map(|p| p.bytes)
                 .collect()
         });
         let mean = sizes.iter().sum::<u64>() / sizes.len().max(1) as u64;
-        if mean * photos.len() as u64 <= budget * 9 / 10 {
-            break;
+        Ok(mean * photos.len() as u64 <= budget * 9 / 10)
+    };
+    let mut step = 0;
+    if !few.is_empty() && STEPS.len() > 1 && !fits_at(0)? {
+        let (mut lo, mut hi) = (1usize, STEPS.len() - 1);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if fits_at(mid)? {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
         }
-        step += 1;
+        step = lo;
     }
 
     loop {
@@ -347,7 +371,7 @@ pub fn make_all(
         }
         let mut kept = kept.into_inner().unwrap();
         kept.retain(|name, _| used.contains(name));
-        crate::paths::write_atomic(notes, &serde_json::to_vec(&kept)?)?;
+        crate::paths::write_replace(notes, &serde_json::to_vec(&kept)?)?;
         return Ok(Pictures {
             by_id: made.into_iter().collect(),
             cover,

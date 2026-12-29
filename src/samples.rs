@@ -450,11 +450,46 @@ fn draw(shot: &Shot, w: u32, h: u32) -> RgbImage {
     let aspect = w as f32 / h as f32;
     let blobs: Vec<(f32, f32, f32, Colour)> = things(shot.scene, horizon, &mut rng);
 
+    let ridge = |x: f32, k: f32, base: f32, size: f32| {
+        base - size * fbm(x * (1.2 + k * 0.9) + shift + k * 17.0, k, s, 6)
+    };
+    let ridges: Vec<[f32; 4]> = match shot.scene {
+        Scene::Ridges
+        | Scene::Summit
+        | Scene::Trail
+        | Scene::Village
+        | Scene::Lake
+        | Scene::Tent
+        | Scene::Sunset
+        | Scene::Forest
+        | Scene::Stream => (0..w)
+            .map(|px| {
+                let x = px as f32 / w as f32 * aspect;
+                std::array::from_fn(|k| {
+                    let kf = k as f32;
+                    ridge(x, kf, horizon + 0.02 + kf * 0.105, 0.34 - kf * 0.05)
+                })
+            })
+            .collect(),
+        Scene::Sea | Scene::Dusk => (0..w)
+            .map(|px| {
+                let u = px as f32 / w as f32;
+                let x = u * aspect;
+                let head = ridge(x, 1.0, horizon + 0.13, 0.36) + 0.35 * smooth(0.2, 0.9, u);
+                [head, 0.0, 0.0, 0.0]
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+
     let mut img = RgbImage::new(w, h);
     for (px, py, pixel) in img.enumerate_pixels_mut() {
         let (u, v) = (px as f32 / w as f32, py as f32 / h as f32);
         let x = u * aspect;
-        let mut c = background(shot.scene, &sky, x, u, v, aspect, horizon, shift, s);
+        let col_ridges = ridges.get(px as usize);
+        let mut c = background(
+            shot.scene, &sky, x, v, aspect, horizon, shift, s, col_ridges,
+        );
         for &(bx, by, r, colour) in &blobs {
             c = blob(shot.scene, c, x, v, bx * aspect, by, r, colour, s);
         }
@@ -478,12 +513,12 @@ fn background(
     scene: Scene,
     sky: &Light,
     x: f32,
-    u: f32,
     v: f32,
     aspect: f32,
     horizon: f32,
     shift: f32,
     s: u32,
+    col_ridges: Option<&[f32; 4]>,
 ) -> Colour {
     use Scene::*;
     if scene == Table {
@@ -511,9 +546,6 @@ fn background(
         c = hex(0xffffff);
     }
 
-    let ridge = |k: f32, base: f32, size: f32| {
-        base - size * fbm(x * (1.2 + k * 0.9) + shift + k * 17.0, k, s, 6)
-    };
     match scene {
         Ridges | Summit | Trail | Village | Lake | Tent | Sunset | Forest | Stream => {
             let greens = if scene == Sunset {
@@ -523,9 +555,10 @@ fn background(
             } else {
                 [0x8fb0b8, 0x6d9689, 0x4f7a56, 0x3c6240]
             };
+            let tops = col_ridges.expect("precomputed ridges");
             for (k, green) in greens.into_iter().enumerate() {
                 let kf = k as f32;
-                let top = ridge(kf, horizon + 0.02 + kf * 0.105, 0.34 - kf * 0.05);
+                let top = tops[k];
                 if v > top {
                     let depth = smooth(0.0, 0.25, v - top);
                     let tex = fbm(x * (14.0 + kf * 16.0), v * (18.0 + kf * 20.0), s ^ 3, 4);
@@ -578,7 +611,7 @@ fn background(
                 };
                 water(sky, x, v, horizon, s, deep)
             } else {
-                let head = ridge(1.0, horizon + 0.13, 0.36) + 0.35 * smooth(0.2, 0.9, u);
+                let head = col_ridges.expect("precomputed headland")[0];
                 if v > head {
                     mix(hex(0x8c9a83), hex(0x6a7663), fbm(x * 20.0, v * 20.0, s, 4))
                 } else {
@@ -867,7 +900,9 @@ fn blob(
 
 fn photo(shot: &Shot, quick: bool) -> Result<Vec<u8>> {
     let long: u32 = match (quick, shot.small) {
-        (true, _) | (_, true) => 800,
+        // collage_picks skips photos under 300,000 pixels; 640x480 is 307,200.
+        (true, _) => 640,
+        (_, true) => 800,
         _ => 1440,
     };
     let short = long * 3 / 4;

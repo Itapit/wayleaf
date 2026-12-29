@@ -11,6 +11,18 @@ use rusqlite::{Connection, Result as SqliteResult};
 ///
 /// This should be called once when initializing a new database.
 pub fn create_schema(conn: &Connection) -> SqliteResult<()> {
+    if conn.is_autocommit() {
+        let tx = conn.unchecked_transaction()?;
+        create_schema_tables(&tx)?;
+        tx.commit()?;
+    } else {
+        create_schema_tables(conn)?;
+    }
+    tracing::info!("Database schema created successfully");
+    Ok(())
+}
+
+fn create_schema_tables(conn: &Connection) -> SqliteResult<()> {
     conn.execute_batch(SCHEMA_SQL)?;
     conn.execute_batch(SEMANTIC_REVISION_SQL)?;
     conn.execute_batch(TASTE_SQL)?;
@@ -19,7 +31,6 @@ pub fn create_schema(conn: &Connection) -> SqliteResult<()> {
     conn.execute_batch(CONCEPTS_SQL)?;
     conn.execute_batch(WRITTEN_TITLES_SQL)?;
     create_memories_revision(conn)?;
-    tracing::info!("Database schema created successfully");
     Ok(())
 }
 

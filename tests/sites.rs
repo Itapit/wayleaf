@@ -512,21 +512,29 @@ async fn the_shape_fits_the_trip() {
 
 /// Phone photos of 12 megapixels, with fine detail all over.
 fn big_photos(root: &Path, count: u32) {
+    use rayon::prelude::*;
     let dir = root.join("2026/08");
     std::fs::create_dir_all(&dir).unwrap();
     // Worked out once a row and once a column, not for each of 12 million dots.
     let waves = [(0.004, 0.003, 40.0), (0.09, 0.07, 40.0), (0.6, 0.5, 16.0)];
     let down = waves.map(|(_, b, _)| (0..3000).map(|y| (y as f32 * b).cos()).collect::<Vec<_>>());
-    for n in 0..count {
+    (0..count).into_par_iter().for_each(|n| {
         let across = waves.map(|(a, _, high)| {
             let at = |x| (x as f32 * a + n as f32).sin() * high;
             (0..4000).map(at).collect::<Vec<f32>>()
         });
-        let image = image::RgbImage::from_fn(4000, 3000, |x, y| {
-            let wave = |i: usize| across[i][x as usize] * down[i][y as usize];
-            let v = 120.0 + wave(0) + wave(1) + wave(2);
-            image::Rgb([v as u8, (v * 0.9) as u8, (v * 0.7 + n as f32 * 5.0) as u8])
-        });
+        let mut buf = vec![0u8; 4000 * 3000 * 3];
+        let tint = n as f32 * 5.0;
+        for (y, row) in buf.as_chunks_mut::<{ 4000 * 3 }>().0.iter_mut().enumerate() {
+            let (d0, d1, d2) = (down[0][y], down[1][y], down[2][y]);
+            for (x, px) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                let v = 120.0 + across[0][x] * d0 + across[1][x] * d1 + across[2][x] * d2;
+                px[0] = v as u8;
+                px[1] = (v * 0.9) as u8;
+                px[2] = (v * 0.7 + tint) as u8;
+            }
+        }
+        let image = image::RgbImage::from_raw(4000, 3000, buf).unwrap();
         let mut jpeg = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
             .encode_image(&image)
@@ -539,7 +547,7 @@ fn big_photos(root: &Path, count: u32) {
             1,
         );
         std::fs::write(dir.join(format!("IMG_{n:04}.jpg")), whole).unwrap();
-    }
+    });
 }
 
 #[tokio::test(flavor = "multi_thread")]
