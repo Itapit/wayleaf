@@ -1,20 +1,19 @@
 # To do
 
-Reordered on 28 December 2026 after a review of pull requests 10 to 17. Claude does the work from here on. Read
-[AGENTS.md](AGENTS.md) first.
+Reordered on 29 December 2026, after Itamar tried beta 2. Claude does the work. Read [AGENTS.md](AGENTS.md) first.
 
-**The order, and why.** First what can go wrong with the owner's own photos, then the dates and trips that the whole app
-rests on, then people, then how special each site feels. Extras for the models come after that.
+**The order.** First what is broken or in the way today, then videos, then how special each site feels. The part called "Now"
+has the order and the reasons.
 
 **Photos can always be read again** (Itamar, 28 December 2026). When Wayleaf or its models get better, the photos are read
 again, all or in part (task 3). Write nothing that repairs or carries over what an older Smriti tagged. **Local models only for
 now:** Claude and Vercel wait in part 6.
 
-**Go** (Itamar, 28 December 2026). Part 0 holds what the testing brought up. Claude sets the order, builds and merges, and
-asks only for an opinion or a decision that is Itamar's (see AGENTS.md).
+**One task at a time** (Itamar, 28 December 2026), and the next one starts on Itamar's word. Claude decides how, and asks only
+for an opinion or a decision that is Itamar's (see AGENTS.md).
 
-**How to work through it.** Take the first task that isn't ticked and has no open pull request or thread working on it. Read
-the code it names, check that what it says is still true, and make a short plan. Build it with tests, look at the result in a
+**How to work through it.** Take the first task in that order that isn't ticked and has no open pull request or thread
+working on it. Read the code it names, check that what it says is still true, and make a short plan. Build it with tests, look at the result in a
 browser yourself, then open one pull request that also ticks the task here.
 
 **What can be worked on at the same time.** One task from each row, never two from the same row, because they change the same
@@ -22,17 +21,15 @@ files. Add a new task to a row when you add it to the list.
 
 | Area | Tasks, in order | Files they share |
 | --- | --- | --- |
-| The app's frame and photos | 21, 28, 29, 25, 26 | `App.svelte`, `Home.svelte`, `Photos.svelte`, `src/engine.rs`, `src/api/library.rs` |
-| A trip and its page | 22, 24, 8, 11, 12, 13, 16 | `Editor.svelte`, `Captions.svelte`, `src/story/`, `src/trips/` |
-| How a site looks | 27, 30, 9, 10 | `src/site/` |
-| Captions and the models | 23, 14 | `src/ai/`, `src/api/ai.rs`, `Settings.svelte` |
+| The app's frame and photos | 33, 35, 25, 29, 26 | `Gallery.svelte`, `PhotoGrid.svelte`, `Home.svelte`, `src/engine.rs`, `src/gallery.rs` |
+| Reading photos and finding trips | 31, 32 | `src/found.rs`, `src/engine.rs`, `Cargo.toml`, `windows.yml` |
+| A trip and its page | 35, 8, 11, 12, 13, 16 | `Editor.svelte`, `Captions.svelte`, `src/story/`, `src/trips/` |
+| How a site looks | 30, 37 | `src/site/` |
+| Captions and the models | 34, 36 | `src/ai/`, `src/api/ai.rs`, `Settings.svelte` |
 
-So 21, 22, 23 and 27 can start together, if each keeps to its row: 22 alone changes the trip's page, with every caption button
-on it, and 23 changes what the model is asked and answers. 27 changes only its own field in Settings.
-
-Tasks that cross rows: 24 needs 22 and 23, and puts its line in the frame, so not beside 21, 25, 26, 28 or 29. 26 changes
-Settings, so not beside 23 or 14. 30 needs 25 and 27, and changes how a trip is chosen, so not beside 8 or 13. 8 and 11 also
-change `src/site/`, so not beside 9, 10, 27 or 30. 13 and 16 also change `src/ai/` and Settings, so not beside 14, 23 or 26.
+Tasks that cross rows: 34 and 35 both change what is kept beside the program, so one after the other. 26 changes Settings, so
+not beside 34 or 36. 30 needs 25, and changes how a trip is chosen, so not beside 8 or 13. 8 and 11 also change `src/site/`, so
+not beside 30 or 37. 13 and 16 also change `src/ai/` and Settings, so not beside 26, 34 or 36.
 
 **Every task is done when** its own check below passes, and so do these, as in `.github/workflows/test.yml`:
 
@@ -48,11 +45,84 @@ Icons and no style or shape choices (PR 10), "Your photos" and the Windows folde
 place names again and finer ones for Israel (13), the counts-only report (14), making a trip and adding photos (15), captions
 one at a time (16), and a polish of every page (17). What the review found in them is in tasks 1 and 4.
 
-## Part 0: What Itamar's testing brought up
+## Now: what beta 2 brought up
+
+Itamar, 29 December 2026, after trying beta 2 on the family library and on a folder of one holiday, agreed to this order: 31,
+32, 33, 34, 35, 36, then 25 and 30, 37, 29, 26. After those 8, 11, 12, 13 and 16. The rest stays parked.
+
+### [ ] 31. iPhone photos that don't show
+
+None of Itamar's HEIC photos show, in the grid or opened large. An example is from an iPhone 15, 4284 x 5712, 1.7 MB. The cause
+isn't known: the Windows test passes, but only with `tests/data/phone.heic`, one small picture of 640 x 480.
+
+- Real iPhone photos are put together from many tiles and carry extra pictures inside, such as the one for HDR. Start there:
+  make drawn files like that, at full size. Then look at paths with Hebrew letters and at what the released zip really holds.
+- Never ask for a real photo. If drawn files all work, have the app say why a photo failed, in words that can be copied without
+  names or places, and ask Itamar for that.
+- Photos that failed before must show without "Start fresh". If Smriti's code is at fault, stop and say what has to change.
+- **Check:** the Windows test shows such a photo in the grid, large and on a trip's site, the right way up.
+
+### [ ] 32. A folder that is one trip
+
+A folder holding only one holiday finds no trip. `find` in `src/found.rs` looks for a home that the photos keep coming back to,
+and skips every photo when there is none, as in a single week.
+
+- When there is no home and the days are close together, offer the whole folder as one trip, with every photo in those days,
+  also from friends' cameras and without a place. Two weeks far apart are two trips.
+- A folder of years of photos must find exactly what it finds now.
+- **Check:** made-up folders of one week with several cameras, of two holidays, of one day, and of a few weeks at home, which
+  is not a trip. "Not a trip" is still remembered.
+
+### [ ] 33. The day while scrolling
+
+While scrolling, the heading and the label at the right say only "May 2025". Show the day, such as "12 May 2025", in both
+places when photos are shown by day. The grid tells the page only the month (`now` in `PhotoGrid.svelte`). By month and by year
+stay as they are. **Check:** a month of 2,000 photos, a drag of the bar at the right, and phone width.
+
+### [ ] 34. Models are downloaded once
+
+Itamar had to download the models again, and wants them once, inside the portable Wayleaf folder. They are already kept there,
+in `WayleafData/ai` and `SmritiData`, so first find out when it happens. The likely time is a new version, unpacked into a
+folder of its own.
+
+- Changing the photo folder, the computer or the drive's letter never downloads anything again.
+- A new version can take over the models, settings and trips of the old one. Say in the app and in the README how to update, and
+  when an older Wayleaf folder is beside the new one, offer to bring its things over. Never delete the old folder.
+- **Check:** in `ui/e2e/portable.ts`, a second version and a second photo folder download nothing.
+
+### [ ] 35. Trips belong to their photo folder
+
+All trips are in `Trips`, whichever photo folder is open. Show a trip only while the folder its photos came from is open, on
+every page: trips, the site with all trips, a photo's own trip, and what is being made in the background.
+
+- Remember the photo folder in the trip, and know it again when the drive's letter changes. Nothing is moved or deleted: open
+  the other folder and its trips are back.
+- Trips made before this have no folder written down. Find it by their photos, and if that isn't certain show the trip and
+  don't guess, so that none is ever lost from sight.
+- **Check:** two folders with trips each, older trips, a changed drive letter, and a folder that isn't plugged in.
+
+### [ ] 36. Captions with feeling
+
+Captions now say who is in the photo and what they do, which isn't what Itamar was looking for. They should bring the day
+back. `question` in `src/ai/captions.rs` asks for "one short, plain sentence" and forbids guesses about feelings.
+
+- Let the model see the day as a whole, and write like someone who was there writes in a travel diary. Nothing made up: no
+  events, words or family ties that the photos and the person's own notes don't show.
+- Try several ways of asking and all the models that fit, in English and Hebrew, on public photos with made-up names.
+- **Ask first:** show Itamar three or four styles, on the same photos in both languages, and build the one that is picked.
+- What task 23 set stays: only given names, a few a day, no repeated places, and the person's own words are never touched.
+
+### [ ] 37. Sites made for each trip
+
+**Don't build this yet. Itamar wants to brainstorm it together first**, once the tasks before it are done. The idea so far: a
+set of good designs, each for a kind of trip, and the local model picks the one that fits. The person never sees templates. This
+takes in tasks 9 and 10.
+
+## Part 0: What Itamar's first testing brought up
 
 Itamar, 28 December 2026, after using the app on the real library: the direction is good and trips are found much better. The
-app should be mainly a place to look at photos, with trips beside it, and a trip should make itself. These come before
-everything below. The numbers go on from the old list so that nothing that points at a task breaks. The table above has the order.
+app should be mainly a place to look at photos, with trips beside it, and a trip should make itself. The
+numbers go on from the old list so that nothing that points at a task breaks.
 
 ### [x] 21. Photos first, in the whole window
 
@@ -266,10 +336,14 @@ After 7. Use recognized people to make better trip stories.
 
 ### [ ] 9. Colours from the cover
 
+Part of task 37 now, so it waits for the brainstorm with Itamar.
+
 Derive a site's accent colour from its cover photo automatically, maintaining at least 4.5:1 text contrast. Test with very
 light, very dark, grey and saturated covers.
 
 ### [ ] 10. Two new page layouts: magazine and diary
+
+Part of task 37 now, so it waits for the brainstorm with Itamar.
 
 Two pull requests adding **Magazine** (large openings, pull quotes from day texts, uneven columns) and **Diary** (quiet,
 word-led, few photos per page) to `src/site/look/`, `Shape`, `build_of`, and `src/story/shape.rs`. Check with 3 and 70
@@ -339,6 +413,9 @@ once the Windows app is ready.
 
 Suggestions, not agreed plans. Don't start one without asking.
 
+- **A faster first scan.** Waiting for Itamar's answer since 29 December 2026. Smriti writes each small copy of a photo to the
+  drive in tiny pieces (`src/services/thumbnail.rs` in Itapit/photovault). Writing it in one go should be faster, most of all on
+  an external drive. How much isn't measured. It needs a change in Smriti and a new version of it here.
 - **A password on a site.** Lock the pages and photos before they are uploaded, so that the address alone isn't enough.
 - **"Try another look".** One button that makes the site again with the next best design, without naming templates.
 - **A printed book.** The same trip as a PDF for a photo book.
