@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --retry 3 -o "$tmp/places.zip" \
-  https://github.com/Itapit/photovault/releases/download/assets-v1/Smriti-Places.zip
+  https://github.com/Itapit/wayleaf/releases/download/assets-v1/Smriti-Places.zip
 echo "c095ec963276f1ddaa8d300ef9a7670d888a27f01b2b4e8ba7558ad414cdf81d  $tmp/places.zip" | sha256sum -c -
 # Git's shell on Windows comes without unzip.
 if command -v unzip >/dev/null; then
