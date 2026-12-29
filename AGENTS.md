@@ -24,8 +24,10 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
 
 ## How the owner works
 
-- Itamar decides what is worked on and when. The list in TODO.md changes only once Itamar has approved the whole change, apart
-  from ticking your own task.
+- Itamar decides what is worked on and when. Adding, reordering or changing upcoming tasks in TODO.md happens when
+  brainstorming with Itamar (with you or with Claude) and waits for Itamar's approval. When you finish a task Itamar gave
+  you, update TODO.md yourself in the same pull request: tick the task you finished (and any task on the list it completed),
+  or add a short note under "Done" if the task wasn't on the list yet.
 - Inside your task, decide every technical question yourself and write it in DECISIONS.md. Ask only where TODO.md says "Ask
   first", or when the choice is one of taste or of what the app is for.
 - One branch from `main` and one pull request per task, aimed at `main`. Never aim one at another pull request's branch:
@@ -71,8 +73,9 @@ On 28 December 2026 pull requests clashed with `main` five times. Each time it w
 have, and twice also big files that several of them changed at once.
 
 - Take a task only when no open pull request is on the same row of the table in TODO.md.
-- In TODO.md change only your own task. In DECISIONS.md change only the section your work belongs to, or add a new one beside
-  it, never at the end. Don't write a status list anywhere else: the ticks in TODO.md are the status.
+- In TODO.md change only the task you finished (or a short line under "Done" for a task that wasn't on the list). In
+  DECISIONS.md change only the section your work belongs to, or add a new one beside it, never at the end. Don't write a
+  status list anywhere else: the ticks in TODO.md are the status.
 - Put new code in a file of its own. `src/engine.rs`, `src/app.rs` and `ui/src/lib/api.ts` get only the few lines that connect
   it, next to what they belong with rather than at the end.
 - Don't tidy, rename or reformat what your task doesn't need.

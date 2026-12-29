@@ -16,7 +16,9 @@ Itamar's (see AGENTS.md).
 
 **How to work through it.** When Itamar says go without naming a task, it is the first one in the order that isn't ticked and has
 no open pull request or thread working on it. Read the code it names, check that what it says is still true, and make a short
-plan. Build it with tests, look at the result in a browser yourself, then open one pull request that also ticks the task here.
+plan. Build it with tests, look at the result in a browser yourself, then open one pull request that also ticks the finished task here
+(or adds a short note under "Done" if Itamar gave you a task that wasn't on the list). Adding, reordering or changing upcoming
+tasks happens when brainstorming with Itamar.
 
 **What can be worked on at the same time.** One task from each row, never two from the same row, because they change the same
 files. Add a new task to a row when you add it to the list. **Nothing runs beside 39**, which touches much of the code.
@@ -45,7 +47,9 @@ cd ui && npm run e2e
 
 Icons and no style or shape choices (PR 10), "Your photos" and the Windows folder window (11), Hebrew sites all the way (12),
 place names again and finer ones for Israel (13), the counts-only report (14), making a trip and adding photos (15), captions
-one at a time (16), and a polish of every page (17). What the review found in them is in tasks 1 and 4.
+one at a time (16), and a polish of every page (17). What the review found in them is in tasks 1 and 4. Since beta 2:
+Smriti's engine moved into this repository (task 39, PR 47), asset packs and models moved to this repository's releases (PRs 48
+and 49), and scanning, tests and GitHub Actions were sped up (task 38, PR 50).
 
 ## Now: what beta 2 brought up
 
@@ -69,6 +73,8 @@ both change it.
   nothing is read again or downloaded again.
 - `scripts/get_assets.sh` still downloads the place names from photovault's releases. Look for anything else that comes from
   there, and tell Itamar that photovault can't be deleted or made private until it has moved.
+- **Done for assets too:** PRs 48 and 49 moved all asset packs and models to this repository's releases (`assets-v1` and
+  `models-v1`), so Wayleaf no longer downloads anything from `Itapit/photovault`.
 - Bring AGENTS.md, DECISIONS.md and PROGRESS.md up to date where they say that Smriti lives elsewhere and is never edited.
 - **Check:** the engine's own tests run here too, without making the Test run much longer. A photo folder indexed before the
   change opens after it with its names, albums and trips. The Windows workflow passes, run by hand with the models.
@@ -85,7 +91,7 @@ isn't known: the Windows test passes, but only with `tests/data/phone.heic`, one
 - Photos that failed before must show without "Start fresh". If Smriti's code is at fault, fix it here, after task 39.
 - **Check:** the Windows test shows such a photo in the grid, large and on a trip's site, the right way up.
 
-### [ ] 38. A faster first scan
+### [x] 38. A faster first scan
 
 Itamar said yes on 29 December 2026. Smriti writes each small copy of a photo to the drive in tiny pieces
 (`services/thumbnail.rs` in the engine). Write it in one go, which should help most on an external drive.
@@ -93,6 +99,12 @@ Itamar said yes on 29 December 2026. Smriti writes each small copy of a photo to
 - After task 39, so the change is made in this repository.
 - **Check:** time a first scan of the same drawn photos before and after, on the exFAT drive in the Windows workflow, and
   write both numbers down. The small copies look the same as before.
+- **Done (PR 50):** wrapped the JPEG encoder output in a 64 KB `BufWriter` and flushed it in
+  `smriti/src/services/thumbnail.rs` (turning ~199k tiny writes for 10 photos into 28 writes for 20 photos, with identical JPEG
+  output), alongside single open JPEG decoding, single transaction schema creation and parallel sharpness scoring. Checked on
+  the Windows exFAT drive with full size drawn samples (PR 49 run `52527022664` vs PR 50 run `52567186467`): drawing and first
+  scan on `S:\` went from `49.0 s` to `26.7 s`, and a full first scan of the same photos ("Start fresh" and "Go back" on
+  `T:\`) went from `9.27 s` to `3.58 s`.
 
 ### [ ] 32. A folder that is one trip
 
