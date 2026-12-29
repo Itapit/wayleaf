@@ -114,7 +114,7 @@ Itamar said yes on 29 December 2026. Smriti writes each small copy of a photo to
   scan on `S:\` went from `49.0 s` to `26.7 s`, and a full first scan of the same photos ("Start fresh" and "Go back" on
   `T:\`) went from `9.27 s` to `3.58 s`.
 
-### [ ] 32. A folder that is one trip
+### [x] 32. A folder that is one trip
 
 A folder holding only one holiday finds no trip. `find` in `src/found.rs` looks for a home that the photos keep coming back to,
 and skips every photo when there is none, as in a single week.

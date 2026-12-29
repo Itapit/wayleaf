@@ -104,6 +104,7 @@ search on 27 December 2026; not a trademark search).
 - **A photo without a place is left out** unless its camera took one with a place on the trip that same day. So a camera that
   never knows where it is stays out. "Choose photos for this day" still shows its photos.
 - **Days with nothing on them aren't on the site**: no photos, words, ticket or recorded walk. The others keep their numbers.
+- **When a folder has no home**, close days across all cameras and unlocated photos are offered as trips, split at two empty days in a row. A stay of three or more weeks in one place (or three visits in a season) counts as home rather than a trip, and weeks with no locations at all are not guessed as one. Folders with a home behave exactly as before.
 
 ### What the person says about them
 

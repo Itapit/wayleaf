@@ -146,9 +146,14 @@ fn away(library: &Library, photos: Vec<Photo>) -> Vec<Photo> {
 
 /// Every photo the trip could show.
 pub fn material(library: &Library, trip: &Trip) -> Result<Vec<Photo>> {
-    let all = away(library, library.photos_between(trip.start, trip.end)?);
+    let all = library.photos_between(trip.start, trip.end)?;
     let Some(journey) = trip.journey.as_deref().and_then(|id| library.journey(id)) else {
-        return Ok(all);
+        return Ok(away(library, all));
+    };
+    let all = if journey.origin.is_some() {
+        away(library, all)
+    } else {
+        all
     };
     // On the days the found trip covers, only its own photos.
     let own: HashSet<i64> = journey.photo_ids.iter().copied().collect();
