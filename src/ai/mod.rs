@@ -9,6 +9,7 @@ mod names;
 pub mod run;
 mod said;
 mod spell;
+mod voice;
 
 use anyhow::{anyhow, Result};
 use serde::Serialize;

@@ -248,8 +248,19 @@ search on 27 December 2026; not a trademark search).
 - **A few captions a day.** One for every three photos and three at most, counting the person's own. Photos with named people
   go first, then a birthday or a feast, the trip's first and last photo, and favourites. Two of the same people within ten
   minutes never both get one. A photo with nothing of that has none, and "Write a caption" on the photo still makes one.
-- **The caption model writes captions only, not the days.** It gets one short question a photo, with who is in it, where they
-  stand, and what that day's other captions say.
+- **A smile for people with a name, the diary for the rest** (Itamar, 30 December 2026, after seeing four styles on the same
+  photos). With a name there is someone to tease a little: "Adam, treating the sand like it owes him money". Without one the
+  line is a page from the family's diary: "Two of us sat quiet in the boat as the sun went down". Left out were lines written
+  as a letter, weak without a name, and lines like a film title, which fell apart in Hebrew.
+- **Look, write, pick.** Asked for a caption with the photo in front of it, the model describes the photo, whatever tone it is
+  asked for. So it first says in a few sentences what is in each photo. From those it writes three lines for every photo of
+  that day in one go, without the pictures, and then picks the best of the three. Example lines work far better on a small
+  model than a description of the tone. This takes two to three times as long as the one plain question did.
+- **Nothing made up, as far as a model can.** The pick rules out lines that claim what a photo can't show, such as pain, taste
+  or talk. The diary is told this while writing too, or it makes up a whole day. A joke may say what nobody would take for a
+  fact. A small thing that isn't so can still get through, and every line can be changed or taken away.
+- **The caption model writes captions only, not the days.** What the person wrote about a day isn't given to it, because it
+  would bring in names and places that the rules then throw out.
 - **Every answer is checked, and no caption is better than a poor one.** Out goes one that names someone who isn't in the photo,
   nobody although someone is known, a town or country of the trip, any other name nobody gave, a relation such as "his father",
   or the same as another that day. It is asked twice more, then the photo stays bare.

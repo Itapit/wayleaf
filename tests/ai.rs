@@ -65,7 +65,7 @@ fn writer(app: &App, trip: &Value) -> Writer {
 
 /// Who the model was told is in the photo.
 fn told(prompt: &str) -> Option<String> {
-    let rest = prompt.split("People in it: ").nth(1)?;
+    let rest = prompt.split("n it: ").nth(1)?;
     Some(rest.split([' ', '.']).next()?.to_string())
 }
 
@@ -90,14 +90,22 @@ fn line(prompt: &str, n: usize) -> String {
 }
 
 struct Asked {
-    /// Every question about a photo.
-    captions: Mutex<Vec<String>>,
+    /// Every question with a photo.
+    looks: Mutex<Vec<String>>,
+    /// Every question for lines, about a day's photos together.
+    lines: Mutex<Vec<String>>,
+    /// How many photos those were about.
+    written: Mutex<usize>,
     translations: Mutex<usize>,
 }
 
 impl Asked {
     fn photos(&self) -> usize {
-        self.captions.lock().unwrap().len()
+        self.looks.lock().unwrap().len()
+    }
+
+    fn rounds(&self) -> usize {
+        self.lines.lock().unwrap().len()
     }
 }
 
@@ -109,13 +117,16 @@ fn in_hebrew(name: &str) -> Option<&'static str> {
     }
 }
 
-/// A stand-in for llama.cpp's server that remembers what it was asked.
+/// A stand-in for llama.cpp's server that remembers what it was asked. `caption`
+/// gets what was said about one photo, and how many it was asked for so far.
 async fn model(
     caption: impl Fn(&str, usize) -> String + Send + Sync + 'static,
     translate: impl Fn(&str, usize) -> String + Send + Sync + 'static,
 ) -> (Local, Arc<Asked>) {
     let asked = Arc::new(Asked {
-        captions: Mutex::default(),
+        looks: Mutex::default(),
+        lines: Mutex::default(),
+        written: Mutex::new(0),
         translations: Mutex::new(0),
     });
     let kept = asked.clone();
@@ -132,9 +143,18 @@ async fn model(
             }
             .to_string();
             let text = if picture.is_some() {
-                let mut all = kept.captions.lock().unwrap();
-                all.push(words.clone());
-                fns.0(&words, all.len())
+                kept.looks.lock().unwrap().push(words);
+                "Someone is by the sea.".into()
+            } else if words.contains("Write three lines for each photo") {
+                kept.lines.lock().unwrap().push(words.clone());
+                let mut n = kept.written.lock().unwrap();
+                let photos = words.lines().filter(|l| l.starts_with("Photo "));
+                let lines = photos.enumerate().map(|(i, photo)| {
+                    *n += 1;
+                    let line = fns.0(photo, *n);
+                    format!("{0}a. {line}\n{0}b. {line}\n", i + 1)
+                });
+                lines.collect()
             } else if let Some(name) = in_hebrew(words.lines().last().unwrap()) {
                 // A name alone, asked once for all the captions.
                 name.into()
@@ -223,15 +243,21 @@ async fn a_few_captions_a_day_with_the_right_names() {
             assert!(caption.starts_with(&name), "{caption}");
         }
     }
-    let asked = asked.captions.lock().unwrap().clone();
+    let looks = asked.looks.lock().unwrap().clone();
+    let asked = asked.lines.lock().unwrap().clone();
     assert!(
-        asked.iter().all(|q| !q.contains("Rina")),
+        looks.iter().chain(&asked).all(|q| !q.contains("Rina")),
         "a name of someone who isn't there"
     );
-    // The second one of a day is told what the first says.
-    assert!(asked
-        .iter()
-        .any(|q| q.contains("Already written for this day:")));
+    // People with a name are teased a little, and the rest is a diary.
+    for q in &asked {
+        let named = told(q).is_some();
+        assert_eq!(q.contains("with a warm smile"), named, "{q}");
+        assert_eq!(q.contains("travel diary"), !named, "{q}");
+    }
+    // A day's photos are written together, once for each of the two.
+    assert!(asked.len() <= 2 * after.days.len(), "{}", asked.len());
+    assert!(asked.iter().any(|q| q.contains("\nPhoto 2. ")));
     // A second run has nothing left to say, and doesn't wake the model.
     let again = writer(&app, &trip)
         .with_local(
@@ -264,7 +290,8 @@ async fn wrong_names_places_and_repeats_never_get_in() {
             0,
             "{wrong}"
         );
-        assert!(asked.photos() > 3, "it is asked again");
+        let days = load(&app, &trip).days.len();
+        assert!(asked.rounds() > days, "it is asked again");
         assert!(captions(&load(&app, &trip)).is_empty(), "{wrong}");
     }
     // The same words all over: once a day at most.
@@ -375,6 +402,17 @@ async fn one_photo_is_written_when_asked() {
         let (pen, asked) = model(new, |_, _| unreachable!()).await;
         assert_eq!(write(&single, pen).await.unwrap(), 1);
         assert_eq!(asked.photos(), 1);
+        // It is told what that day says already.
+        let day = load(&app, &trip).days.into_iter().find(|d| {
+            let mut ids = d.photos.iter().map(|p| p.photo.id);
+            ids.any(|id| id == target)
+        });
+        let mut others = day.unwrap().photos;
+        others.retain(|p| p.photo.id != target && !p.caption.is_empty());
+        let question = asked.lines.lock().unwrap()[0].clone();
+        for p in others {
+            assert!(question.contains(&format!("- {}\n", p.caption)));
+        }
         assert!(captions(&load(&app, &trip))[&target].ends_with(does));
     }
     let after = captions(&load(&app, &trip));
@@ -387,7 +425,7 @@ async fn one_photo_is_written_when_asked() {
     let (pen, asked) = model(|_, _| ":[{".into(), |_, _| unreachable!()).await;
     let error = write(&single, pen).await.unwrap_err();
     assert!(error.to_string().contains("no good caption"), "{error}");
-    assert_eq!(asked.photos(), 3);
+    assert_eq!((asked.photos(), asked.rounds()), (1, 3));
     assert_eq!(captions(&load(&app, &trip)), after);
 
     // One's own caption can't be replaced this way, and places and times
@@ -429,13 +467,13 @@ async fn writing_everything_again_goes_on_after_a_stop() {
     again.rewrite = true;
     let job = Handle::quiet();
     let cancel = job.cancel.clone();
-    let stop_after_two = move |q: &str, n| {
-        if n == 2 {
+    let stop_in_the_first_day = move |q: &str, n| {
+        if n == 1 {
             cancel.store(true, Ordering::Relaxed);
         }
         line(q, n + 4)
     };
-    let (pen, _) = model(stop_after_two, |_, _| unreachable!()).await;
+    let (pen, _) = model(stop_in_the_first_day, |_, _| unreachable!()).await;
     let library = app.library().unwrap();
     let ended = again
         .with_local(&library, async || Ok(pen), async || panic!(), &job)
@@ -443,12 +481,14 @@ async fn writing_everything_again_goes_on_after_a_stop() {
     assert!(ended.is_err());
     let half = captions(&load(&app, &trip));
     let new = |now: &BTreeMap<i64, String>| now.iter().filter(|(id, c)| first[id] != **c).count();
-    assert_eq!((half.len(), new(&half)), (total, 2));
+    let done = new(&half);
+    assert_eq!(half.len(), total);
+    assert!(done > 0 && done < total, "{done} of {total}");
 
     let (pen, asked) = model(|q, n| line(q, n + 6), |_, _| unreachable!()).await;
     write(&again, pen).await.unwrap();
     let after = captions(&load(&app, &trip));
-    assert_eq!(asked.photos(), total - 2);
+    assert_eq!(asked.photos(), total - done);
     assert_eq!(after.len(), total);
     for (id, caption) in half.iter().filter(|(id, c)| first[id] != **c) {
         assert_eq!(&after[id], caption, "written again twice");
@@ -528,7 +568,7 @@ async fn hebrew_goes_by_way_of_english_and_keeps_names() {
         )
         .await
         .unwrap();
-    assert!(asked.captions.lock().unwrap()[0].contains("in English"));
+    assert!(asked.lines.lock().unwrap()[0].contains("in English"));
     let tried = *translated.translations.lock().unwrap();
     assert_eq!(n, tried - 2);
     let after = load(&app, &trip);
@@ -559,12 +599,12 @@ async fn stopping_halfway_keeps_hebrew_progress_across_both_phases() {
     };
     assert!(total >= 4, "{total}");
 
-    // Run 1: stop after 2 photos are captioned in English.
+    // Run 1: stop while the first day is captioned in English.
     let job1 = Handle::quiet();
     let cancel1 = job1.cancel.clone();
     let (pen1, asked1) = model(
         move |q, n| {
-            if n == 2 {
+            if n == 1 {
                 cancel1.store(true, Ordering::Relaxed);
             }
             line(q, n)
@@ -584,14 +624,15 @@ async fn stopping_halfway_keeps_hebrew_progress_across_both_phases() {
         .await
         .unwrap_err();
     assert!(err.to_string().contains("Stopped"), "{err}");
-    assert_eq!(asked1.photos(), 2);
+    let drafted = *asked1.written.lock().unwrap();
+    assert!(drafted < total, "{drafted} of {total}");
     assert!(drafts_file.exists(), "finished English drafts are kept");
 
-    // Run 2: carry on without asking about those 2 again, then stop after 2
+    // Run 2: carry on without asking about those again, then stop after 2
     // translations.
     let job2 = Handle::quiet();
     let cancel2 = job2.cancel.clone();
-    let (pen2, asked2) = model(|q, n| line(q, n + 2), |_, _| unreachable!()).await;
+    let (pen2, asked2) = model(move |q, n| line(q, n + drafted), |_, _| unreachable!()).await;
     let (tongue2, translated2) = model(
         |_, _| unreachable!(),
         move |q, n| {
@@ -607,7 +648,7 @@ async fn stopping_halfway_keeps_hebrew_progress_across_both_phases() {
         .await
         .unwrap_err();
     assert!(err.to_string().contains("Stopped"), "{err}");
-    assert_eq!(asked2.photos(), total - 2);
+    assert_eq!(asked2.photos() + asked1.photos(), total);
     assert_eq!(*translated2.translations.lock().unwrap(), 2);
     assert_eq!(captions(&load(&app, &trip)).len(), 2);
     assert!(drafts_file.exists(), "the other English drafts stay");

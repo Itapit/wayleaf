@@ -27,16 +27,21 @@ asked = Path("asked")
 
 def answer(content):
     if isinstance(content, str):
+        photos = re.findall(r"^Photo (\d+)\. (?:In it: (\w+))?", content, re.M)
+        if photos:
+            return "\n".join(f"{i}a. {caption(who)}" for i, who in photos)
         line = content.strip().splitlines()[-1]
         for english, hebrew in WHAT:
             if english in line:
                 return f"ילדה אחת {hebrew}"
         return "דנה"
-    words = next(c["text"] for c in content if c["type"] == "text")
+    return "Someone is by the sea."
+
+
+def caption(who):
     n = int(asked.read_text()) if asked.exists() else 0
     asked.write_text(str(n + 1))
-    who = re.search(r"People in it: (\w+)", words)
-    return f"{who.group(1) if who else 'A small girl'} {WHAT[n % len(WHAT)][0]}"
+    return f"{who or 'A small girl'} {WHAT[n % len(WHAT)][0]}"
 
 
 class Handler(BaseHTTPRequestHandler):
