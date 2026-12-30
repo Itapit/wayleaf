@@ -44,10 +44,10 @@ test("a choice says when Wayleaf does it better now, and when it was stopped", a
   db.exec("INSERT INTO face_clusters (name, face_count, photo_count, is_user_named) VALUES ('Dana', 1, 1, 1)");
   db.close();
   await page.goto(`${app.address}/photos`);
-  await page.getByText("Wayleaf has learned to do this better").waitFor();
+  await page.getByText("Wayleaf does this better now").waitFor();
   await shot("photos");
   await page.getByRole("button", { name: "Read all photos again" }).click();
-  await page.getByText("Wayleaf has learned to do this better").waitFor({ state: "detached" });
+  await page.getByText("Wayleaf does this better now").waitFor({ state: "detached" });
   await settled();
   assert.equal(names(), 1);
 });

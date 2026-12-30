@@ -169,7 +169,7 @@
     <input bind:this={fileInput} type="file" multiple accept={PHOTO_ACCEPT} class="sr" onchange={onPick} />
     <Icon name="photo" size={28} />
     <p>Drop photos here, or choose files from your computer.</p>
-    <p class="quiet note">New photos are copied into your photo folder by year and month. Nothing already there is overwritten.</p>
+    <p class="quiet note">They are copied into your photo folder. Nothing there is overwritten.</p>
     <button type="button" class="button" disabled={reading || committing} onclick={() => fileInput?.click()}>
       <Icon name="plus" size={18} />Choose files
     </button>

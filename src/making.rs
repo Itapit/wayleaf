@@ -388,6 +388,14 @@ impl App {
         if !self.trips.folder(&entry.trip).is_ok_and(there) {
             return Can::Never;
         }
+        // Its photos are in another folder: it goes on when that is open.
+        if self
+            .trips
+            .load(&entry.trip)
+            .is_ok_and(|trip| self.is_elsewhere(&trip))
+        {
+            return Can::Wait;
+        }
         let trip = match self.current_trip(&entry.trip) {
             Ok(trip) => trip,
             Err(e) => {

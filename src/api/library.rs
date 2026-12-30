@@ -299,7 +299,7 @@ async fn found(State(app): State<App>) -> Answer<Json<Vec<Found>>> {
     let settled = !app.jobs.busy();
     let jobs = app.jobs.list().last().map_or(0, |j| j.id);
     let found = blocking(move || {
-        let made = app.trips.all();
+        let made = app.own_trips();
         let mut found = found_in(&library, settled.then_some(jobs));
         let trips = library.journeys();
         let nots = library.answers.not_trips(&library.dated(), &trips)?;

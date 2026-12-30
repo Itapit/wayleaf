@@ -126,6 +126,7 @@ impl App {
             old.close();
         }
         self.change_settings(|s| s.set_library(root))?;
+        self.claim_trips(&library);
         self.jobs.send(Event::Library);
         Ok(library)
     }
@@ -138,6 +139,7 @@ impl App {
         match Library::open(&root, &self.not_photos(&root)) {
             Ok(library) => {
                 library.answers.keep_in(self.paths.answers());
+                self.claim_trips(&library);
                 *self.library.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(library))
             }
             Err(e) => tracing::warn!("last time's photo folder isn't open: {e:#}"),
@@ -224,9 +226,9 @@ impl App {
             // Also after a stop: what was read so far is back in its trips.
             let (own, lib) = (app.clone(), library.clone());
             tokio::task::spawn_blocking(move || {
+                own.claim_trips(&lib);
                 if own
-                    .trips
-                    .all()
+                    .own_trips()
                     .iter()
                     .any(|t| t.photos().any(|p| p.missing))
                 {
@@ -344,6 +346,7 @@ impl App {
             .take()
             .ok_or_else(|| anyhow!("Choose your photo folder first"))?;
         let (root, revision) = (library.root.clone(), library.revision());
+        let folder = library.folder().id;
         // A page may still be getting a picture from it.
         let mut tries = 0;
         loop {
@@ -366,6 +369,8 @@ impl App {
         let library = Arc::new(Library::open(&root, &self.not_photos(&root))?);
         library.answers.keep_in(self.paths.answers());
         library.count_on_from(revision)?;
+        // Another index of the same folder.
+        library.set_meta(crate::trips::folder::FOLDER_KEY, &folder)?;
         *open = Some(library.clone());
         drop(open);
         if worked.is_ok() {
@@ -460,7 +465,8 @@ impl App {
     /// Update stored photo places and auto-written titles on existing trips,
     /// leaving words the person wrote untouched.
     pub fn refresh_trips(&self, library: &Library) {
-        for trip in self.trips.all() {
+        self.claim_trips(library);
+        for trip in self.trips_in(library) {
             let id = trip.id.clone();
             let mut fresh = trip.clone();
             let places = |t: &Trip| -> Vec<_> {

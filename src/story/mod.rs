@@ -52,6 +52,7 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
         }
         let today = chrono::Local::now().date_naive();
         return Ok(Trip {
+            folder: Some(library.folder()),
             id: String::new(),
             rev: 0,
             made: Utc::now(),
@@ -95,6 +96,7 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
         From::Named(_) => unreachable!(),
     };
     let mut trip = Trip {
+        folder: Some(library.folder()),
         id: String::new(),
         rev: 0,
         made: Utc::now(),

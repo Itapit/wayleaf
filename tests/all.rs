@@ -7,6 +7,7 @@ mod ai;
 mod albums;
 mod dates;
 mod engine;
+mod folders;
 mod found;
 mod gallery;
 mod heic;

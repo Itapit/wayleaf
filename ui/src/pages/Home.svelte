@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ask, type Trip } from "../lib/api";
+  import { ask, type Elsewhere, type Trip } from "../lib/api";
   import { app, libraryJob, link, photo } from "../lib/app.svelte";
   import { count, dates } from "../lib/words";
   import Dialog from "../parts/Dialog.svelte";
@@ -12,6 +12,19 @@
   const made = $derived(app.trips ?? []);
   // What changed in a trip while it was open.
   if (app.trips) void app.attempt(() => app.lists());
+
+  // Trips of other photo folders come back when those are opened.
+  let elsewhere = $state<Elsewhere[]>([]);
+  $effect(() => {
+    void app.trips;
+    ask<Elsewhere[]>("trips/elsewhere").then((now) => (elsewhere = now), () => {});
+  });
+  let opening = $state(false);
+  async function open(path: string) {
+    opening = true;
+    if (await app.attempt(() => ask("library", { path }))) await app.refresh();
+    opening = false;
+  }
 
   let making = $state<string | null>(null);
   let creating = $state<{ mode: "name" | "dates"; title: string; start: string; end: string } | null>(null);
@@ -89,8 +102,22 @@
   <FoundTrips {making} make={(journey) => make({ journey })} />
   {#if app.found && !app.found.length && !scan}
     <p class="quiet empty">
-      No trips found yet. Wayleaf finds a trip when photos with a place were taken away from where most of your photos are.
+      No trips found in these photos yet.
     </p>
+  {/if}
+  {#if elsewhere.length}
+    <section class="elsewhere">
+      <h2>In other photo folders</h2>
+      <ul>
+        {#each elsewhere as there (there.path)}
+          <li>
+            <Icon name="folder" />
+            <span><bdi>{there.path}</bdi><span class="quiet">{count(there.trips, "trip")}</span></span>
+            <button class="button" aria-label="Open {there.path}" disabled={opening || !!scan} onclick={() => open(there.path)}>Open</button>
+          </li>
+        {/each}
+      </ul>
+    </section>
   {/if}
 </main>
 
@@ -106,13 +133,13 @@
           <span class="label">Trip name</span>
           <input class="field" type="text" dir="auto" maxlength="120" placeholder="Summer in the Galilee" bind:value={creating.title} />
         </label>
-        <p class="quiet hint">Then choose photos already in Wayleaf, or add new ones.</p>
+        <p class="quiet hint">Then choose its photos.</p>
       {:else}
         <div class="dates">
           <label><span class="label">First day</span><input class="field" type="date" bind:value={creating.start} /></label>
           <label><span class="label">Last day</span><input class="field" type="date" bind:value={creating.end} min={creating.start} /></label>
         </div>
-        <p class="quiet hint">Wayleaf will choose the best photos from those days.</p>
+        <p class="quiet hint">With the best photos from those days.</p>
       {/if}
     </form>
     {#snippet foot()}
@@ -254,6 +281,32 @@
   .hint {
     margin-top: 0.65rem;
     font-size: 0.9rem;
+  }
+  .elsewhere {
+    margin-top: 3rem;
+  }
+  .elsewhere h2 {
+    margin-bottom: 0.75rem;
+    font-size: 1.25rem;
+  }
+  .elsewhere ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
+    gap: 0.75rem;
+  }
+  .elsewhere li {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  .elsewhere li > span {
+    flex: 1;
+    display: grid;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .empty {
     max-width: 36rem;

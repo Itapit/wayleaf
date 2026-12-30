@@ -6,6 +6,8 @@
   import Icon from "../parts/Icon.svelte";
   import Working from "../parts/Working.svelte";
 
+  /** Fewer photos than this are read before anyone has read a warning. */
+  const MANY = 2000;
   const lib = $derived(app.state?.library ?? null);
   const work = $derived(libraryJob());
   let picking = $state(false);
@@ -32,8 +34,10 @@
     if (!work && lib) void ask<FacesState>("library/faces").then((f) => (faces = f), () => {});
   });
 
-  async function run(path: string, body: object = {}) {
-    await app.attempt(() => ask(path, body));
+  /** `long` is what it can take with many photos. */
+  async function run(path: string, body: object = {}, long?: string) {
+    const began = await app.attempt(async () => (await ask(path, body), true));
+    if (began && long && lib && lib.photos > MANY) app.say(`This can take ${long}. You can use Wayleaf meanwhile, or stop and carry on later.`);
   }
 
   async function change(path: string, body: object) {
@@ -89,8 +93,29 @@
 {#if lib}
   <main>
     <a class="button bare up" href="/settings" {@attach link}><Icon name="back" size={18} />Settings</a>
-    <h1>Your photos</h1>
-    <p class="folder quiet"><Icon name="folder" size={18} /><bdi>{lib.root}</bdi></p>
+    <header>
+      <div>
+        <h1>Your photos</h1>
+        <p class="folder quiet"><Icon name="folder" size={18} /><bdi>{lib.root}</bdi></p>
+      </div>
+      <div class="actions">
+        {#if app.state?.native_picker}
+          <a class="button bare" href="/folder" {@attach link}>Browse here instead</a>
+          <button class="button" disabled={busy} onclick={chooseNative}>
+            <Icon name="folder" size={18} />{picking ? "Waiting for folder window" : "Choose another folder"}
+          </button>
+        {:else}
+          <a class="button" href="/folder" {@attach link}><Icon name="folder" size={18} />Choose another folder</a>
+        {/if}
+        <button class="button main" disabled={busy} onclick={() => run("library/scan")}>
+          <Icon name="refresh" size={18} />Look for new photos
+        </button>
+      </div>
+    </header>
+
+    {#if work}
+      <div class="progress"><Working job={work} /></div>
+    {/if}
 
     <dl class="stats">
       <div>
@@ -111,173 +136,116 @@
       </div>
     </dl>
 
-    {#if work}
-      <div class="progress"><Working job={work} /></div>
-    {/if}
-
-    <section>
-      <div class="item">
-        <div>
-          <h3>Look for new photos</h3>
-          <p class="quiet">Checks this folder for newly added photos and reads their details. Usually takes a few seconds.</p>
-        </div>
-        <button class="button main" disabled={busy} onclick={() => run("library/scan")}>
-          <Icon name="refresh" size={18} />Look for new photos
-        </button>
-      </div>
-    </section>
-
     <section aria-labelledby="again">
-      <h2 id="again" class="group">Read photos again</h2>
-      <p class="quiet">
-        Worth doing now and then, when Wayleaf has got better. People you named, favourites and your trips stay as they are,
-        and you can stop at any time.
-      </p>
-
-      <div class="item">
-        <div>
+      <h2 id="again">Read photos again</h2>
+      <ul class="cards">
+        <li>
+          <Icon name="photo" />
           <h3>Dates and places</h3>
-          <p class="quiet">
-            Reads the date, camera and location from {lib.photos === 1 ? "your photo" : `all ${count(lib.photos, "photo")}`} again.
-            May take a few minutes for a large library.
-          </p>
+          <p class="quiet">From every photo.</p>
           {@render news("details")}
-        </div>
-        <button class="button" disabled={busy} onclick={() => run("library/reread")}>
-          {step("details")?.unfinished ? "Carry on" : "Read all photos again"}
-        </button>
-      </div>
-
-      <div class="item">
-        <div>
-          <h3>Place names only</h3>
-          <p class="quiet">Finds the town and country for each photo's location again. Usually takes a few seconds.</p>
-        </div>
-        <button class="button" disabled={busy} onclick={() => run("library/places")}>Name places again</button>
-      </div>
-
-      <div class="item">
-        <div>
-          <h3>What the photos show</h3>
-          <p class="quiet">
-            Looks at every photo again for beaches, mountains, sunsets and more, on this computer. About an hour for 20,000 photos, depending on the computer.
-          </p>
-          {@render news("look")}
-        </div>
-        {#if again && !again.can_look}
-          <a class="button" href="/settings" {@attach link}>Get it in Settings</a>
-        {:else}
-          <button class="button" disabled={busy} onclick={() => run("library/look")}>
-            {step("look")?.unfinished ? "Carry on" : "Look at all photos again"}
+          <button class="button" aria-label="Read all photos again" disabled={busy} onclick={() => run("library/reread", {}, "a few minutes")}>
+            {step("details")?.unfinished ? "Carry on" : "Read again"}
           </button>
-        {/if}
-      </div>
-
-      <div class="item">
-        <div>
+        </li>
+        <li>
+          <Icon name="pin" />
+          <h3>Place names</h3>
+          <p class="quiet">Towns and countries only.</p>
+          <button class="button" aria-label="Name places again" disabled={busy} onclick={() => run("library/places")}>Name again</button>
+        </li>
+        <li>
+          <Icon name="eye" />
+          <h3>What photos show</h3>
+          <p class="quiet">Beaches, mountains, sunsets.</p>
+          {@render news("look")}
+          {#if again && !again.can_look}
+            <a class="button" href="/settings" {@attach link}>Get it in Settings</a>
+          {:else}
+            <button class="button" aria-label="Look at all photos again" disabled={busy} onclick={() => run("library/look", {}, "about an hour")}>
+              {step("look")?.unfinished ? "Carry on" : "Look again"}
+            </button>
+          {/if}
+        </li>
+        <li>
+          <Icon name="people" />
           <h3>Faces</h3>
           <p class="quiet">
-            Looks for faces and groups them into people you can name, on this computer. Names and answers stay when you look
-            again. It can take hours for a large library.
-            {#if faces && !faces.installed}Needs a download of {megabytes(faces.bytes)}, once.{/if}
+            {#if faces && !faces.installed}
+              Downloads {megabytes(faces.bytes)} once.
+            {:else if faces?.looked && faces.left}
+              {count(faces.left, "photo")} still to look at.
+            {:else}
+              The names you gave stay.
+            {/if}
           </p>
-          {#if faces?.looked && faces.left}<p class="quiet">{count(faces.left, "photo")} still to look at.</p>{/if}
           {@render news("faces")}
-        </div>
-        <div class="folder-actions">
-          {#if !faces?.looked || faces.left || step("faces")?.unfinished}
-            <button class="button" disabled={busy} onclick={() => run("library/faces", { again: false })}>
-              {faces?.looked ? "Carry on" : "Find faces"}
-            </button>
-          {/if}
-          {#if faces?.looked && !step("faces")?.unfinished}
-            <button class="button" disabled={busy} onclick={() => run("library/faces", { again: true })}>
-              Look for faces again
-            </button>
-          {/if}
-        </div>
-      </div>
-
-      <div class="item">
-        <div>
-          <h3>Start fresh</h3>
-          <p class="quiet">
-            Forgets everything Wayleaf knows about your photos and reads them all from the beginning. Your photos and trips stay,
-            and you can go back.
-          </p>
-        </div>
-        <button class="button" disabled={busy || !again} onclick={() => (asking = "fresh")}>Start fresh</button>
-      </div>
-
-      {#if again?.kept}
-        <div class="item">
-          <div>
-            <h3>Go back</h3>
-            <p class="quiet">
-              Wayleaf kept what it knew before{again.kept.at ? `, up to ${moment(again.kept.at)}` : ""}. Going back brings that in
-              again, with its names, favourites and albums.
-            </p>
+          <div class="actions">
+            {#if !faces?.looked || faces.left || step("faces")?.unfinished}
+              <button class="button" disabled={busy} onclick={() => run("library/faces", { again: false }, "hours")}>
+                {faces?.looked ? "Carry on" : "Find faces"}
+              </button>
+            {/if}
+            {#if faces?.looked && !step("faces")?.unfinished}
+              <button class="button" aria-label="Look for faces again" disabled={busy} onclick={() => run("library/faces", { again: true }, "hours")}>
+                Look again
+              </button>
+            {/if}
           </div>
-          <button class="button" disabled={busy} onclick={() => (asking = "back")}>Go back</button>
-        </div>
-      {/if}
+        </li>
+      </ul>
     </section>
 
-    <section aria-labelledby="folder">
-      <h2 id="folder" class="group">Your folder</h2>
-      <div class="item">
-        <div>
-          <h3>Choose another folder</h3>
-          <p class="quiet">Open a different photo folder. Your trips stay where they are.</p>
-        </div>
-        {#if app.state?.native_picker}
-          <div class="folder-actions">
-            <button class="button" disabled={busy} onclick={chooseNative}>
-              <Icon name="folder" size={18} />{picking ? "Waiting for folder window" : "Choose a folder"}
-            </button>
-            <a class="button bare" href="/folder" {@attach link}>Browse here instead</a>
-          </div>
-        {:else}
-          <a class="button" href="/folder" {@attach link}><Icon name="folder" size={18} />Choose another folder</a>
+    <section aria-labelledby="more">
+      <h2 id="more">More</h2>
+      <ul class="cards">
+        <li>
+          <Icon name="refresh" />
+          <h3>From the beginning</h3>
+          <p class="quiet">Reads everything as if new.</p>
+          <button class="button" disabled={busy || !again} onclick={() => (asking = "fresh")}>Start fresh</button>
+        </li>
+        {#if again?.kept}
+          <li>
+            <Icon name="undo" />
+            <h3>Before the fresh start</h3>
+            <p class="quiet">{again.kept.at ? `Kept from ${moment(again.kept.at)}.` : "Still kept."}</p>
+            <button class="button" disabled={busy} onclick={() => (asking = "back")}>Go back</button>
+          </li>
         {/if}
-      </div>
-
-      <div class="item">
-        <div>
-          <h3>Copy a report</h3>
-          <p class="quiet">
-            Copies counts of your photos, files that could not be opened, step times and found trips. No names, places,
-            dates, paths or pictures are included.
-          </p>
-        </div>
-        <button class="button" disabled={loadingReport} onclick={copyReport}>
-          {#if copyState === "copied"}
-            <Icon name="check" size={18} />Copied
-          {:else if loadingReport}
-            Preparing report
-          {:else}
-            Copy a report
-          {/if}
-        </button>
-        {#if reportText !== null}
-          <div class="report-box">
-            <div class="report-bar">
-              <span class="quiet">{copyState === "copied" ? "Copied to clipboard. Counts only." : "Counts only."}</span>
-              <button class="button bare" onclick={() => (reportText = null)}>Hide</button>
-            </div>
-            <pre class="report-text">{reportText}</pre>
+        <li>
+          <Icon name="info" />
+          <h3>Report</h3>
+          <p class="quiet">Counts only, to help fix things.</p>
+          <button class="button" disabled={loadingReport} onclick={copyReport}>
+            {#if copyState === "copied"}
+              <Icon name="check" size={18} />Copied
+            {:else if loadingReport}
+              Preparing report
+            {:else}
+              Copy a report
+            {/if}
+          </button>
+        </li>
+      </ul>
+      {#if reportText !== null}
+        <div class="report-box">
+          <div class="report-bar">
+            <span class="quiet">{copyState === "copied" ? "Copied to clipboard. Counts only." : "Counts only."}</span>
+            <button class="button bare" onclick={() => (reportText = null)}>Hide</button>
           </div>
-        {/if}
-      </div>
+          <pre class="report-text">{reportText}</pre>
+        </div>
+      {/if}
     </section>
   </main>
 {/if}
 
 {#snippet news(id: string)}
   {#if step(id)?.unfinished}
-    <p class="news">This was stopped before the end. It carries on where it was.</p>
+    <p class="news">Stopped before the end.</p>
   {:else if step(id)?.outdated}
-    <p class="news">Wayleaf has learned to do this better since your photos were last read.</p>
+    <p class="news">Wayleaf does this better now.</p>
   {/if}
 {/snippet}
 
@@ -328,11 +296,17 @@
 
 <style>
   main {
-    max-width: 60rem;
     padding: 1.25rem var(--gap) 5rem;
   }
   .up {
     margin: 0 0 0.4rem -1.1rem;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem;
   }
   h1 {
     font-size: 2rem;
@@ -344,24 +318,30 @@
     margin-top: 0.4rem;
     overflow-wrap: anywhere;
   }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
   .stats {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.55fr);
-    gap: 0.75rem;
-    margin-top: 1.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    margin: 1.5rem 0 0;
+    padding: 1.1rem 0;
+    border-radius: 16px;
+    background: var(--panel);
   }
   .stats div {
-    padding: 0.9rem 1rem;
-    border-radius: 14px;
-    background: var(--panel);
+    padding: 0.35rem 1.4rem;
   }
   dt {
     color: var(--quiet);
     font-size: 0.875rem;
   }
   dd {
-    margin: 0.25rem 0 0;
-    font-size: 1.15rem;
+    margin: 0.1rem 0 0;
+    font-size: 1.3rem;
     font-weight: 500;
     white-space: nowrap;
   }
@@ -369,35 +349,41 @@
     margin-top: 1.25rem;
   }
   section {
-    margin-top: 2.5rem;
+    margin-top: 2.25rem;
   }
-  .item {
+  h2 {
+    margin-bottom: 0.9rem;
+    font-size: 1.25rem;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(15.5rem, 100%), 1fr));
+    gap: 0.9rem;
+  }
+  .cards li {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem 1.25rem;
-    padding: 1.25rem 0;
-    border-top: 1px solid var(--line);
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 16px;
   }
-  .item > div:first-child {
-    flex: 1 1 18rem;
+  .cards li > :global(svg) {
+    margin-bottom: 0.8rem;
+    color: var(--leaf);
+  }
+  .cards li > :last-child {
+    margin-top: auto;
+  }
+  .cards li > :nth-last-child(2) {
+    margin-bottom: 1.1rem;
   }
   h3 {
-    font-size: 1.05rem;
     margin-bottom: 0.2rem;
-  }
-  .group {
-    font-size: 1.35rem;
-    margin-bottom: 0.4rem;
-  }
-  .group + .quiet {
-    margin-bottom: 1.25rem;
-  }
-  .group + .item {
-    margin-top: 0.9rem;
+    font-size: 1.05rem;
   }
   .news {
-    margin-top: 0.4rem;
+    margin-top: 0.35rem;
     color: var(--leaf-strong);
     font-weight: 500;
   }
@@ -414,14 +400,8 @@
     background: var(--warn-soft);
     color: var(--warn);
   }
-  .folder-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-  }
   .report-box {
-    flex: 1 0 100%;
+    margin-top: 0.9rem;
     padding: 0.85rem 1rem;
     border-radius: 14px;
     background: var(--panel);
@@ -444,7 +424,31 @@
   }
   @media (max-width: 40rem) {
     .stats {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: 1fr 1fr;
+    }
+    .cards {
+      gap: 0.6rem;
+    }
+    /* A row for each: the name and what it is, and its button beside them. */
+    .cards li {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0 0.9rem;
+      align-items: center;
+      padding: 0.9rem 1rem;
+    }
+    .cards li > :global(svg) {
+      display: none;
+    }
+    .cards li > :global(*) {
+      grid-column: 1;
+    }
+    .cards li > :last-child {
+      grid-area: 1 / 2 / span 3;
+      margin: 0;
+    }
+    .cards li > :nth-last-child(2) {
+      margin-bottom: 0;
     }
   }
 </style>

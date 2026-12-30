@@ -281,43 +281,31 @@ fn short_stay_homes(shots: &[Shot]) -> Option<Homes> {
     (!places.is_empty()).then(|| Homes::fixed(places))
 }
 
-fn is_folder_trip(own: &[&Shot]) -> bool {
-    if own.len() < FEW_PHOTOS {
-        return false;
-    }
-    if !own.iter().any(|s| s.at.is_some()) {
-        let span = own.last().unwrap().day() - own[0].day() + 1;
-        if span >= SHORT_HOME_DAYS {
-            return false;
-        }
-    }
-    true
-}
-
 /// When a folder has no home, group close days across all cameras and unlocated photos.
+///
+/// Without a single place, a holiday and a birthday at home look the same. So
+/// those count only in a folder that holds nearly nothing else: one stretch of
+/// photos, or stretches of several days each. A folder of years is neither.
 fn find_without_home(shots: &[Shot]) -> Vec<Journey> {
-    if shots.is_empty() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let mut own: Vec<&Shot> = vec![&shots[0]];
-    for s in &shots[1..] {
-        if s.day() - own.last().unwrap().day() <= STEP_DAYS {
-            own.push(s);
-        } else {
-            if is_folder_trip(&own) {
-                if let Some(j) = told(&own, None) {
-                    out.push(j);
-                }
-            }
-            own = vec![s];
-        }
-    }
-    if is_folder_trip(&own) {
-        if let Some(j) = told(&own, None) {
-            out.push(j);
-        }
-    }
+    let all: Vec<&Shot> = shots.iter().collect();
+    let stretches: Vec<&[&Shot]> = all
+        .chunk_by(|a, b| b.day() - a.day() <= STEP_DAYS)
+        .filter(|own| own.len() >= FEW_PHOTOS)
+        .collect();
+    let nearly_all = |photos: usize| photos * 5 >= shots.len() * 4;
+    let several_days = |own: &[&Shot]| own.chunk_by(|a, b| a.day() == b.day()).count() >= 3;
+    let holidays = stretches.iter().filter(|own| several_days(own));
+    let only_holidays = nearly_all(holidays.map(|own| own.len()).sum());
+    let mut out: Vec<Journey> = stretches
+        .into_iter()
+        .filter(|own| {
+            let span = own[own.len() - 1].day() - own[0].day() + 1;
+            own.iter().any(|s| s.at.is_some())
+                || (span < SHORT_HOME_DAYS
+                    && (nearly_all(own.len()) || (only_holidays && several_days(own))))
+        })
+        .filter_map(|own| told(own, None))
+        .collect();
     out.sort_by(|a, b| b.start.cmp(&a.start).then(a.id.cmp(&b.id)));
     out
 }

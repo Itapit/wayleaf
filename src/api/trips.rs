@@ -1,8 +1,9 @@
 //! Making and editing trips.
 
 use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::header;
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete as http_delete, get, post, put};
 use axum::{Json, Router};
@@ -10,7 +11,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::{blocking, Answer};
+use super::{blocking, Answer, ApiError};
 use crate::app::App;
 use crate::engine::Photo;
 use crate::gpx;
@@ -18,11 +19,13 @@ use crate::import::{self, FolderLayout, StagedFile};
 use crate::jobs::{Event, Job};
 use crate::story::{self, layout, From};
 use crate::trips::edit::Edit;
+use crate::trips::folder::Elsewhere;
 use crate::trips::{files, Built, Style, Track, Trip};
 
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/trips", get(all).post(make))
+        .route("/trips/elsewhere", get(elsewhere))
         .route("/trips/{id}", get(one).put(save).delete(delete))
         .route("/trips/{id}/restore", post(restore))
         .route("/trips/{id}/dates", post(dates))
@@ -97,8 +100,39 @@ impl Card {
 
 async fn all(State(app): State<App>) -> Answer<Json<Vec<Card>>> {
     Ok(Json(
-        blocking(move || Ok(app.trips.all().into_iter().map(Card::of).collect())).await?,
+        blocking(move || Ok(app.own_trips().into_iter().map(Card::of).collect())).await?,
     ))
+}
+
+/// The photo folders that aren't open and have trips.
+async fn elsewhere(State(app): State<App>) -> Answer<Json<Vec<Elsewhere>>> {
+    Ok(Json(blocking(move || Ok(app.trips_elsewhere())).await?))
+}
+
+/// A page left open from before the photo folder was changed must not touch a
+/// trip of the other one: every photo in it would be taken for missing.
+pub async fn only_of_this_folder(State(app): State<App>, ask: Request, next: Next) -> Response {
+    let mut parts = ask.uri().path().split('/').skip_while(|p| *p != "trips");
+    let id = parts.nth(1).unwrap_or_default().to_string();
+    if !id.is_empty() {
+        let other = blocking(move || {
+            Ok(app
+                .trips
+                .load(&id)
+                .ok()
+                .filter(|trip| app.is_elsewhere(trip))
+                .and_then(|trip| trip.folder))
+        })
+        .await;
+        if let Ok(Some(folder)) = other {
+            return ApiError::from(anyhow::anyhow!(
+                "This trip's photos are in another folder: {}",
+                folder.path
+            ))
+            .into_response();
+        }
+    }
+    next.run(ask).await
 }
 
 #[derive(Deserialize)]

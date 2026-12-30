@@ -25,6 +25,17 @@ search on 27 December 2026; not a trademark search).
 - **Everything beside the program.** `portable.txt` next to `Wayleaf.exe` keeps settings, models and trips on the drive.
   The photo folder is remembered relative to the drive, since Windows may give it another letter.
 
+## Trips and their photo folder
+
+- **A trip is shown only while its photo folder is open** (Itamar, 29 December 2026): among the trips, on the site with all
+  trips, beside a photo, and in what is being made. Nothing is moved or deleted.
+- **A folder is known by an id in its index**, not by its path, since the drive's letter changes. Start fresh and Go back take
+  the id along. Without the index, most of a trip's photos at the same path with the same content say it is theirs.
+- **The same photo elsewhere in a folder says nothing.** A holiday can be in a folder of its own and in the family's.
+- **A trip from before this is shown everywhere** until its own folder has been open once.
+- **"In other photo folders"** on the trips page says where the rest are, and opens that folder. So none is lost from sight.
+- **A page left open from the other folder is refused**, or every photo in that trip would be marked as missing.
+
 ## Looking through the photos
 
 - **Photos first.** The app opens on all photos, with trips beside them (Itamar, 28 December 2026). Trips moved to `/trips`.
@@ -106,6 +117,9 @@ search on 27 December 2026; not a trademark search).
   never knows where it is stays out. "Choose photos for this day" still shows its photos.
 - **Days with nothing on them aren't on the site**: no photos, words, ticket or recorded walk. The others keep their numbers.
 - **When a folder has no home**, close days across all cameras and unlocated photos are offered as trips, split at two empty days in a row. A stay of three or more weeks in one place (or three visits in a season) counts as home rather than a trip, and weeks with no locations at all are not guessed as one. Folders with a home behave exactly as before.
+- **Without a single place**, a birthday at home and a holiday look the same. So such photos are offered only when the folder
+  holds nearly nothing else (four in five of its photos): one stretch, or stretches of three days or more. Before this, every
+  evening of an old camera's years was offered.
 
 ### What the person says about them
 

@@ -46,7 +46,7 @@ async fn gallery(
 async fn about(State(app): State<App>, Path(id): Path<i64>) -> Answer<Json<About>> {
     let library = app.need_library()?;
     Ok(Json(
-        blocking(move || library.about(id, &app.trips.all())).await?,
+        blocking(move || library.about(id, &app.own_trips())).await?,
     ))
 }
 

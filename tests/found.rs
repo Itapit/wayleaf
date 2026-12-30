@@ -681,3 +681,23 @@ async fn not_a_trip_is_remembered_for_a_single_holiday_folder() {
     say(&app, 0, "yes", json!({})).await;
     assert_eq!(listed(&app).await, [trip("05-05", "05-11", false)]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn evenings_at_home_over_years_without_places_are_not_trips() {
+    let evenings = |f: &mut Folder| {
+        for i in 0..30 {
+            f.photos(8, "Old camera", on(1, 5, 18) + Duration::days(i * 24), None);
+        }
+    };
+    let mut f = Folder::empty();
+    evenings(&mut f);
+    assert_eq!(f.scan().await.spans(), []);
+
+    // One holiday whose places are known doesn't make trips of the rest.
+    let mut f = Folder::empty();
+    evenings(&mut f);
+    for day in 0..4 {
+        f.photos(6, DAD, on(8, 10 + day, 10), Some(CHANIA));
+    }
+    assert_eq!(f.scan().await.spans().len(), 1);
+}

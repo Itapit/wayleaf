@@ -8,6 +8,8 @@ mod people;
 pub mod sites;
 mod trips;
 
+pub use trips::only_of_this_folder;
+
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};

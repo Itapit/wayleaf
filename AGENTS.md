@@ -30,7 +30,8 @@ The work to do, in order, is in [TODO.md](TODO.md). [DECISIONS.md](DECISIONS.md)
   or add a short note under "Done" if the task wasn't on the list yet.
 - Inside your task, decide every technical question yourself and write it in DECISIONS.md. Ask only where TODO.md says "Ask
   first", or when the choice is one of taste or of what the app is for.
-- One branch from `main` and one pull request per task, aimed at `main`. Never aim one at another pull request's branch:
+- One branch from `main` and one pull request per task, aimed at `main`. Two or three small tasks go in one pull request when
+  Itamar picks them as a group (30 December 2026), to save test runs. Never aim one at another pull request's branch:
   merging a stack here once closed one unmerged.
 - The owner reviews on an Android phone and won't install the app to test. Put screenshots in the pull request, at phone and
   desktop width, and say in plain words what changed, so that it can be looked at after the merge too.

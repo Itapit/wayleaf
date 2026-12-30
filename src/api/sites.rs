@@ -47,7 +47,7 @@ async fn home(State(app): State<App>) -> Answer<Json<Job>> {
     Ok(Json(app.jobs.start("home", None, move |_| async move {
         let built = tokio::task::spawn_blocking(move || {
             let title = own.settings().home_title;
-            site::build_home(&own.paths.trips, &own.trips.all(), &title)
+            site::build_home(&own.paths.trips, &own.own_trips(), &title)
         })
         .await??;
         Ok(Some(serde_json::to_value(built)?))
@@ -56,7 +56,7 @@ async fn home(State(app): State<App>) -> Answer<Json<Job>> {
 
 async fn home_state(State(app): State<App>) -> Answer<Json<serde_json::Value>> {
     let out = super::blocking(move || {
-        let trips = app.trips.all();
+        let trips = app.own_trips();
         Ok(serde_json::json!({
             "title": app.settings().home_title,
             "sites": trips.iter().filter(|t| t.built.is_some()).count(),
