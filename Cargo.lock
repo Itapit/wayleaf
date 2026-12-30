@@ -3641,7 +3641,7 @@ dependencies = [
 
 [[package]]
 name = "wayleaf"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 dependencies = [
  "anyhow",
  "async-channel",
