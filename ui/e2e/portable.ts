@@ -183,7 +183,7 @@ async function first(page: Page, ask: Ask) {
   // Grid check: navigate to July 2026 and confirm the HEIC tile loads upright.
   await page.goto(new URL("/", page.url()).href);
   await page.getByRole("button", { name: "Years" }).click();
-  await page.getByRole("button", { name: /^July 2026, \d+ photos$/ }).click();
+  await page.getByRole("button", { name: /^July 2026, \d+ photos and videos$/ }).click();
   await page.getByRole("heading", { name: /^Photos, \d+ July 2026$/ }).waitFor();
   const gridSel = `img[src^="/api/photos/${fullHeic.id}/s"]`;
   await wait("the HEIC tile in the grid", 30, async () => {
