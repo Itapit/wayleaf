@@ -143,7 +143,7 @@ every page: trips, the site with all trips, a photo's own trip, and what is bein
   don't guess, so that none is ever lost from sight.
 - **Check:** two folders with trips each, older trips, a changed drive letter, and a folder that isn't plugged in.
 
-### [ ] 36. Captions with feeling
+### [x] 36. Captions with feeling
 
 Captions now say who is in the photo and what they do, which isn't what Itamar was looking for. They should bring the day
 back. `question` in `src/ai/captions.rs` asks for "one short, plain sentence" and forbids guesses about feelings.
@@ -153,6 +153,8 @@ back. `question` in `src/ai/captions.rs` asks for "one short, plain sentence" an
 - Try several ways of asking and all the models that fit, in English and Hebrew, on public photos with made-up names.
 - **Ask first:** show Itamar three or four styles, on the same photos in both languages, and build the one that is picked.
 - What task 23 set stays: only given names, a few a day, no repeated places, and the person's own words are never touched.
+- **Done:** Itamar picked light teasing for people with a name and a diary for the rest. How it is written is in `src/ai/voice.rs`
+  and why in DECISIONS.md. Trips that have captions keep them until "Write them again".
 
 ### [ ] 37. Sites made for each trip
 

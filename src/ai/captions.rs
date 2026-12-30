@@ -12,6 +12,7 @@ use super::local::{translated, Local};
 use super::names::{self, Faces};
 use super::said::Rules;
 use super::spell::{self, Called};
+use super::voice::{self, Noted, Tone};
 use crate::app::App;
 use crate::engine::Library;
 use crate::jobs::{Event, Handle};
@@ -24,6 +25,10 @@ use crate::trips::{By, Trip, TripPhoto};
 struct Drafts {
     #[serde(default)]
     english: BTreeMap<String, String>,
+    /// What was seen in photos whose caption isn't written yet: who was said
+    /// to be in it, and the note.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    notes: BTreeMap<String, (String, String)>,
     /// What names are called in them.
     #[serde(default)]
     called: Called,
@@ -48,7 +53,7 @@ impl Drafts {
     }
 
     fn save(&self, path: &std::path::Path) -> Result<()> {
-        if self.english.is_empty() && self.again.is_none() {
+        if self.english.is_empty() && self.notes.is_empty() && self.again.is_none() {
             let _ = std::fs::remove_file(path);
             return Ok(());
         }
@@ -58,36 +63,6 @@ impl Drafts {
         std::fs::rename(&tmp, path)?;
         Ok(())
     }
-}
-
-/// What the model is asked. Told more than this, small ones make things up.
-/// `said` are the captions already on that day.
-fn question(language: &str, faces: &Faces, said: &[&str]) -> String {
-    let who = if faces.named.is_empty() {
-        "Nobody in it is known by name, so don't name anyone.".to_string()
-    } else {
-        format!(
-            "People in it: {}. Use their names, and call nobody else by a name.",
-            faces.described()
-        )
-    };
-    let before = if said.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "\nAlready written for this day:\n- {}\nSay something different, in other words.",
-            said.join("\n- ")
-        )
-    };
-    format!(
-        "Write the caption for this photo in a family's travel album, in {language}: one short, plain sentence of \
-         4 to 14 words about what is happening.\n\
-         {who}\n\
-         The page already says where and when, so leave out the place, the date and the weather.\n\
-         Say only what you can clearly see. No guesses about feelings or how people are related.\
-         {before}\n\
-         Answer with the caption alone."
-    )
 }
 
 /// Whether that is a phrase someone could put under a photo.
@@ -117,6 +92,36 @@ fn is_caption(text: &str, language: &str, names: &[&str]) -> bool {
             // A name typed in Hebrew is fine in an English caption.
             hebrew * 2 < letters
         }
+}
+
+/// How many of the trip's captions the model is told, so as not to repeat them.
+const MANY: usize = 12;
+
+/// The lines that may stand under a photo. The one that is there already only
+/// when there is no other.
+fn passing(lines: &[String], rules: &Rules, said: &[(i64, String)], now: &str) -> Vec<String> {
+    // Small models also like to hand back the examples.
+    let examples = [Tone::Smile, Tone::Diary].map(Tone::examples);
+    let said: Vec<&str> = said
+        .iter()
+        .map(|(_, text)| text.as_str())
+        .chain(examples.into_iter().flatten().copied())
+        .collect();
+    let mut good: Vec<String> = Vec::new();
+    for line in lines {
+        let line = tidy(line);
+        if !is_caption(&line, rules.language, &[]) {
+            tracing::info!("an answer that is no caption");
+        } else if let Some(why) = rules.broken(&line, &said) {
+            tracing::info!("a caption that {why}");
+        } else if !good.contains(&line) {
+            good.push(line);
+        }
+    }
+    if good.iter().any(|l| l != now) {
+        good.retain(|l| l != now);
+    }
+    good
 }
 
 /// A caption as it should be, or nothing if it isn't one.
@@ -307,8 +312,8 @@ impl Writer {
             drafts.save(&drafts_path)?;
         }
         if by_way_of_english {
-            // Writing again asks the vision model anew rather than reusing an
-            // older draft.
+            // Writing again asks the caption model anew rather than reusing
+            // an older draft.
             if anew {
                 drafts.english.clear();
             }
@@ -341,7 +346,7 @@ impl Writer {
                 .flat_map(|p| [p.photo.city.clone(), p.photo.country.clone()])
                 .flatten()
                 .collect();
-            // What each day says so far, in the language the model writes.
+            // What the trip says so far, in the language the model writes.
             let mut said: Vec<(i64, String)> = trip
                 .photos()
                 .filter(|p| {
@@ -364,79 +369,122 @@ impl Writer {
                 .collect();
             spell::call(&mut drafts.called, &names, &pen).await?;
             every_name.extend(drafts.called.values().cloned());
-            for (i, p) in need_pen.into_iter().enumerate() {
-                job.check()?;
-                job.step(
-                    "Writing captions on this computer",
-                    already_drafted + i as u64,
-                    total,
-                );
-                let picture = match picture(library, p) {
-                    Ok(jpeg) => jpeg,
-                    Err(e) => {
-                        tracing::warn!("photo {} has no caption: {e:#}", p.photo.id);
+            let mut left = total - already_drafted;
+            for day in &trip.days {
+                let photos: Vec<&TripPhoto> = need_pen
+                    .iter()
+                    .copied()
+                    .filter(|p| day.photos.iter().any(|q| q.photo.id == p.photo.id))
+                    .collect();
+                // Look at each first, so that the lines are written with the
+                // whole day in mind.
+                let mut noted: Vec<(&TripPhoto, Faces, String)> = Vec::new();
+                for p in photos {
+                    job.check()?;
+                    job.step("Writing captions on this computer", total - left, total);
+                    left -= 1;
+                    let faces = known.faces.get(&p.photo.id).unwrap_or(&nobody);
+                    let called = spell::as_called(faces, &drafts.called);
+                    let who = called.described();
+                    if let Some((_, note)) =
+                        drafts.notes.get(&p.photo.hash).filter(|(w, _)| *w == who)
+                    {
+                        noted.push((p, called, note.clone()));
                         continue;
                     }
-                };
-                let day = trip
-                    .days
-                    .iter()
-                    .find(|d| d.photos.iter().any(|q| q.photo.id == p.photo.id));
-                let today: Vec<&str> = said
-                    .iter()
-                    .filter(|(id, _)| {
-                        day.is_some_and(|d| d.photos.iter().any(|q| q.photo.id == *id))
-                    })
-                    .map(|(_, text)| text.as_str())
-                    .collect();
-                let faces = known.faces.get(&p.photo.id).unwrap_or(&nobody);
-                let called = spell::as_called(faces, &drafts.called);
-                let rules = Rules {
-                    language,
-                    faces: &called,
-                    names: &every_name,
-                    places: &places,
-                };
-                let words = question(language, &called, &today);
-                let mut text = String::new();
-                // Asked again, a model mostly does better. When there is a
-                // caption already, start a little warmer for a fresh one.
-                let warmths = if p.caption.is_empty() {
-                    [0.2, 0.6, 0.9]
-                } else {
-                    [0.6, 0.8, 0.95]
-                };
-                for warmth in warmths {
-                    let new = tidy(&pen.ask(&words, &picture, 60, warmth).await?);
-                    if !is_caption(&new, language, &[]) {
-                        tracing::info!("an answer that is no caption");
-                    } else if let Some(why) = rules.broken(&new, &today) {
-                        tracing::info!("a caption that {why}");
-                    } else {
-                        let same = new == p.caption;
-                        text = new;
-                        if !same {
+                    let picture = match picture(library, p) {
+                        Ok(jpeg) => jpeg,
+                        Err(e) => {
+                            tracing::warn!("photo {} has no caption: {e:#}", p.photo.id);
+                            continue;
+                        }
+                    };
+                    // Room to spare: one that is cut off doesn't count.
+                    let note = pen.ask(&voice::look(&called), &picture, 300, 0.2).await?;
+                    let note = note.trim().to_string();
+                    if note.is_empty() {
+                        tracing::info!("nothing was seen in a photo");
+                        continue;
+                    }
+                    drafts
+                        .notes
+                        .insert(p.photo.hash.clone(), (who, note.clone()));
+                    drafts.save(&drafts_path)?;
+                    noted.push((p, called, note));
+                }
+                // That day's own ones last, where the model is told them.
+                said.sort_by_key(|(id, _)| day.photos.iter().any(|q| q.photo.id == *id));
+                for tone in [Tone::Smile, Tone::Diary] {
+                    let mut open: Vec<_> = noted
+                        .iter()
+                        .filter(|(_, faces, _)| Tone::of(faces) == tone)
+                        .collect();
+                    // Asked again, a model mostly does better.
+                    for warmth in [0.8, 0.9, 1.0] {
+                        if open.is_empty() {
                             break;
                         }
+                        job.check()?;
+                        let photos: Vec<Noted> = open
+                            .iter()
+                            .map(|(_, faces, note)| Noted { faces, note })
+                            .collect();
+                        // A good joke comes back every day if it may. The
+                        // last few are enough to tell the model, and all of
+                        // them are checked below.
+                        let before = &said[said.len().saturating_sub(MANY)..];
+                        let before: Vec<&str> = before.iter().map(|(_, t)| t.as_str()).collect();
+                        let words = voice::lines(tone, language, &photos, &before);
+                        let answer = pen.list(words, voice::most(open.len()), warmth).await?;
+                        let mut still = Vec::new();
+                        for (one, lines) in open.iter().zip(voice::read(&answer, open.len())) {
+                            let (p, called, note) = *one;
+                            let rules = Rules {
+                                language,
+                                faces: called,
+                                names: &every_name,
+                                places: &places,
+                            };
+                            let good = passing(&lines, &rules, &said, &p.caption);
+                            // Even one alone may claim what isn't there, but
+                            // there is nothing to choose it over.
+                            let text = if good.len() > 1 {
+                                let answer = pen.say(voice::pick(note, &good), 4, 0.0).await?;
+                                voice::picked(&answer, &good)
+                            } else {
+                                good.into_iter().next()
+                            };
+                            let Some(text) = text else {
+                                still.push(*one);
+                                continue;
+                            };
+                            said.push((p.photo.id, text.clone()));
+                            drafts.notes.remove(&p.photo.hash);
+                            if by_way_of_english {
+                                drafts.english.insert(p.photo.hash.clone(), text);
+                            } else {
+                                let faces = known.faces.get(&p.photo.id).unwrap_or(&nobody);
+                                self.caption(
+                                    p.photo.id,
+                                    spell::as_typed(&text, faces, &drafts.called),
+                                )?;
+                                written.insert(p.photo.id);
+                                if self.everything_again() {
+                                    drafts.note(p);
+                                }
+                            }
+                            drafts.save(&drafts_path)?;
+                        }
+                        open = still;
                     }
-                }
-                // No caption is better than a poor one.
-                if text.is_empty() {
-                    continue;
-                }
-                said.push((p.photo.id, text.clone()));
-                if by_way_of_english {
-                    drafts.english.insert(p.photo.hash.clone(), text);
-                    drafts.save(&drafts_path)?;
-                } else {
-                    self.caption(p.photo.id, spell::as_typed(&text, faces, &drafts.called))?;
-                    written.insert(p.photo.id);
-                    if self.everything_again() {
-                        drafts.note(p);
-                        drafts.save(&drafts_path)?;
+                    // No caption is better than a poor one.
+                    for (p, _, _) in open {
+                        drafts.notes.remove(&p.photo.hash);
                     }
                 }
             }
+            drafts.notes.clear();
+            drafts.save(&drafts_path)?;
             drop(pen);
         }
 
@@ -509,6 +557,27 @@ mod tests {
         assert_eq!(tidy("White walls — blue doors"), "White walls, blue doors");
         assert_eq!(tidy(&"very ".repeat(60)), "");
         assert_eq!(tidy("שביל בין העצים."), "שביל בין העצים");
+    }
+
+    #[test]
+    fn the_examples_and_what_was_said_never_come_back() {
+        let rules = Rules {
+            language: "English",
+            faces: &Faces::default(),
+            names: &BTreeSet::new(),
+            places: &BTreeSet::new(),
+        };
+        let lines = [
+            "There we were, shoes in hand and in no hurry to put them on.",
+            "We rowed home under an orange sky.",
+            "We had the whole beach to ourselves.",
+        ]
+        .map(String::from);
+        let said = [(1, "We rowed home under a red and orange sky".to_string())];
+        let only = ["We had the whole beach to ourselves"];
+        assert_eq!(passing(&lines, &rules, &said, ""), only);
+        // What stands there now is only kept when there is nothing else.
+        assert_eq!(passing(&lines[2..], &rules, &said, only[0]), only);
     }
 
     #[test]

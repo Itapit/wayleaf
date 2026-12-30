@@ -87,7 +87,7 @@ pub struct Rules<'a> {
 
 impl Rules<'_> {
     /// What is wrong with a caption, for the log. `said` are the others of
-    /// that day.
+    /// that trip.
     pub fn broken(&self, text: &str, said: &[&str]) -> Option<&'static str> {
         let given: Vec<&str> = self.faces.named.iter().map(|n| n.name.as_str()).collect();
         // "Dana Levi" may be called Dana.

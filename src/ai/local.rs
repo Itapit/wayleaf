@@ -472,25 +472,41 @@ impl Local {
         most: u32,
         warmth: f32,
     ) -> Result<String> {
-        let content: Value = content.into();
+        let (text, whole) = self.answer(content.into(), &["\n"], most, warmth).await?;
+        // Cut off at the limit: better no text than half.
+        Ok(if whole { text } else { String::new() })
+    }
+
+    /// Ask for a list, one thing on each line. A last line that was cut off
+    /// is left out.
+    pub(super) async fn list(&self, words: String, most: u32, warmth: f32) -> Result<String> {
+        let (mut text, whole) = self.answer(words.into(), &[], most, warmth).await?;
+        if !whole {
+            text.truncate(text.rfind('\n').unwrap_or(0));
+        }
+        Ok(text)
+    }
+
+    /// An answer, and whether it came to its end.
+    async fn answer(
+        &self,
+        content: Value,
+        stop: &[&str],
+        most: u32,
+        warmth: f32,
+    ) -> Result<(String, bool)> {
         let body = json!({
             "messages": [{ "role": "user", "content": content }],
             "max_tokens": most,
             "temperature": warmth,
-            "stop": ["\n"],
+            "stop": stop,
             // Without this, a model may think aloud where the caption belongs.
             "chat_template_kwargs": { "enable_thinking": false },
         });
         let answer = self.post("/v1/chat/completions", &body).await?;
         let choice = &answer["choices"][0];
-        // Cut off at the limit: better no text than half.
-        if choice["finish_reason"] == "length" {
-            return Ok(String::new());
-        }
-        Ok(choice["message"]["content"]
-            .as_str()
-            .unwrap_or("")
-            .to_string())
+        let text = choice["message"]["content"].as_str().unwrap_or("");
+        Ok((text.to_string(), choice["finish_reason"] != "length"))
     }
 
     /// English words in another language. `names` are how names in it are
