@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ask, type Settings, type ModelSize } from "../lib/api";
   import { app, link } from "../lib/app.svelte";
-  import { count, megabytes } from "../lib/words";
+  import { amount, count, megabytes } from "../lib/words";
   import Icon from "../parts/Icon.svelte";
   import Working from "../parts/Working.svelte";
 
@@ -55,7 +55,7 @@
         <h2>Your photos</h2>
         <div class="item">
           <div>
-            <p>{count(app.state.library.photos, "photo")}</p>
+            <p>{amount(app.state.library.photos, app.state.library.videos)}</p>
             <p class="quiet"><bdi>{app.state.library.root}</bdi></p>
           </div>
           <a class="button" href="/photos" {@attach link}>Folder and reading</a>

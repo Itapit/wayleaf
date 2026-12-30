@@ -9,17 +9,19 @@ async fn every_photo_is_in_the_gallery_once_newest_first() {
     let library = scanned().await;
     let days = library.gallery(Which::All).unwrap();
     let mut ids: Vec<i64> = days.iter().flat_map(|d| d.ids.clone()).collect();
-    assert_eq!(ids.len(), samples().count);
+    let videos = days.iter().map(|d| d.videos.len()).sum::<usize>();
+    assert_eq!((ids.len() - videos, videos), (samples().count, 3));
     assert!(days.iter().all(|d| d.ids.len() == d.shapes.len()));
     let dates: Vec<_> = days.iter().filter_map(|d| d.day.clone()).collect();
     assert!(dates.windows(2).all(|w| w[0] > w[1]), "each day once");
-    let photos = library.photos(&ids).unwrap();
-    for (photo, shape) in photos.iter().zip(days.iter().flat_map(|d| &d.shapes)) {
+    let shapes = days.iter().flat_map(|d| &d.shapes);
+    for (id, shape) in ids.iter().zip(shapes) {
+        let photo = library.about(*id, &[]).unwrap().photo;
         assert_eq!(*shape, photo.w * 100 / photo.h);
     }
     ids.sort();
     ids.dedup();
-    assert_eq!(ids.len(), samples().count);
+    assert_eq!(ids.len(), samples().count + videos);
 }
 
 #[tokio::test]

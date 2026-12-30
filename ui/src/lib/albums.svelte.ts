@@ -2,7 +2,6 @@
 import { SvelteSet } from "svelte/reactivity";
 import { ask, type Album } from "./api";
 import { app } from "./app.svelte";
-import { count } from "./words";
 
 /** The favourite photos. */
 export const hearts = new SvelteSet<number>();
@@ -52,6 +51,6 @@ export const fillAlbum = (id: number, photos: number[], yes: boolean) =>
 /** A name in a line of text: the person's own, so it can be in Hebrew, and mustn't turn the words around it. */
 export const asOne = (name: string) => `\u2068${name}\u2069`;
 
-/** With a way to go there, unless a large photo is open: nothing outside it can be pressed. */
-export const sayAdded = (album: Album, added: number, go: boolean) =>
-  app.say(added ? `Added ${count(added, "photo")} to ${asOne(album.name)}.` : `Already in ${asOne(album.name)}.`, false, go ? { label: "Open", run: () => app.go(`/albums/${album.id}`) } : undefined);
+/** `added` in words. With a way to go there, unless a large photo is open: nothing outside it can be pressed. */
+export const sayAdded = (album: Album, added: string | null, go: boolean) =>
+  app.say(added ? `Added ${added} to ${asOne(album.name)}.` : `Already in ${asOne(album.name)}.`, false, go ? { label: "Open", run: () => app.go(`/albums/${album.id}`) } : undefined);

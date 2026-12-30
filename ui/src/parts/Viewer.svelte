@@ -7,12 +7,17 @@
   import { ask, face, type About, type PhotoWhy } from "../lib/api";
   import { hearts, setHearts } from "../lib/albums.svelte";
   import { app, link, photo } from "../lib/app.svelte";
-  import { clock, count, dates, megabytes, monthName, weekday } from "../lib/words";
+  import { clips, said } from "../lib/videos.svelte";
+  import { clock, dates, megabytes, monthName, length, weekday } from "../lib/words";
   import Icon from "./Icon.svelte";
+  import Player from "./Player.svelte";
 
   let { ids, at, move, close, add }: { ids: number[]; at: number; move: (at: number) => void; close: () => void; add: (id: number) => void } = $props();
 
   const id = $derived(ids[at]!);
+  const isVideo = $derived(clips.has(id));
+  const all = $derived(said(ids));
+  let player = $state<Player>();
   let about = $state<About | null>(null);
   let sharp = $state<number | null>(null);
   let failed = $state<number | null>(null);
@@ -23,6 +28,8 @@
 
   const show = (node: HTMLDialogElement) => {
     node.showModal();
+    // Not on the first button, or the space bar would close a video.
+    node.focus();
     return () => node.close();
   };
 
@@ -45,13 +52,15 @@
 
   $effect(() => {
     const wanted = id;
+    const video = isVideo;
     let here = true;
     // The small one shows at once. The sharp one follows when nobody is
     // flicking past, and only once all of it is there.
     const wait = setTimeout(async () => {
       const image = new Image();
-      image.src = photo(wanted, "sharpest");
       try {
+        if (video) throw new Error("It plays, and nothing is sharper");
+        image.src = photo(wanted, "sharpest");
         await image.decode();
         if (here) {
           sharp = wanted;
@@ -60,7 +69,7 @@
       } catch {
         // The small one stays.
       }
-      for (const next of [ids[at + 1], ids[at - 1]]) if (here && next) new Image().src = photo(next, "m");
+      for (const next of [ids[at + 1], ids[at - 1]]) if (here && next && !clips.has(next)) new Image().src = photo(next, "m");
     }, 200);
     return () => {
       here = false;
@@ -120,6 +129,7 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "ArrowRight") step(1);
     else if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === " " && isVideo && !(e.target as HTMLElement).closest("button, a, video")) player?.toggle();
     else if (e.key === "i") details = !details;
     else if (e.key === "f") void setHearts([id], !loved);
     else return;
@@ -127,6 +137,11 @@
   }
 
   let from: { x: number; y: number } | null = null;
+  /** Along the bottom of a video a finger moves through it. */
+  const press = (e: PointerEvent) => {
+    const { bottom } = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    from = e.pointerType === "mouse" || (isVideo && e.clientY > bottom - 110) ? null : { x: e.clientX, y: e.clientY };
+  };
   function lift(e: PointerEvent) {
     if (!from) return;
     const [x, y] = [e.clientX - from.x, e.clientY - from.y];
@@ -136,7 +151,7 @@
   }
 </script>
 
-<dialog {@attach show} aria-label="Photo" onkeydown={key} oncancel={(e) => { e.preventDefault(); close(); }}>
+<dialog tabindex="-1" {@attach show} aria-label="Photo" onkeydown={key} oncancel={(e) => { e.preventDefault(); close(); }}>
   <div class={["all", { details }]}>
     <div class="stage">
       <div class="bar">
@@ -147,8 +162,10 @@
         <button class="round" aria-label="Details" title="Details" aria-pressed={details} onclick={() => (details = !details)}><Icon name="info" /></button>
       </div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="picture" onpointerdown={(e) => (from = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY })} onpointerup={lift} onpointercancel={() => (from = null)}>
-        {#if failed === id}
+      <div class="picture" onpointerdown={press} onpointerup={lift} onpointercancel={() => (from = null)}>
+        {#if isVideo}
+          {#key id}<Player bind:this={player} {id} />{/key}
+        {:else if failed === id}
           <div class="broken">
             <p class="broken-title">This photo can't be shown.</p>
             {#if why?.id === id}
@@ -214,14 +231,14 @@
           {/if}
           <h3>File</h3>
           <p class="file"><bdi>{it.photo.path.split("/").at(-1)}</bdi></p>
-          <p class="quiet">{[it.photo.w && it.photo.h ? `${it.photo.w} × ${it.photo.h}` : "", size(it.bytes)].filter(Boolean).join(", ")}</p>
+          <p class="quiet">{[it.video?.seconds ? length(it.video.seconds) : "", it.photo.w && it.photo.h ? `${it.photo.w} × ${it.photo.h}` : "", size(it.bytes)].filter(Boolean).join(", ")}</p>
           {#if it.photo.path.includes("/")}<p class="quiet file"><bdi>{it.photo.path.split("/").slice(0, -1).join("/")}</bdi></p>{/if}
           {#if it.camera}<p class="quiet">{it.camera}</p>{/if}
         {/if}
       </aside>
     {/if}
   </div>
-  <p class="hidden" aria-live="polite">{it ? `${it.photo.taken ? dates(it.photo.taken, it.photo.taken) : "No date"}. Photo ${at + 1} of ${count(ids.length, "photo")}.` : ""}</p>
+  <p class="hidden" aria-live="polite">{it ? `${it.photo.taken ? dates(it.photo.taken, it.photo.taken) : "No date"}. ${isVideo ? "Video" : "Photo"} ${at + 1} of ${all}.` : ""}</p>
 </dialog>
 
 <style>
@@ -235,6 +252,7 @@
     border: 0;
     background: #0d1210;
     color: #fff;
+    outline: 0;
   }
   dialog::backdrop {
     background: #0d1210;

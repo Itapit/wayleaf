@@ -233,7 +233,7 @@ After 22, which shows the result, and 23, or it would fill trips with captions n
 - Without the caption model, the site is still made, and the side offers the model once.
 - **Check:** words typed while captions are written are never lost or replaced. Stopping and starting again goes on.
 
-### [ ] 25. Videos beside the photos
+### [x] 25. Videos beside the photos
 
 After 21. Smriti already lists videos, but every query in Wayleaf asks for photos only.
 
@@ -241,6 +241,9 @@ After 21. Smriti already lists videos, but every query in Wayleaf asks for photo
 - Smriti has no program that takes a picture out of a video: its own page draws one in the browser and saves it. Do the same.
 - Say plainly when the browser can't play a file, and offer to open it in the computer's own player.
 - Add small drawn clips to the samples. Videos in trip sites are task 30.
+- **Done:** also in favourites and albums. The short clip that an iPhone saves beside each live photo isn't shown on its own.
+  Videos are read once more at the next look for photos, for their length, shape and the right time of day. Tried on drawn
+  clips only, and not yet: the place of a video, which its file often holds.
 
 ### [x] 26. "Your photos", redone
 

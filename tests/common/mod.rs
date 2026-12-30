@@ -22,6 +22,7 @@ pub fn samples() -> &'static Made {
         let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
         let mut drawn = std::hash::DefaultHasher::new();
         include_str!("../../src/samples.rs").hash(&mut drawn);
+        samples::CLIPS.hash(&mut drawn);
         let kept = tmp.join(format!("samples-{:016x}", drawn.finish()));
         // A build cache can keep the folders and drop the files in them.
         let whole = std::fs::read_to_string(kept.join("count"))
@@ -45,7 +46,11 @@ pub fn samples() -> &'static Made {
         ));
         let _ = std::fs::remove_dir_all(&own);
         copy_dir(&kept, &own);
-        let count = files(&own.join("Photos"));
+        let is_photo = |(path, ..): &(PathBuf, _, _)| path.extension().is_some_and(|e| e == "jpg");
+        let count = fingerprint(&own.join("Photos"))
+            .iter()
+            .filter(|file| is_photo(file))
+            .count();
         assert!(
             count > 0,
             "no sample photos: every test would pass on nothing"

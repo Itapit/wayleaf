@@ -51,7 +51,7 @@ async fn a_heart_is_smritis_own() {
     );
     assert_eq!(
         albums(&app).await["favourites"],
-        json!({ "photos": 2, "cover": ids[2] })
+        json!({ "photos": 2, "videos": 0, "cover": ids[2] })
     );
     let marked: i64 = library
         .conn()

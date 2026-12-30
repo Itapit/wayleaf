@@ -7,6 +7,7 @@ mod library;
 mod people;
 pub mod sites;
 mod trips;
+mod videos;
 
 pub use trips::only_of_this_folder;
 
@@ -20,6 +21,7 @@ pub fn router() -> Router<App> {
     Router::new()
         .merge(library::routes())
         .merge(gallery::routes())
+        .merge(videos::routes())
         .merge(albums::routes())
         .merge(trips::routes())
         .merge(ai::routes())

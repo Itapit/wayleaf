@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{blocking, Answer, ApiError};
-use crate::albums::{Album, Favourites};
+use crate::albums::Album;
 use crate::app::App;
 use crate::engine::Library;
 use crate::jobs::Event;
@@ -70,12 +70,8 @@ async fn all(State(app): State<App>) -> Answer<Json<Value>> {
     let library = app.need_library()?;
     Ok(Json(
         blocking(move || {
-            let favourites = library.favourites()?;
             Ok(json!({
-                "favourites": Favourites {
-                    photos: favourites.len() as i64,
-                    cover: favourites.first().copied(),
-                },
+                "favourites": library.favourites_album()?,
                 "albums": library.albums()?,
             }))
         })

@@ -123,6 +123,16 @@ async function first(page: Page, ask: Ask) {
     throw new Error(`Could not find ${suffix} in gallery`);
   };
 
+  // A video, read from the drive in parts, and the picture of it that the page draws.
+  const sea = await findPhoto("100500.mp4");
+  const address = new URL(page.url()).origin;
+  await page.goto(`${address}/#photo-${sea.id}`);
+  await page.waitForFunction(() => document.querySelector<HTMLVideoElement>("dialog video")?.videoWidth === 640);
+  await page.locator("dialog video").evaluate((v: HTMLVideoElement) => new Promise((r) => (v.addEventListener("seeked", r, { once: true }), (v.currentTime = 6))));
+  await page.keyboard.press("Escape");
+  await wait("the video's picture", 60, async () => (await ask(`photos/${sea.id}/about`)).video.drawn);
+  say("played a video from the drive and drew its picture");
+
   const smallHeic = await findPhoto("phone.heic");
   const seen = await page.evaluate(async (id) => {
     const r = await fetch(`/api/photos/${id}/full`);

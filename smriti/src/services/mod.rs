@@ -41,6 +41,7 @@ pub mod taste;
 pub mod thumbnail;
 pub mod title_writer;
 pub mod trash;
+pub mod video_info;
 
 pub use burst_detector::{BurstConfig, BurstDetector};
 pub use drive_detector::{DriveDetector, DriveInfo};

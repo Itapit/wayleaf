@@ -4,3 +4,6 @@
 *.ico binary
 *.onnx binary
 *.heic binary
+*.mp4 binary
+*.mov binary
+*.avi binary

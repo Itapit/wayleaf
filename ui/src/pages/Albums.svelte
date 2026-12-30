@@ -2,7 +2,7 @@
   import { ask, type Albums } from "../lib/api";
   import { makeAlbum } from "../lib/albums.svelte";
   import { app, link, photo } from "../lib/app.svelte";
-  import { count } from "../lib/words";
+  import { amount } from "../lib/words";
   import Dialog from "../parts/Dialog.svelte";
   import Icon from "../parts/Icon.svelte";
 
@@ -34,11 +34,11 @@
   }
 </script>
 
-{#snippet card(href: string, name: string, photos: number, cover: number | null, icon: "heart" | "album")}
+{#snippet card(href: string, name: string, inside: string, cover: number | null, icon: "heart" | "album")}
   <a {href} {@attach link}>
     <span class="cover">{#if cover}<img src={photo(cover, "m")} alt="" loading="lazy" />{:else}<Icon name={icon} size={34} />{/if}</span>
     <strong>{#if icon === "heart"}<Icon name="heart" size={18} filled />{/if}<bdi>{name}</bdi></strong>
-    <span class="quiet">{count(photos, "photo")}</span>
+    <span class="quiet">{inside}</span>
   </a>
 {/snippet}
 
@@ -50,9 +50,9 @@
   </div>
   {#if all}
     <ul>
-      <li>{@render card("/favourites", "Favourites", all.favourites.photos, all.favourites.cover, "heart")}</li>
+      <li>{@render card("/favourites", "Favourites", amount(all.favourites.photos, all.favourites.videos), all.favourites.cover, "heart")}</li>
       {#each all.albums as album (album.id)}
-        <li>{@render card(`/albums/${album.id}`, album.name, album.photos, album.cover, "album")}</li>
+        <li>{@render card(`/albums/${album.id}`, album.name, amount(album.photos, album.videos), album.cover, "album")}</li>
       {/each}
     </ul>
   {/if}

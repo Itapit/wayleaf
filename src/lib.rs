@@ -28,3 +28,4 @@ pub mod story;
 pub mod trips;
 pub mod unreadable;
 pub mod version;
+pub mod videos;

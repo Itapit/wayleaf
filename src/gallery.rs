@@ -9,6 +9,7 @@ use smriti::services::thumbnail::ThumbnailSize;
 use crate::engine::{Library, Photo};
 use crate::people::{self, Person};
 use crate::trips::Trip;
+use crate::videos::{Clip, SHOWN};
 
 /// The photos of one day, the newest first. Lists of numbers and not of
 /// photos: a page asks for all of them at once, and there can be 25,000.
@@ -19,12 +20,17 @@ pub struct GalleryDay {
     pub ids: Vec<i64>,
     /// How wide each is for its height, in hundredths, as shown.
     pub shapes: Vec<u32>,
+    /// Those that are videos.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub videos: Vec<Clip>,
 }
 
 /// One photo, looked at large.
 #[derive(Debug, Serialize)]
 pub struct About {
     pub photo: Photo,
+    /// When it is one.
+    pub video: Option<Clip>,
     pub camera: Option<String>,
     pub bytes: i64,
     pub people: Vec<Person>,
@@ -87,9 +93,10 @@ impl Library {
         let conn = self.apart()?;
         let mut stmt = conn.prepare(&format!(
             "SELECT id, substr(date_taken, 1, 10), COALESCE(width, 0), COALESCE(height, 0),
-                    COALESCE(orientation, 1)
-             FROM (SELECT id, date_taken, width, height, orientation FROM photos
-                   WHERE is_trashed = FALSE AND media_type = 'photo' AND {only})
+                    COALESCE(orientation, 1), media_type = 'video', duration_ms, thumbnailed
+             FROM (SELECT id, date_taken, width, height, orientation, media_type, duration_ms,
+                          COALESCE(thumbnailed, FALSE) AS thumbnailed
+                   FROM photos WHERE is_trashed = FALSE AND {SHOWN} AND {only})
              ORDER BY date_taken IS NULL, date_taken DESC, id DESC"
         ))?;
         let mut days: Vec<GalleryDay> = Vec::new();
@@ -101,10 +108,15 @@ impl Library {
                     day,
                     ids: Vec::new(),
                     shapes: Vec::new(),
+                    videos: Vec::new(),
                 });
             }
             let last = days.last_mut().expect("just added");
-            last.ids.push(row.get(0)?);
+            let id = row.get(0)?;
+            last.ids.push(id);
+            if row.get(5)? {
+                last.videos.push(Clip::of(id, row.get(6)?, row.get(7)?));
+            }
             last.shapes
                 .push(shape(row.get(2)?, row.get(3)?, row.get(4)?));
         }
@@ -114,17 +126,23 @@ impl Library {
     /// What there is to say about a photo. `trips` are all those made.
     pub fn about(&self, id: i64, trips: &[Trip]) -> Result<About> {
         const GONE: &str = "That photo isn't in the folder any more";
-        let photo = self.photos(&[id])?.pop().context(GONE)?;
-        let (make, model, bytes) = self
+        let photo = self.photo_or_video(id)?.context(GONE)?;
+        let (make, model, bytes, video) = self
             .conn()
             .query_row(
-                "SELECT camera_make, camera_model, file_size FROM photos WHERE id = ?1",
+                "SELECT camera_make, camera_model, file_size, media_type = 'video', duration_ms,
+                        COALESCE(thumbnailed, FALSE)
+                 FROM photos WHERE id = ?1",
                 [id],
                 |r| {
                     Ok((
                         r.get::<_, Option<String>>(0)?,
                         r.get::<_, Option<String>>(1)?,
                         r.get::<_, i64>(2)?,
+                        match r.get(3)? {
+                            true => Some(Clip::of(id, r.get(4)?, r.get(5)?)),
+                            false => None,
+                        },
                     ))
                 },
             )
@@ -133,6 +151,7 @@ impl Library {
         Ok(About {
             camera: camera(make, model),
             bytes,
+            video,
             people: people::in_photo(self, id)?,
             trips: trips
                 .iter()
@@ -154,10 +173,18 @@ impl Library {
         })
     }
 
-    /// A photo in a smaller size. Only what that takes is looked up: a page
+    /// A photo in a smaller size, or the picture of a video. Only what that takes is looked up: a page
     /// of the gallery asks for a hundred at once.
     pub fn picture(&self, id: i64, size: ThumbnailSize) -> Result<Picture> {
-        let (path, hash, orientation, thumbnailed) = self.file(id)?;
+        let (path, hash, orientation, thumbnailed, video) = self.file(id)?;
+        if video {
+            let whole = self.video_picture(&hash)?;
+            let small = self.thumbs.generate_thumbnail(&whole, &hash, 1, size);
+            return Ok(Picture {
+                kind: "image/jpeg",
+                bytes: std::fs::read(small.unwrap_or(whole))?,
+            });
+        }
         let original = match self.on_disk(&path) {
             Ok(at) => at,
             Err(e) => {
@@ -202,7 +229,10 @@ impl Library {
     /// A photo as sharp as it is: the file itself where a browser can show
     /// it, which also turns it the right way up, or a copy where it can't.
     pub fn sharpest(&self, id: i64) -> Result<Picture> {
-        let (path, ..) = self.file(id)?;
+        let (path, .., video) = self.file(id)?;
+        if video {
+            return self.picture(id, ThumbnailSize::Large);
+        }
         let kind = match path.rsplit('.').next().map(str::to_ascii_lowercase) {
             Some(end) if end == "jpg" || end == "jpeg" => "image/jpeg",
             Some(end) if end == "png" => "image/png",
@@ -263,14 +293,14 @@ impl Library {
         Ok(crate::unreadable::PhotoWhy { reason, details })
     }
 
-    fn file(&self, id: i64) -> Result<(String, String, i32, bool)> {
+    fn file(&self, id: i64) -> Result<(String, String, i32, bool, bool)> {
         self.conn()
             .query_row(
-                "SELECT file_path, file_hash, COALESCE(orientation, 1), COALESCE(thumbnailed, FALSE)
-                 FROM photos
-                 WHERE id = ?1 AND is_trashed = FALSE AND media_type = 'photo'",
+                "SELECT file_path, file_hash, COALESCE(orientation, 1), COALESCE(thumbnailed, FALSE),
+                        media_type = 'video'
+                 FROM photos WHERE id = ?1 AND is_trashed = FALSE",
                 [id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .optional()?
             .context("That photo isn't in the folder any more")
