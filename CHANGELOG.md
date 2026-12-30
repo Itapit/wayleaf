@@ -2,6 +2,33 @@
 
 Newest first. Each part is also the text of its release.
 
+## 1.0 beta 3
+
+iPhone photos show now, videos play beside your photos, and captions have some feeling.
+
+**What is new**
+
+- **iPhone photos:** photos that didn't show in beta 2 now open, also ones named HEIC that are really JPEG inside. You don't need Start fresh. If a photo still doesn't open, it says why, and you can copy the details.
+- **Videos:** they show among the photos of their day, with a play mark and their length, and play straight from the drive. If the browser can't play one, you can open it in the computer's own player.
+- **Captions with feeling:** a friendly tease for people you gave a name, and a line like a family diary for the rest.
+- **Trips belong to their photo folder:** you see the trips of the folder that is open. "In other photo folders" on the trips page has the rest.
+- **A folder that is one holiday:** its trip is found now, also when most photos have no place.
+- **The day while scrolling:** you see which day you are at, also when you drag the bar at the side.
+- **Your photos and Settings:** wider pages with fewer words.
+- **Faster first read:** on the test drive, reading the same photos took less than half the time.
+
+**Good to know**
+
+- Trips that have captions keep them. To get the new kind, open the trip and choose Write them again. They take two to three times as long as before, in the background.
+- The caption models are the same as in beta 2. If you have them, there is nothing new to download.
+- Trips take only photos for now, not videos. Search is not in yet.
+- An iPhone saves a short clip beside each live photo. Those clips aren't shown on their own.
+- The app isn't signed, so Windows may warn the first time. Choose More info, then Run anyway.
+
+**To install:** unpack the zip on the drive with your photos and open `Wayleaf.exe`.
+
+**To update from an earlier beta:** close Wayleaf and copy the new files over the old ones. Keep the folders `Trips`, `WayleafData` and `SmritiData`.
+
 ## 1.0 beta 2
 
 Wayleaf is now first of all a place to look at your photos, with your trips beside them.
