@@ -13,6 +13,7 @@ mod gallery;
 mod heic;
 mod import;
 mod making;
+mod misnamed;
 mod people;
 mod real_models;
 mod report;

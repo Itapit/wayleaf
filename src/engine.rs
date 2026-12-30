@@ -246,6 +246,9 @@ impl Library {
             if let Err(e) = thumbs.redo_turned_heic(&database.conn) {
                 tracing::warn!("couldn't clear turned HEIC copies: {e}");
             }
+            if let Err(e) = smriti::services::photo_format::retry_misnamed(&database.conn) {
+                tracing::warn!("couldn't queue HEIC photos again: {e}");
+            }
         }
         if new {
             // Nothing here was read by an older version.

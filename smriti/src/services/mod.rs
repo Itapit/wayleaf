@@ -22,6 +22,7 @@ pub mod library_health;
 pub mod memories;
 pub mod metadata_processor;
 pub mod path_util;
+pub mod photo_format;
 pub mod photo_stacks;
 pub mod places;
 pub mod quality;

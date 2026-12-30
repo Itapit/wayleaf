@@ -17,6 +17,8 @@ use std::path::Path;
 
 use image::DynamicImage;
 
+use crate::services::photo_format::Inside;
+
 /// Formats that need conversion before display in the system WebView.
 pub fn needs_display_rendition(path: &Path) -> bool {
     let ext = path
@@ -57,9 +59,17 @@ fn open_image_unguarded(path: &Path) -> Result<DynamicImage, String> {
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase());
 
-    match ext.as_deref() {
-        Some("heic") | Some("heif") => decode_heic(path),
-        Some(e) if is_raw_extension(e) => decode_raw_via_preview(path),
+    // The name decides only for RAW, which looks like TIFF inside, and for a
+    // HEIC that nothing recognises, so that libheif can say what is wrong.
+    match (ext.as_deref(), Inside::of(path)) {
+        (Some(e), _) if is_raw_extension(e) => decode_raw_via_preview(path),
+        (_, Ok(Inside::Heif)) => decode_heic(path),
+        (_, Ok(Inside::Image(_))) => image::ImageReader::open(path)
+            .and_then(|reader| reader.with_guessed_format())
+            .map_err(|e| e.to_string())?
+            .decode()
+            .map_err(|e| e.to_string()),
+        (Some("heic") | Some("heif"), _) => decode_heic(path),
         _ => image::open(path).map_err(|e| e.to_string()),
     }
 }

@@ -50,6 +50,7 @@ search on 27 December 2026; not a trademark search).
 - **Black around a large photo** isn't dark mode: it is only there, so that nothing competes with the photo.
 - **Finding trips has its own connection to the index**, or photos would wait while it runs.
 - **How HEIC photos open.** The engine keeps one `libheif` instance for the whole run (closing it between decodes drops plugins and caches while other threads decode), reads files through Rust into memory or a buffered stream rather than passing paths to C++, limits decode threads, converts HDR to 8 bits, shrinks large photos before turning them, and reads dimensions from the file header. Older failed photos reopen without starting fresh. When any photo still fails to open, the viewer and the report show a short safe reason that can be copied without paths, names, dates or places.
+- **A photo is opened by its first bytes, not its name** (`photo_format.rs` in the engine). An iPhone can turn photos into JPEG while they are copied to a computer, and some keep the name `.HEIC`. libheif then says "No ftyp box". The name still decides for RAW, which looks like TIFF inside. Photos given up on before are queued once more for faces and for what they show.
 
 ## Videos beside the photos
 
