@@ -27,7 +27,7 @@ test("create a named trip, pick an undated photo, and add new + duplicate files"
   // Mark one photo as undated so the "No date" list has an item to pick.
   const dbPath = join(photos, ".photovault", "photovault.db");
   const db = new DatabaseSync(dbPath);
-  const undated = db.prepare("SELECT id, file_path FROM photos ORDER BY id LIMIT 1").get() as { id: number; file_path: string };
+  const undated = db.prepare("SELECT id, file_path FROM photos WHERE media_type = 'photo' ORDER BY id LIMIT 1").get() as { id: number; file_path: string };
   db.prepare("UPDATE photos SET date_taken = NULL WHERE id = ?").run(undated.id);
   db.close();
 

@@ -45,9 +45,9 @@ async fn wayleafs_own_folder_is_never_scanned() {
     let photo = std::fs::read_dir(common::samples().photos.join("2026/04"))
         .unwrap()
         .flatten()
-        .next()
-        .unwrap()
-        .path();
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|e| e == "jpg"))
+        .unwrap();
     let trips = drive.path().join("Wayleaf/Trips");
     std::fs::create_dir_all(trips.join("crete/site")).unwrap();
     std::fs::create_dir_all(drive.path().join("Photos/2026")).unwrap();
