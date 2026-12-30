@@ -237,7 +237,14 @@ pub struct PhotoWhy {
 }
 
 /// Format copyable photo error details with no names, places, dates, or paths.
-pub fn format_photo_details(file_type: &str, w: u32, h: u32, bytes: i64, reason: &str) -> String {
+pub fn format_photo_details(
+    file_type: &str,
+    inside: &str,
+    w: u32,
+    h: u32,
+    bytes: i64,
+    reason: &str,
+) -> String {
     let heic = match smriti::services::image_io::heic_version() {
         Some(v) => format!("yes (libheif {v})"),
         None => "no".to_string(),
@@ -253,7 +260,7 @@ pub fn format_photo_details(file_type: &str, w: u32, h: u32, bytes: i64, reason:
         size_text
     };
     format!(
-        "Wayleaf photo error (no names or places)\nVersion: {}\nHEIC support: {heic}\nFile type: {file_type}\nSize: {dimensions}\nReason: {reason}",
+        "Wayleaf photo error (no names or places)\nVersion: {}\nHEIC support: {heic}\nFile type: {file_type}\nInside: {inside}\nSize: {dimensions}\nReason: {reason}",
         crate::version::name(),
     )
 }
@@ -344,6 +351,7 @@ mod tests {
     fn details_never_include_paths_names_or_dashes() {
         let text = format_photo_details(
             "heic",
+            "heif",
             4284,
             5712,
             1_700_000,
@@ -352,6 +360,7 @@ mod tests {
         assert!(text.contains("Wayleaf photo error (no names or places)"));
         assert!(text.contains("HEIC support: "));
         assert!(text.contains("File type: heic"));
+        assert!(text.contains("Inside: heif"));
         assert!(text.contains("Size: 4284 x 5712, 1.7 MB"));
         assert!(text.contains("Reason: HEIC decode: Unsupported feature"));
         assert!(!text.contains('!'));

@@ -576,14 +576,15 @@ impl ExifExtractor {
     /// Get image dimensions by reading the header only
     fn get_image_dimensions<P: AsRef<Path>>(path: P) -> Option<(u32, u32)> {
         let path = path.as_ref();
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.to_ascii_lowercase());
-        if matches!(ext.as_deref(), Some("heic") | Some("heif")) {
+        if crate::services::photo_format::Inside::of(path).ok()?
+            == crate::services::photo_format::Inside::Heif
+        {
             return crate::services::image_io::heic_dimensions(path);
         }
-        let reader = image::ImageReader::open(path).ok()?;
+        let reader = image::ImageReader::open(path)
+            .ok()?
+            .with_guessed_format()
+            .ok()?;
         let (w, h) = reader.into_dimensions().ok()?;
         Some((w, h))
     }

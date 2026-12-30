@@ -51,7 +51,8 @@ one at a time (16), and a polish of every page (17). What the review found in th
 Smriti's engine moved into this repository (task 39, PR 47), asset packs and models moved to this repository's releases (PRs 48
 and 49), scanning, tests and GitHub Actions were sped up (task 38, PR 50), and iPhone HEIC decoding, recovery and safe failure
 details were fixed (task 31). A folder of years without any places no longer offers its evenings as trips, together with tasks
-35 and 26.
+35 and 26. JPEG photos that are named HEIC, as an iPhone can hand them to a computer, open too, and the details of a photo that
+doesn't open say what is inside the file.
 
 ## Now: what beta 2 brought up
 

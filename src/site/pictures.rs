@@ -15,6 +15,7 @@ use moxcms::{ColorProfile, Layout, TransformOptions};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use smriti::services::photo_format::Inside;
 use smriti::services::{image_io, image_utils};
 
 use crate::engine::Library;
@@ -89,7 +90,7 @@ fn name(p: &TripPhoto, step: usize, cover: bool) -> String {
 /// The colour profile in a file, when it has one.
 fn profile(path: &Path) -> Option<Vec<u8>> {
     let kind = path.extension()?.to_str()?.to_ascii_lowercase();
-    if matches!(kind.as_str(), "heic" | "heif") {
+    if Inside::of(path).ok()? == Inside::Heif {
         // In the header, as a `colr` box holding a `prof`ile.
         let mut head = Vec::new();
         std::fs::File::open(path)

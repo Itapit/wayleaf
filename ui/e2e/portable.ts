@@ -108,9 +108,13 @@ async function first(page: Page, ask: Ask) {
   const hebrewDir = join(disk, "Wayleaf", "Wayleaf samples", "Photos", "2026", "07", "טיול");
   mkdirSync(hebrewDir, { recursive: true });
   copyFileSync("../tests/data/iphone.heic", join(hebrewDir, "אייפון.HEIC"));
+  // And one that became a JPEG on its way from the phone, and kept its name.
+  const july = join(disk, "Wayleaf", "Wayleaf samples", "Photos", "2026", "07");
+  const drawn = readdirSync(july).filter((f) => f.endsWith(".jpg")).sort()[0]!;
+  writeFileSync(join(hebrewDir, "IMG_0001.HEIC"), Buffer.concat([readFileSync(join(july, drawn)), Buffer.from("copied")]));
   await ask("library/scan", {});
   await done(ask, "scan", 120);
-  assert.equal((await ask("state")).library.photos, photosBefore + 2);
+  assert.equal((await ask("state")).library.photos, photosBefore + 3);
 
   const findPhoto = async (suffix: string) => {
     const days = await ask("gallery");
@@ -139,6 +143,16 @@ async function first(page: Page, ask: Ask) {
     return r.ok ? (await createImageBitmap(await r.blob())).width : await r.text();
   }, smallHeic.id);
   assert.equal(seen, 640, `the HEIC photo: ${seen}`);
+
+  const jpegInside = await findPhoto("IMG_0001.HEIC");
+  for (const size of ["s", "sharpest"]) {
+    const wide = await page.evaluate(async ([id, size]) => {
+      const r = await fetch(`/api/photos/${id}/${size}`);
+      return r.ok ? (await createImageBitmap(await r.blob())).width : await r.text();
+    }, [jpegInside.id, size] as const);
+    assert.ok(Number(wide) > 0, `the JPEG named HEIC, ${size}: ${wide}`);
+  }
+  say("a JPEG named HEIC opens");
 
   const fullHeic = await findPhoto("אייפון.HEIC");
   assert.equal(fullHeic.about.photo.w, 4284);

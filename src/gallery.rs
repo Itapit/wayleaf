@@ -2,8 +2,10 @@
 //! say about one of them.
 
 use anyhow::{anyhow, Context, Result};
+use image::ImageFormat;
 use rusqlite::OptionalExtension;
 use serde::Serialize;
+use smriti::services::photo_format::Inside;
 use smriti::services::thumbnail::ThumbnailSize;
 
 use crate::engine::{Library, Photo};
@@ -233,18 +235,19 @@ impl Library {
         if video {
             return self.picture(id, ThumbnailSize::Large);
         }
-        let kind = match path.rsplit('.').next().map(str::to_ascii_lowercase) {
-            Some(end) if end == "jpg" || end == "jpeg" => "image/jpeg",
-            Some(end) if end == "png" => "image/png",
-            Some(end) if end == "webp" => "image/webp",
-            _ => return self.picture(id, ThumbnailSize::Original),
-        };
         let original = match self.on_disk(&path) {
             Ok(at) => at,
             Err(e) => {
                 let reason = self.failures.record(id, &path, &e.to_string());
                 return Err(anyhow!("{reason}"));
             }
+        };
+        // By what is in the file: a photo named HEIC is often a JPEG.
+        let kind = match Inside::of(&original) {
+            Ok(Inside::Image(ImageFormat::Jpeg)) => "image/jpeg",
+            Ok(Inside::Image(ImageFormat::Png)) => "image/png",
+            Ok(Inside::Image(ImageFormat::WebP)) => "image/webp",
+            _ => return self.picture(id, ThumbnailSize::Original),
         };
         let bytes = match std::fs::read(original) {
             Ok(bytes) => bytes,
@@ -289,7 +292,13 @@ impl Library {
                     .unwrap_or_else(|| crate::unreadable::sanitize_error(&e.to_string())),
             },
         };
-        let details = crate::unreadable::format_photo_details(&file_type, w, h, bytes, &reason);
+        let inside = self
+            .on_disk(&path)
+            .ok()
+            .and_then(|at| Inside::of(&at).ok())
+            .map_or("can't be read", Inside::name);
+        let details =
+            crate::unreadable::format_photo_details(&file_type, inside, w, h, bytes, &reason);
         Ok(crate::unreadable::PhotoWhy { reason, details })
     }
 

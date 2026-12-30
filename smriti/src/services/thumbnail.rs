@@ -26,9 +26,10 @@ use lru::LruCache;
 
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, GenericImageView, ImageReader};
+use image::{DynamicImage, GenericImageView, ImageFormat, ImageReader};
 
 use crate::services::image_utils::apply_exif_orientation;
+use crate::services::photo_format::Inside;
 
 /// Maximum time allowed for a single thumbnail generation before giving up.
 const THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -648,12 +649,15 @@ impl ThumbnailService {
         // `image` crate's reader doesn't recognise these formats so we
         // can't use its guessed-format path; fall back to a full decode
         // via libheif. For JPEG/PNG/etc, the existing fast path with
-        // alloc limits stays in effect.
+        // alloc limits stays in effect, also when the file is named HEIC.
+        let inside = Inside::of(photo_path).unwrap_or(Inside::Unknown);
         let ext = photo_path
             .extension()
             .and_then(|e| e.to_str())
             .map(|e| e.to_ascii_lowercase());
-        if matches!(ext.as_deref(), Some("heic") | Some("heif"))
+        let named_heic = matches!(ext.as_deref(), Some("heic") | Some("heif"));
+        if inside == Inside::Heif
+            || (named_heic && !matches!(inside, Inside::Image(_)))
             || ext
                 .as_deref()
                 .is_some_and(crate::services::image_io::is_raw_extension)
@@ -662,7 +666,7 @@ impl ThumbnailService {
         }
 
         let mut jpeg_reader = None;
-        if matches!(ext.as_deref(), Some("jpg") | Some("jpeg")) {
+        if inside == Inside::Image(ImageFormat::Jpeg) {
             if let Ok(file) = File::open(photo_path) {
                 let mut reader = BufReader::new(file);
                 if let Some(img) =
