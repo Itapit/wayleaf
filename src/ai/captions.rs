@@ -94,16 +94,19 @@ fn is_caption(text: &str, language: &str, names: &[&str]) -> bool {
         }
 }
 
+/// How many of the trip's captions the model is told, so as not to repeat them.
+const MANY: usize = 12;
+
 /// The lines that may stand under a photo. The one that is there already only
 /// when there is no other.
-fn passing(lines: &[String], rules: &Rules, today: &[String], now: &str) -> Vec<String> {
-    let today: Vec<&str> = today.iter().map(String::as_str).collect();
+fn passing(lines: &[String], rules: &Rules, said: &[(i64, String)], now: &str) -> Vec<String> {
+    let said: Vec<&str> = said.iter().map(|(_, text)| text.as_str()).collect();
     let mut good: Vec<String> = Vec::new();
     for line in lines {
         let line = tidy(line);
         if !is_caption(&line, rules.language, &[]) {
             tracing::info!("an answer that is no caption");
-        } else if let Some(why) = rules.broken(&line, &today) {
+        } else if let Some(why) = rules.broken(&line, &said) {
             tracing::info!("a caption that {why}");
         } else if !good.contains(&line) {
             good.push(line);
@@ -337,7 +340,7 @@ impl Writer {
                 .flat_map(|p| [p.photo.city.clone(), p.photo.country.clone()])
                 .flatten()
                 .collect();
-            // What each day says so far, in the language the model writes.
+            // What the trip says so far, in the language the model writes.
             let mut said: Vec<(i64, String)> = trip
                 .photos()
                 .filter(|p| {
@@ -390,7 +393,8 @@ impl Writer {
                             continue;
                         }
                     };
-                    let note = pen.ask(&voice::look(&called), &picture, 160, 0.2).await?;
+                    // Room to spare: one that is cut off doesn't count.
+                    let note = pen.ask(&voice::look(&called), &picture, 300, 0.2).await?;
                     let note = note.trim().to_string();
                     if note.is_empty() {
                         tracing::info!("nothing was seen in a photo");
@@ -402,11 +406,8 @@ impl Writer {
                     drafts.save(&drafts_path)?;
                     noted.push((p, called, note));
                 }
-                let mut today: Vec<String> = said
-                    .iter()
-                    .filter(|(id, _)| day.photos.iter().any(|q| q.photo.id == *id))
-                    .map(|(_, text)| text.clone())
-                    .collect();
+                // That day's own ones last, where the model is told them.
+                said.sort_by_key(|(id, _)| day.photos.iter().any(|q| q.photo.id == *id));
                 for tone in [Tone::Smile, Tone::Diary] {
                     let mut open: Vec<_> = noted
                         .iter()
@@ -422,7 +423,11 @@ impl Writer {
                             .iter()
                             .map(|(_, faces, note)| Noted { faces, note })
                             .collect();
-                        let before: Vec<&str> = today.iter().map(String::as_str).collect();
+                        // A good joke comes back every day if it may. The
+                        // last few are enough to tell the model, and all of
+                        // them are checked below.
+                        let before = &said[said.len().saturating_sub(MANY)..];
+                        let before: Vec<&str> = before.iter().map(|(_, t)| t.as_str()).collect();
                         let words = voice::lines(tone, language, &photos, &before);
                         let answer = pen.list(words, voice::most(open.len()), warmth).await?;
                         let mut still = Vec::new();
@@ -434,7 +439,7 @@ impl Writer {
                                 names: &every_name,
                                 places: &places,
                             };
-                            let good = passing(&lines, &rules, &today, &p.caption);
+                            let good = passing(&lines, &rules, &said, &p.caption);
                             // Even one alone may claim what isn't there, but
                             // there is nothing to choose it over.
                             let text = if good.len() > 1 {
@@ -447,7 +452,7 @@ impl Writer {
                                 still.push(*one);
                                 continue;
                             };
-                            today.push(text.clone());
+                            said.push((p.photo.id, text.clone()));
                             drafts.notes.remove(&p.photo.hash);
                             if by_way_of_english {
                                 drafts.english.insert(p.photo.hash.clone(), text);

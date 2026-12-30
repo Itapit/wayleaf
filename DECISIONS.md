@@ -263,7 +263,7 @@ search on 27 December 2026; not a trademark search).
   would bring in names and places that the rules then throw out.
 - **Every answer is checked, and no caption is better than a poor one.** Out goes one that names someone who isn't in the photo,
   nobody although someone is known, a town or country of the trip, any other name nobody gave, a relation such as "his father",
-  or the same as another that day. It is asked twice more, then the photo stays bare.
+  or the same as another on that trip. It is asked twice more, then the photo stays bare.
 - **"Write them again" takes away what Wayleaf wrote before**, places and times too, except where it writes a new one.
 
 ## People

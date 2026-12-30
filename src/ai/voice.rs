@@ -75,6 +75,7 @@ pub fn look(faces: &Faces) -> String {
 }
 
 /// Asks for a few lines for each photo. All of them have the same tone.
+/// `said` is what other photos of the trip say already.
 pub fn lines(tone: Tone, language: &str, photos: &[Noted], said: &[&str]) -> String {
     let mut ask = String::from("Photos from one day of a family trip:\n\n");
     for (i, p) in photos.iter().enumerate() {
@@ -96,7 +97,8 @@ pub fn lines(tone: Tone, language: &str, photos: &[Noted], said: &[&str]) -> Str
     ask += "\nThe reader sees the photo, so don't describe it. ";
     ask += match tone {
         Tone::Smile => {
-            "Use the names given for that photo, at least one in every line, and no other names."
+            "Call people by the names given for that photo, at least one in every line, and never \"the man\" or \"the \
+             girl\". Use no other names."
         }
         // Without a name to tease, it soon makes up a whole day.
         Tone::Diary => {
@@ -109,7 +111,7 @@ pub fn lines(tone: Tone, language: &str, photos: &[Noted], said: &[&str]) -> Str
             sentence of 4 to 16 words.\n";
     if !said.is_empty() {
         ask += &format!(
-            "Already written for this day, so say something else:\n- {}\n",
+            "Already written for this trip, so say something else:\n- {}\n",
             said.join("\n- ")
         );
     }
@@ -152,7 +154,7 @@ pub fn pick(note: &str, lines: &[String]) -> String {
         "A photo in a family's travel album shows this: {note}\n\n\
          Which of these lines should stand under it?\n{all}\n\
          First rule out every line that claims something the photo can't show: pain, heat, taste, talk, thoughts, a \
-         reason, how long it took, or something that happened before or after. A joke that nobody would take for a fact is fine. Of the rest, take \
+         reason, how long it took, or something that happened before or after. Rule out remarks about looks or hair too. A joke that nobody would take for a fact is fine. Of the rest, take \
          the warmest and most natural one. Answer with its number alone."
     )
 }

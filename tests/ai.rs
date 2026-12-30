@@ -258,6 +258,12 @@ async fn a_few_captions_a_day_with_the_right_names() {
     // A day's photos are written together, once for each of the two.
     assert!(asked.len() <= 2 * after.days.len(), "{}", asked.len());
     assert!(asked.iter().any(|q| q.contains("\nPhoto 2. ")));
+    // A later day is told what the earlier ones say, so as not to repeat it.
+    assert!(!asked[0].contains("Already written for this trip"));
+    assert!(asked
+        .last()
+        .unwrap()
+        .contains("Already written for this trip"));
     // A second run has nothing left to say, and doesn't wake the model.
     let again = writer(&app, &trip)
         .with_local(
