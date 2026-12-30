@@ -50,6 +50,17 @@ export function count(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 }
 
+/** "12 photos", "1 video", or "14 photos and videos". */
+export const amount = (photos: number, videos: number) =>
+  photos && videos ? `${(photos + videos).toLocaleString("en-GB")} photos and videos` : videos ? count(videos, "video") : count(photos, "photo");
+
+/** How long a video is, as players say it: "0:12", "1:02:03". */
+export function length(seconds: number): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60];
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
 export const megabytes = (bytes: number) => {
   const mb = bytes / 1e6;
   return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;

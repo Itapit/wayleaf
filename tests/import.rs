@@ -73,14 +73,16 @@ async fn manual_named_trip_and_existing_photos_with_undated() {
     // Make one photo undated and verify the browse endpoints see it.
     let undated_id: i64 = library
         .conn()
-        .query_row("SELECT id FROM photos ORDER BY id LIMIT 1", [], |r| {
-            r.get(0)
-        })
+        .query_row(
+            "SELECT id FROM photos WHERE media_type = 'photo' ORDER BY id LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
         .unwrap();
     let dated_id: i64 = library
         .conn()
         .query_row(
-            "SELECT id FROM photos WHERE id != ?1 AND date_taken IS NOT NULL ORDER BY id LIMIT 1",
+            "SELECT id FROM photos WHERE id != ?1 AND media_type = 'photo' AND date_taken IS NOT NULL ORDER BY id LIMIT 1",
             [undated_id],
             |r| r.get(0),
         )

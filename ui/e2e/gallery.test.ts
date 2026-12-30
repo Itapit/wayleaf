@@ -32,7 +32,7 @@ test("only what is on screen is drawn, and a day is one press away", async () =>
   await page.keyboard.press("End");
   await page.waitForFunction(() => document.querySelector("[role=slider]")!.getAttribute("aria-valuetext") !== "13 November 2026");
   await page.getByRole("heading", { name: `Photos, ${await rail.getAttribute("aria-valuetext")}` }).waitFor();
-  await at(199).waitFor();
+  await at(202).waitFor();
   await page.keyboard.press("Home");
   await newest();
 });
@@ -44,7 +44,7 @@ test("one photo, the next by keyboard, and back to where it was", async () => {
   await viewer.getByText(/Tel Aviv/).waitFor();
   await page.waitForFunction(() => document.querySelector<HTMLImageElement>("dialog .picture img")!.src.includes("/sharpest"));
   for (let i = 0; i < 40; i++) await page.keyboard.press("ArrowRight");
-  await viewer.getByText("Photo 43 of 200 photos.").waitFor({ state: "attached" });
+  await viewer.getByText("Photo 43 of 203 photos and videos.").waitFor({ state: "attached" });
   await page.goBack();
   await viewer.waitFor({ state: "detached" });
   await page.waitForFunction(() => document.activeElement?.getAttribute("data-at") === "42");
@@ -66,7 +66,7 @@ test("coming back from another page shows the same photos", async () => {
 test("a month from the years", async () => {
   const { page } = app;
   await page.getByRole("button", { name: "Years" }).click();
-  await page.getByRole("button", { name: /^July 2026, \d+ photos$/ }).click();
+  await page.getByRole("button", { name: /^July 2026, \d+ photos and videos$/ }).click();
   await page.getByRole("heading", { name: /^Photos, \d+ July 2026$/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Days" }).getAttribute("aria-pressed"), "true");
 });
@@ -173,7 +173,7 @@ test("a month of 2,000 photos shows the day while scrolling and dragging on desk
     await page.goto(`${address}/`);
     await tiles().first().waitFor();
     await page.getByRole("button", { name: "Years" }).click();
-    await page.getByRole("button", { name: /^July 2026, \d+ photos$/ }).click();
+    await page.getByRole("button", { name: /^July 2026, \d+ photos and videos$/ }).click();
     await page.getByRole("heading", { name: /^Photos, \d+ July 2026$/ }).waitFor();
   }
 });

@@ -44,7 +44,7 @@ test("read all photos again and keep a favourite and a named person", async () =
   const { page, photos } = app;
   const dbPath = join(photos, ".photovault", "photovault.db");
   const db = new DatabaseSync(dbPath);
-  const first = db.prepare("SELECT id FROM photos ORDER BY id LIMIT 1").get() as { id: number };
+  const first = db.prepare("SELECT id FROM photos WHERE media_type = 'photo' ORDER BY id LIMIT 1").get() as { id: number };
   db.prepare("UPDATE photos SET is_favorite = 1, date_taken = NULL WHERE id = ?").run(first.id);
   const cluster = db
     .prepare("INSERT INTO face_clusters (name, face_count, photo_count, is_user_named) VALUES ('Dana', 1, 1, 1)")

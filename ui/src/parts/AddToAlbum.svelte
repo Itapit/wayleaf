@@ -3,7 +3,8 @@
   import { ask, type Album, type Albums } from "../lib/api";
   import { fillAlbum, makeAlbum, sayAdded } from "../lib/albums.svelte";
   import { app, photo } from "../lib/app.svelte";
-  import { count } from "../lib/words";
+  import { some } from "../lib/videos.svelte";
+  import { amount } from "../lib/words";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
 
@@ -15,9 +16,11 @@
   void app.attempt(() => ask<Albums>("albums")).then((all) => (albums = all?.albums ?? []));
 
   function finish(album: Album, added: number) {
+    // Closing takes the photos away.
+    const words = added ? some(photos, added) : null;
     close();
     done?.();
-    sayAdded(album, added, !over);
+    sayAdded(album, words, !over);
   }
   async function make(e: Event) {
     e.preventDefault();
@@ -25,7 +28,7 @@
     busy = true;
     const album = await makeAlbum(name, photos);
     busy = false;
-    if (album) finish(album, album.photos);
+    if (album) finish(album, album.photos + album.videos);
   }
   async function add(album: Album) {
     if (busy) return;
@@ -47,7 +50,7 @@
         <li>
           <button disabled={busy} onclick={() => add(album)}>
             <span class="cover">{#if album.cover}<img src={photo(album.cover)} alt="" />{:else}<Icon name="album" />{/if}</span>
-            <span class="words"><bdi>{album.name}</bdi><span class="quiet">{count(album.photos, "photo")}</span></span>
+            <span class="words"><bdi>{album.name}</bdi><span class="quiet">{amount(album.photos, album.videos)}</span></span>
           </button>
         </li>
       {/each}

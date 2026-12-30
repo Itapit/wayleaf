@@ -112,7 +112,7 @@ test("an empty album says what to do, and deleting one leaves its photos", async
   await page.getByRole("link", { name: /Later/ }).waitFor();
   assert.equal(await page.getByRole("link", { name: /Grandma/ }).count(), 0);
   await nav("Photos");
-  await page.getByText("200 photos").waitFor();
+  await page.getByText("203 photos and videos").waitFor();
   assert.deepEqual(app.errors, []);
 });
 

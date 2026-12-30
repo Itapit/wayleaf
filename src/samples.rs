@@ -16,6 +16,7 @@ use rayon::prelude::*;
 pub struct Made {
     pub photos: PathBuf,
     pub gpx: PathBuf,
+    /// How many photos. The clips beside them aren't counted.
     pub count: usize,
 }
 
@@ -49,6 +50,22 @@ struct Shot {
     portrait: bool,
     small: bool,
 }
+
+/// Three small clips, made with ffmpeg by moving over photos drawn here: one
+/// as an Android phone writes it, with the clock's time in its name, one an
+/// iPhone held upright wrote, and one of an old camera, which browsers don't
+/// play.
+pub const CLIPS: [(&str, &[u8]); 3] = [
+    (
+        "2026/07/VID_20260714_100500.mp4",
+        include_bytes!("clips/sea.mp4"),
+    ),
+    ("2026/04/IMG_0731.MOV", include_bytes!("clips/view.mov")),
+    (
+        "2026/07/20260716_131500.avi",
+        include_bytes!("clips/harbour.avi"),
+    ),
+];
 
 /// Achziv beach to the Sea of Galilee, with heights: the "Sea to Sea" walk.
 const TRAIL: &[(f64, f64, f64, usize)] = &[
@@ -101,6 +118,9 @@ pub fn make(into: &Path, quick: bool) -> Result<Made> {
             std::fs::write(path, photo(shot, quick)?)?;
             Ok(())
         })?;
+    for (at, clip) in CLIPS {
+        std::fs::write(photos.join(at), clip)?;
+    }
     Ok(Made { photos, gpx, count })
 }
 

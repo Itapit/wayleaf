@@ -51,6 +51,21 @@ search on 27 December 2026; not a trademark search).
 - **Finding trips has its own connection to the index**, or photos would wait while it runs.
 - **How HEIC photos open.** The engine keeps one `libheif` instance for the whole run (closing it between decodes drops plugins and caches while other threads decode), reads files through Rust into memory or a buffered stream rather than passing paths to C++, limits decode threads, converts HDR to 8 bits, shrinks large photos before turning them, and reads dimensions from the file header. Older failed photos reopen without starting fresh. When any photo still fails to open, the viewer and the report show a short safe reason that can be copied without paths, names, dates or places.
 
+## Videos beside the photos
+
+- **The browser draws the picture of a video**, a moment after its start, and Wayleaf keeps it in the index's folder. Nothing
+  extra to download. Only videos on screen are drawn, one at a time, so the first look at a year takes a while to fill in.
+- **What a browser can't play stays without a picture**: a plain tile with its length, and opened large, a button for the
+  computer's own player. That goes for many old cameras. iPhone videos play only where the computer can decode HEVC. When
+  only the sound would play, that counts as not playing.
+- **Length, shape and time are read from the file itself**, so a video lies right before it was ever drawn. Android writes the
+  time inside in UTC, hours off from the photos, so the clock's time in the file's name counts when the two are close.
+- **A video of an older index is read once more** at the next look for photos. Only its head is read, so that is quick.
+- **The short clip of a live photo isn't shown**: a `.mov` or `.mp4` of up to five seconds, or of unknown length, with the name
+  of a photo beside it. Otherwise most iPhone photos would be there twice. The file stays where it is.
+- **Read in parts and never copied.** The browser is told not to keep a second copy on the computer.
+- **A cover is a photo, and a trip takes only photos** until task 30. Choosing both for a trip says that the videos stay out.
+
 ## Favourites and albums
 
 - **They are Smriti's.** Both are in its index and written through its own functions, so either app shows what the other did.

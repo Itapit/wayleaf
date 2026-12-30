@@ -21,7 +21,8 @@ after(() => app?.stop());
 
 function people(groups: number[]) {
   const db = new DatabaseSync(join(app.photos, ".photovault", "photovault.db"));
-  const photos = db.prepare("SELECT id FROM photos ORDER BY id").all() as { id: number }[];
+  // Not videos: they have no faces, and the order is the one the disk lists files in.
+  const photos = db.prepare("SELECT id FROM photos WHERE media_type = 'photo' ORDER BY id").all() as { id: number }[];
   let at = 0;
   groups.forEach((many, who) => {
     const { lastInsertRowid: person } = db.prepare("INSERT INTO face_clusters (face_count, photo_count) VALUES (?, ?)").run(many, many);

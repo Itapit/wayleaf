@@ -60,6 +60,7 @@ export interface LibraryStats {
   id: string;
   root: string;
   photos: number;
+  videos: number;
   no_date: number;
   no_place: number;
   last_looked: string | null;
@@ -216,10 +217,21 @@ export interface GalleryDay {
   ids: number[];
   /** Width for height, in hundredths. */
   shapes: number[];
+  /** Those that are videos. */
+  videos?: Clip[];
+}
+
+/** A video among the photos. */
+export interface Clip {
+  id: number;
+  seconds: number | null;
+  /** Whether there is a picture of it. */
+  drawn: boolean;
 }
 
 export interface About {
   photo: Photo;
+  video: Clip | null;
   camera: string | null;
   bytes: number;
   people: Person[];
@@ -236,13 +248,14 @@ export interface Album {
   id: number;
   name: string;
   photos: number;
+  videos: number;
   cover: number | null;
   start: string | null;
   end: string | null;
 }
 
 export interface Albums {
-  favourites: { photos: number; cover: number | null };
+  favourites: { photos: number; videos: number; cover: number | null };
   albums: Album[];
 }
 

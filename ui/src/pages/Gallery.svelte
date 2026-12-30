@@ -13,7 +13,8 @@
   import { changeAlbum, fillAlbum, hearts, loadHearts, setHearts } from "../lib/albums.svelte";
   import { app, libraryJob, link } from "../lib/app.svelte";
   import type { Group } from "../lib/rows";
-  import { count, dateName, dates, dayName, monthName } from "../lib/words";
+  import { clips, known, learn, said } from "../lib/videos.svelte";
+  import { amount, count, dateName, dates, dayName, length, monthName } from "../lib/words";
   import AddToAlbum from "../parts/AddToAlbum.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import EditAlbum from "../parts/EditAlbum.svelte";
@@ -69,6 +70,7 @@
     const library = app.state?.library?.id ?? "";
     if (library === of) return;
     kept.clear();
+    known(library);
     [days, of, adding] = [null, library, null];
     stop();
   });
@@ -86,6 +88,7 @@
       if (mine !== loads) return;
       album = about;
       gone = false;
+      learn(now);
       const text = JSON.stringify(now);
       if (text !== had) days = now;
       had = text;
@@ -127,7 +130,9 @@
   const day = (at: number) => byDay.find((g) => at < g.to)!;
   const named = (at: number) => {
     const { key } = day(at);
-    return key === "none" ? "Photo without a date" : `Photo from ${dates(key, key)}`;
+    const clip = clips.get(ids[at]!);
+    const what = clip ? "Video" : "Photo";
+    return (key === "none" ? `${what} without a date` : `${what} from ${dates(key, key)}`) + (clip?.seconds ? `, ${length(clip.seconds)}` : "");
   };
 
   // The photo that is open is in the address, so Back closes it.
@@ -187,7 +192,7 @@
     const [photos, yes] = [picked(), !loved];
     if (!(await setHearts(photos, yes))) return;
     stop();
-    app.say(yes ? `Added ${count(photos.length, "photo")} to favourites.` : `Took ${count(photos.length, "photo")} out of favourites.`);
+    app.say(yes ? `Added ${said(photos)} to favourites.` : `Took ${said(photos)} out of favourites.`);
   }
   async function cover() {
     if (!album || !(await changeAlbum(album.id, { cover: picked()[0]! }))) return;
@@ -199,11 +204,14 @@
     if (!album || !(await fillAlbum(album.id, photos, false))) return;
     const { id } = album;
     stop();
-    app.say(`Took ${count(photos.length, "photo")} out of the album.`, false, { label: "Undo", run: () => fillAlbum(id, photos, true) });
+    app.say(`Took ${said(photos)} out of the album.`, false, { label: "Undo", run: () => fillAlbum(id, photos, true) });
   }
 
+  /** Only photos go on a trip, for now. */
+  const forTrip = $derived([...chosen].filter((id) => !clips.has(id)).length);
+  const video = $derived(chosen.size > forTrip);
   let making = $state<{ title: string; day: string; busy: boolean } | null>(null);
-  const undated = $derived(making ? (days ?? []).find((d) => !d.day)?.ids.filter((id) => chosen.has(id)).length ?? 0 : 0);
+  const undated = $derived(making ? (days ?? []).find((d) => !d.day)?.ids.filter((id) => chosen.has(id) && !clips.has(id)).length ?? 0 : 0);
   async function make(e: Event) {
     e.preventDefault();
     if (!making || making.busy || !making.title.trim()) return;
@@ -212,7 +220,7 @@
       ask<Trip>("trips", {
         title: making!.title.trim(),
         // As they lie here, without any that went away meanwhile.
-        photo_ids: picked(),
+        photo_ids: picked().filter((id) => !clips.has(id)),
         undated_day: (undated && making!.day) || null,
       }),
     );
@@ -244,15 +252,15 @@
       {@render act("heart", loved ? "Not favourites" : "Favourite", heart)}
       {@render act("album", "Add to album", () => (adding = picked()))}
       {#if album}
-        {@render act("photo", "Use as cover", cover, chosen.size !== 1)}
+        {@render act("photo", "Use as cover", cover, chosen.size !== 1 || video)}
         {@render act("minus", "Take out", takeOut)}
       {/if}
-      {@render act("route", "Make a trip", () => (making = { title: "", day: "", busy: false }))}
+      {@render act("route", "Make a trip", () => (making = { title: "", day: "", busy: false }), !forTrip)}
     </div>
   {:else if set !== null}
     <a class="round" href="/albums" aria-label="All albums" title="All albums" {@attach link}><Icon name="left" /></a>
     <h1 class="name"><bdi>{set === "favourites" ? "Favourites" : gone ? "Album" : (album?.name ?? "")}</bdi></h1>
-    {#if ids.length}<span class="count quiet">{count(ids.length, "photo")}</span>{/if}
+    {#if ids.length}<span class="count quiet">{said(ids)}</span>{/if}
     <span class="space"></span>
     {#if ids.length}<button class="round" aria-label="Choose photos" title="Choose photos" onclick={() => (choosing = true)}><Icon name="check" /></button>{/if}
     {#if album && !gone}<button class="round" aria-label="Edit album" title="Edit album" onclick={() => (editing = true)}><Icon name="pencil" /></button>{/if}
@@ -265,7 +273,7 @@
           <button aria-pressed={by === each} onclick={() => (chosenBy = each)}>{each[0]!.toUpperCase() + each.slice(1)}</button>
         {/each}
       </div>
-      <a class="count quiet" href="/photos" title={app.state?.library?.root} {@attach link}>{count(app.state?.library?.photos ?? 0, "photo")}</a>
+      <a class="count quiet" href="/photos" title={app.state?.library?.root} {@attach link}>{amount(app.state?.library?.photos ?? 0, app.state?.library?.videos ?? 0)}</a>
       {#if by !== "years"}
         <button class="round" aria-label="Choose photos" title="Choose photos" onclick={() => (choosing = true)}><Icon name="check" /></button>
       {/if}
@@ -319,7 +327,7 @@
           <input class="field" type="date" required bind:value={making.day} />
         </label>
       {/if}
-      <p class="quiet">With {count(chosen.size, "photo")}. The photos stay where they are.</p>
+      <p class="quiet">With {count(forTrip, "photo")}. The photos stay where they are.{video ? " Videos can't go on a trip yet." : ""}</p>
     </form>
     {#snippet foot()}
       <button class="button" onclick={() => (making = null)}>Cancel</button>

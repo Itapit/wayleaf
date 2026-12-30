@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dateName, likelyDay } from "../src/lib/words.ts";
+import { amount, dateName, length, likelyDay } from "../src/lib/words.ts";
 
 test("the folder's month is offered first for photos without a date", () => {
   assert.equal(likelyDay(["2019-07", "2019-07"], []), "2019-07-01");
@@ -19,4 +19,17 @@ test("dateName formats days, months and missing dates", () => {
   assert.equal(dateName("2025-05"), "May 2025");
   assert.equal(dateName("2026-11", true), "Nov 2026");
   assert.equal(dateName("none"), "No date");
+});
+
+test("photos and videos are counted together", () => {
+  assert.equal(amount(1, 0), "1 photo");
+  assert.equal(amount(0, 0), "0 photos");
+  assert.equal(amount(0, 2), "2 videos");
+  assert.equal(amount(1200, 34), "1,234 photos and videos");
+});
+
+test("a video's length as players say it", () => {
+  assert.equal(length(7), "0:07");
+  assert.equal(length(754), "12:34");
+  assert.equal(length(3723), "1:02:03");
 });

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::NaiveDateTime;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use smriti::db::{Database, ExcludedFolderRepo};
@@ -107,6 +107,7 @@ pub struct LibraryStats {
     pub id: String,
     pub root: String,
     pub photos: i64,
+    pub videos: i64,
     pub no_date: i64,
     pub no_place: i64,
     pub last_looked: Option<String>,
@@ -375,6 +376,17 @@ impl Library {
                 },
             )
             .unwrap_or((0, 0, 0));
+        let videos = conn
+            .query_row(
+                &format!(
+                    "SELECT COUNT(*) FROM photos
+                     WHERE is_trashed = FALSE AND media_type = 'video' AND {}",
+                    crate::videos::SHOWN
+                ),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
         let last_looked = conn
             .query_row(
                 "SELECT value FROM library_meta WHERE key = ?1",
@@ -386,6 +398,7 @@ impl Library {
             id: self.id.clone(),
             root: self.root.display().to_string(),
             photos,
+            videos,
             no_date,
             no_place,
             last_looked,
@@ -627,6 +640,22 @@ impl Library {
         Ok(photos)
     }
 
+    /// One photo, or one video as if it were one.
+    pub(crate) fn photo_or_video(&self, id: i64) -> Result<Option<Photo>> {
+        let found = self
+            .dated()
+            .query_row(
+                &format!("SELECT {PHOTO_COLUMNS} FROM photos WHERE id = ?1 AND is_trashed = FALSE"),
+                [id],
+                photo_from,
+            )
+            .optional()?;
+        Ok(found.map(|mut photo| {
+            self.name_places(std::slice::from_mut(&mut photo));
+            photo
+        }))
+    }
+
     /// The index names a photo after the nearest big city, up to 100 km
     /// away, and not at all where there is none (most of Crete). A story
     /// wants the town it was in. Israel already has the finer names.
@@ -805,6 +834,8 @@ impl Library {
     /// The first half of [`Library::scan`]: afterwards new photos have their
     /// dates and places, and can go into trips.
     pub async fn read_new(self: Arc<Self>, job: Handle) -> Result<u64> {
+        let this = self.clone();
+        tokio::task::spawn_blocking(move || this.read_videos_once()).await??;
         job.step("Looking for photos", 0, 0);
         let (progress, scan) = smriti::services::scanner::start_scan(
             self.root.clone(),

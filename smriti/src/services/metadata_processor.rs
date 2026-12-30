@@ -20,6 +20,7 @@ use crate::models::MediaType;
 use crate::services::exif_extractor::ExifExtractor;
 use crate::services::places::PlacesIndex;
 use crate::services::scanner::media_type_for_path;
+use crate::services::video_info;
 use crate::services::GeocodingService;
 
 const METADATA_CHUNK_SIZE: usize = 50;
@@ -219,7 +220,7 @@ async fn run_metadata_job(
                         height = COALESCE(?, height),
                         orientation = ?,
                         media_type = ?,
-                        -- Known only once the poster is made, which happens once.
+                        -- Some are known only once a browser has opened the video.
                         duration_ms = COALESCE(?, duration_ms),
                         video_codec = ?,
                         audio_codec = ?,
@@ -343,32 +344,55 @@ fn load_metadata_chunk(
 struct VideoMetadata {
     date_taken: Option<chrono::DateTime<chrono::Utc>>,
     date_taken_source: Option<String>,
+    duration_ms: Option<i64>,
+    /// As shown.
+    size: Option<(u32, u32)>,
 }
 
 impl VideoMetadata {
     fn from_path(path: &Path) -> Self {
-        if let Some(date) = video_capture_date(path) {
-            return Self {
-                date_taken: Some(date),
-                date_taken_source: Some("video_metadata".into()),
-            };
-        }
-        if let Some(date) = ExifExtractor::parse_date_from_filename(path) {
-            return Self {
-                date_taken: Some(date),
-                date_taken_source: Some("filename".into()),
-            };
-        }
+        let info = video_info::read(path).unwrap_or_default();
+        let (date_taken, source) = video_date(path, info.moov.as_deref());
         Self {
-            date_taken: file_mtime(path),
-            date_taken_source: Some("mtime".into()),
+            date_taken,
+            date_taken_source: Some(source.into()),
+            duration_ms: info.duration_ms,
+            size: info.size,
         }
     }
 }
 
-fn video_capture_date(path: &Path) -> Option<chrono::DateTime<chrono::Utc>> {
-    let bytes = read_video_probe_bytes(path).ok()?;
-    embedded_video_date_string(&bytes).or_else(|| quicktime_epoch_date(&bytes))
+/// Like a photo's: the time on the clock where it was taken.
+fn video_date(
+    path: &Path,
+    moov: Option<&[u8]>,
+) -> (Option<chrono::DateTime<chrono::Utc>>, &'static str) {
+    const INSIDE: &str = "video_metadata";
+    let probed;
+    let bytes = match moov {
+        Some(moov) => moov,
+        None => {
+            probed = read_video_probe_bytes(path).unwrap_or_default();
+            &probed
+        }
+    };
+    if let Some(date) = embedded_video_date_string(bytes, false) {
+        return (Some(date), INSIDE);
+    }
+    let named = ExifExtractor::parse_date_from_filename(path);
+    let utc = embedded_video_date_string(bytes, true).or_else(|| quicktime_epoch_date(bytes));
+    if let Some(date) = utc {
+        // Phones write this one in UTC, and the clock's time in the name. A
+        // Pixel's name is in UTC too, and WhatsApp's is only a day.
+        let clock = named.filter(|named| {
+            named.time() != chrono::NaiveTime::MIN && (*named - date).num_hours().abs() <= 14
+        });
+        return (Some(clock.unwrap_or(date)), INSIDE);
+    }
+    match named {
+        Some(date) => (Some(date), "filename"),
+        None => (file_mtime(path), "mtime"),
+    }
 }
 
 fn read_video_probe_bytes(path: &Path) -> std::io::Result<Vec<u8>> {
@@ -423,7 +447,9 @@ fn find_quicktime_atom_date(bytes: &[u8], atom: &[u8; 4]) -> Option<chrono::Date
     None
 }
 
-fn embedded_video_date_string(bytes: &[u8]) -> Option<chrono::DateTime<chrono::Utc>> {
+/// The first date written out in the file: those in UTC, or those with the
+/// time on the clock.
+fn embedded_video_date_string(bytes: &[u8], utc: bool) -> Option<chrono::DateTime<chrono::Utc>> {
     lazy_static::lazy_static! {
         static ref VIDEO_DATE: Regex = Regex::new(
             r"(?x)
@@ -437,6 +463,9 @@ fn embedded_video_date_string(bytes: &[u8]) -> Option<chrono::DateTime<chrono::U
     let text = String::from_utf8_lossy(bytes);
     for caps in VIDEO_DATE.captures_iter(&text) {
         let candidate = caps.get(1)?.as_str();
+        if candidate.ends_with('Z') != utc {
+            continue;
+        }
         if let Some(dt) = ExifExtractor::parse_exif_date(candidate) {
             return Some(dt);
         }
@@ -567,7 +596,7 @@ impl ExtractedMetadata {
     fn width(&self) -> Option<u32> {
         match self {
             Self::Photo(m) => m.width,
-            Self::Video(_) => None,
+            Self::Video(m) => m.size.map(|size| size.0),
             Self::Skipped => None,
         }
     }
@@ -575,7 +604,7 @@ impl ExtractedMetadata {
     fn height(&self) -> Option<u32> {
         match self {
             Self::Photo(m) => m.height,
-            Self::Video(_) => None,
+            Self::Video(m) => m.size.map(|size| size.1),
             Self::Skipped => None,
         }
     }
@@ -591,7 +620,7 @@ impl ExtractedMetadata {
     fn duration_ms(&self) -> Option<i64> {
         match self {
             Self::Photo(_) => None,
-            Self::Video(_) => None,
+            Self::Video(m) => m.duration_ms,
             Self::Skipped => None,
         }
     }
@@ -666,9 +695,31 @@ mod tests {
     }
 
     #[test]
+    fn a_video_has_the_time_of_the_clock_like_a_photo() {
+        let utc = |h, m| Utc.with_ymd_and_hms(2024, 1, 15, h, m, 0).single().unwrap();
+        let mut mvhd = b"\0\0\0\x6cmvhd\0\0\0\0".to_vec();
+        let written = (utc(22, 30).timestamp() + 2_082_844_800) as u32;
+        mvhd.extend_from_slice(&written.to_be_bytes());
+        mvhd.resize(108, 0);
+        let taken = |name: &str| video_date(Path::new(name), Some(&mvhd));
+        // Half past midnight in Israel, the day after it was in UTC.
+        let clock = Utc.with_ymd_and_hms(2024, 1, 16, 0, 30, 5).single();
+        assert_eq!(taken("20240116_003005.mp4"), (clock, "video_metadata"));
+        for name in [
+            "IMG_0042.MOV",
+            "VID-20240115-WA0001.mp4",
+            "20190101_101010.mp4",
+        ] {
+            assert_eq!(taken(name).0, Some(utc(22, 30)), "{name}");
+        }
+        let nothing = video_date(Path::new("VID_20240116_003005.mp4"), Some(b""));
+        assert_eq!(nothing, (clock, "filename"));
+    }
+
+    #[test]
     fn embedded_video_date_string_reads_quicktime_creationdate() {
         let bytes = b"com.apple.quicktime.creationdate\0\x002024-01-15T10:16:00+05:30";
-        let dt = embedded_video_date_string(bytes).unwrap();
+        let dt = embedded_video_date_string(bytes, false).unwrap();
         assert_eq!(dt.year(), 2024);
         assert_eq!(dt.hour(), 10);
         assert_eq!(dt.minute(), 16);

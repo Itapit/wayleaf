@@ -14,6 +14,7 @@ use smriti::db::album_repo::AlbumRepo;
 use smriti::db::photo_repo::PhotoRepo;
 
 use crate::engine::Library;
+use crate::videos::SHOWN;
 
 const GONE: &str = "That album isn't there any more";
 /// As long as a trip's name can be.
@@ -24,6 +25,7 @@ pub struct Album {
     pub id: i64,
     pub name: String,
     pub photos: i64,
+    pub videos: i64,
     pub cover: Option<i64>,
     /// The days of its first and last photo, where they have a date.
     pub start: Option<String>,
@@ -34,6 +36,7 @@ pub struct Album {
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct Favourites {
     pub photos: i64,
+    pub videos: i64,
     pub cover: Option<i64>,
 }
 
@@ -49,18 +52,34 @@ fn named(name: &str) -> Result<&str> {
 }
 
 impl Library {
-    /// The favourite photos, the newest first.
+    /// The favourite photos and videos, the newest first.
     pub fn favourites(&self) -> Result<Vec<i64>> {
-        let ids = self
+        Ok(self.hearted()?.into_iter().map(|(id, _)| id).collect())
+    }
+
+    /// The favourites as one album.
+    pub fn favourites_album(&self) -> Result<Favourites> {
+        let all = self.hearted()?;
+        let videos = all.iter().filter(|(_, video)| *video).count();
+        Ok(Favourites {
+            photos: (all.len() - videos) as i64,
+            videos: videos as i64,
+            cover: all.iter().find(|(_, video)| !video).map(|(id, _)| *id),
+        })
+    }
+
+    /// With whether it is a video.
+    fn hearted(&self) -> Result<Vec<(i64, bool)>> {
+        let all = self
             .dated()
-            .prepare(
-                "SELECT id FROM photos
-                 WHERE is_favorite = TRUE AND is_trashed = FALSE AND media_type = 'photo'
-                 ORDER BY date_taken IS NULL, date_taken DESC, id DESC",
-            )?
-            .query_map([], |r| r.get(0))?
+            .prepare(&format!(
+                "SELECT id, media_type = 'video' FROM photos
+                 WHERE is_favorite = TRUE AND is_trashed = FALSE AND {SHOWN}
+                 ORDER BY date_taken IS NULL, date_taken DESC, id DESC"
+            ))?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
-        Ok(ids)
+        Ok(all)
     }
 
     /// Make these photos favourites, or not any longer.
@@ -75,25 +94,26 @@ impl Library {
 
     /// Every album, the one changed last first.
     pub fn albums(&self) -> Result<Vec<Album>> {
-        // With the dates to believe, and only photos: Smriti's own numbers
-        // have videos in them.
+        // With the dates to believe, and photos and videos apart: Smriti
+        // counts them as one.
         let conn = self.dated();
         let mut inside: HashMap<i64, Album> = conn
-            .prepare(
-                "SELECT a.album_id, COUNT(*), substr(MIN(p.date_taken), 1, 10),
-                        substr(MAX(p.date_taken), 1, 10)
-                 FROM album_photos a JOIN photos p ON p.id = a.photo_id
-                 WHERE p.is_trashed = FALSE AND p.media_type = 'photo' GROUP BY a.album_id",
-            )?
+            .prepare(&format!(
+                "SELECT a.album_id, SUM(media_type = 'photo'), SUM(media_type = 'video'),
+                        substr(MIN(date_taken), 1, 10), substr(MAX(date_taken), 1, 10)
+                 FROM album_photos a JOIN photos ON photos.id = a.photo_id
+                 WHERE is_trashed = FALSE AND {SHOWN} GROUP BY a.album_id"
+            ))?
             .query_map([], |r| {
                 let id = r.get(0)?;
                 let album = Album {
                     id,
                     name: String::new(),
                     photos: r.get(1)?,
+                    videos: r.get(2)?,
                     cover: None,
-                    start: r.get(2)?,
-                    end: r.get(3)?,
+                    start: r.get(3)?,
+                    end: r.get(4)?,
                 };
                 Ok((id, album))
             })?
@@ -130,6 +150,7 @@ impl Library {
                     name: record.name,
                     cover,
                     photos: inside.as_ref().map_or(0, |a| a.photos),
+                    videos: inside.as_ref().map_or(0, |a| a.videos),
                     start: inside.as_ref().and_then(|a| a.start.clone()),
                     end: inside.and_then(|a| a.end),
                 })
@@ -169,6 +190,7 @@ impl Library {
         self.album(id)?;
         let inside = AlbumRepo::new(&self.conn()).get_album_photo_ids(id)?;
         ensure!(inside.contains(&photo), "That photo isn't in the album");
+        ensure!(!self.photos(&[photo])?.is_empty(), "A cover is a photo");
         self.set_meta(&cover_key(id), &photo.to_string())
     }
 

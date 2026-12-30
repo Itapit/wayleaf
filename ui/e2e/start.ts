@@ -78,7 +78,9 @@ export const settled = (page: Page) =>
 
 /** Drawn once, until how they are drawn changes. */
 async function drawn(): Promise<string> {
-  const how = createHash("sha1").update(readFileSync("../src/samples.rs")).digest("hex").slice(0, 12);
+  const from = createHash("sha1").update(readFileSync("../src/samples.rs"));
+  for (const clip of readdirSync("../src/clips").sort()) from.update(readFileSync(join("../src/clips", clip)));
+  const how = from.digest("hex").slice(0, 12);
   const kept = resolve(`../target/e2e-samples-${how}`);
   await keep(kept, async (making) => {
     const drawn = spawnSync(program, ["samples", making, "--small"], { encoding: "utf8" });

@@ -19,6 +19,7 @@ mod report;
 mod server;
 mod sites;
 mod trips;
+mod videos;
 
 /// A file that is on neither list would never run, and nobody would notice.
 #[test]
