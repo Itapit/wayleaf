@@ -232,6 +232,10 @@ impl Library {
             leave_out(&database.conn, root, &old.folder)?;
         }
         let id = smriti::services::cache_location::library_id(&database.conn)?;
+        database.conn.execute(
+            "INSERT OR IGNORE INTO library_meta (key, value) VALUES (?1, ?2)",
+            [crate::trips::folder::FOLDER_KEY, &id],
+        )?;
 
         let read = smriti::db::open_secondary(&smriti::db::db_path_for(root))?;
         let dated = smriti::db::open_secondary(&smriti::db::db_path_for(root))?;

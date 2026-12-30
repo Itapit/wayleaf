@@ -30,7 +30,13 @@ struct Ui;
 
 pub fn router(app: App) -> Router {
     Router::new()
-        .nest("/api", api::router())
+        .nest(
+            "/api",
+            api::router().layer(middleware::from_fn_with_state(
+                app.clone(),
+                api::only_of_this_folder,
+            )),
+        )
         .route("/open", get(open))
         .route("/site/{*path}", get(api::sites::file))
         .fallback(page)

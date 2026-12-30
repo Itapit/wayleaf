@@ -195,7 +195,7 @@
           <div class="middle">
             <Icon name="photo" size={32} />
             <h2>Start adding photos</h2>
-            <p class="quiet">Choose photos already in Wayleaf, or drop new photo files here. Days follow from the photos.</p>
+            <p class="quiet">Or drop new ones here.</p>
             <div class="starter">
               <button class="button main" onclick={() => (picking = "trip")}><Icon name="photo" size={18} />Choose from your photos</button>
               <button class="button" disabled={!!importing} onclick={() => (adding = [])}><Icon name="plus" size={18} />Add photos</button>

@@ -50,7 +50,8 @@ place names again and finer ones for Israel (13), the counts-only report (14), m
 one at a time (16), and a polish of every page (17). What the review found in them is in tasks 1 and 4. Since beta 2:
 Smriti's engine moved into this repository (task 39, PR 47), asset packs and models moved to this repository's releases (PRs 48
 and 49), scanning, tests and GitHub Actions were sped up (task 38, PR 50), and iPhone HEIC decoding, recovery and safe failure
-details were fixed (task 31).
+details were fixed (task 31). A folder of years without any places no longer offers its evenings as trips, together with tasks
+35 and 26.
 
 ## Now: what beta 2 brought up
 
@@ -131,7 +132,7 @@ While scrolling, the heading and the label at the right say only "May 2025". Sho
 places when photos are shown by day. The grid tells the page only the month (`now` in `PhotoGrid.svelte`). By month and by year
 stay as they are. **Check:** a month of 2,000 photos, a drag of the bar at the right, and phone width.
 
-### [ ] 35. Trips belong to their photo folder
+### [x] 35. Trips belong to their photo folder
 
 All trips are in `Trips`, whichever photo folder is open. Show a trip only while the folder its photos came from is open, on
 every page: trips, the site with all trips, a photo's own trip, and what is being made in the background.
@@ -241,7 +242,7 @@ After 21. Smriti already lists videos, but every query in Wayleaf asks for photo
 - Say plainly when the browser can't play a file, and offer to open it in the computer's own player.
 - Add small drawn clips to the samples. Videos in trip sites are task 30.
 
-### [ ] 26. "Your photos", redone
+### [x] 26. "Your photos", redone
 
 After 21. Now a narrow column of paragraphs. Make it part of Settings or its own wide page with cards, each with a name, a few
 words at most, and one button. What takes long says so when it is pressed. Go through the texts of every other page the same

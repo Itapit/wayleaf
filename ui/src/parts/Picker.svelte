@@ -200,21 +200,21 @@
   </div>
 
   {#if tab === "day" && dayPhotos}
-    <p class="quiet">{count(dayPhotos.length, "photo")} taken that day. Choose the ones for the story.</p>
+    <p class="quiet">{count(dayPhotos.length, "photo")} from that day.</p>
   {:else if tab === "undated"}
     <p class="quiet">
       {#if day !== null}
-        Photos without a date. Clicking one adds it to {weekday(dayDate!)}.
+        Click one to add it to {weekday(dayDate!)}.
       {:else}
-        Photos without a date. Choose the ones you want and pick a day for them below.
+        Choose some, and a day for them below.
       {/if}
     </p>
   {:else if tab === "library"}
     <p class="quiet">
       {#if day !== null}
-        Browse your photos by month and click any to add to {weekday(dayDate!)}.
+        Click one to add it to {weekday(dayDate!)}.
       {:else}
-        Choose photos from any month. Days follow from each photo's date.
+        Choose from any month.
       {/if}
     </p>
   {/if}

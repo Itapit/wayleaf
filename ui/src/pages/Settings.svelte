@@ -29,8 +29,8 @@
     }
   }
   const models = [
-    { id: "eye", name: "See what photos show", why: "Better photo choices, covers and pages. Looks for beaches, mountains, sunsets and more." },
-    { id: "pen", name: "Write captions", why: "Up to three captions a day, with the names you gave people. Each takes about half a minute, or more on an older computer." },
+    { id: "eye", name: "See what photos show", why: "For better photo choices and covers." },
+    { id: "pen", name: "Write captions", why: "A few a day, with the names you gave people." },
   ] as const;
   const sizes: { id: ModelSize; name: string }[] = [
     { id: "small", name: "Small, fastest" },
@@ -51,21 +51,21 @@
     <h1>Settings</h1>
 
     {#if app.state?.library}
-      <section>
+      <section class="photos">
         <h2>Your photos</h2>
         <div class="item">
           <div>
             <p>{count(app.state.library.photos, "photo")}</p>
             <p class="quiet"><bdi>{app.state.library.root}</bdi></p>
           </div>
-          <a class="button" href="/photos" {@attach link}>Folder and reading again</a>
+          <a class="button" href="/photos" {@attach link}>Folder and reading</a>
         </div>
       </section>
     {/if}
 
-    <section>
+    <section class="models">
       <h2>On this computer</h2>
-      <p class="quiet">These models run here. Photos aren't sent anywhere.</p>
+      <p class="quiet">Photos aren't sent anywhere.</p>
       {#each models as m (m.id)}
         <div class="item">
           <div>
@@ -85,9 +85,9 @@
           Caption model
           <small class="quiet">
             {#if s.caption_model}
-              Used on every computer you plug the drive into.
+              On every computer.
             {:else}
-              {named(s.models.size)} here: this computer has {gigabytes(s.models.computer.memory)} GB of memory and {s.models.computer.card ? `a graphics card, ${s.models.computer.card.name}` : `${s.models.computer.cores} cores`}.
+              {named(s.models.size)} here, with {gigabytes(s.models.computer.memory)} GB of memory and {s.models.computer.card?.name ?? count(s.models.computer.cores, "core")}.
             {/if}
           </small>
         </span>
@@ -97,17 +97,17 @@
         </select>
       </label>
       {#if s.models.card_failed}
-        <p class="more quiet">The graphics card didn't work, so the processor writes captions for now. Wayleaf tries it again next time it starts.</p>
+        <p class="more quiet">The graphics card didn't work. Wayleaf tries it again next time it starts.</p>
       {:else if s.models.pen.installed && s.models.card && !s.models.card.installed && !app.running("card")}
         <p class="more">
-          Captions can be written much faster on the graphics card.
+          Much faster on the graphics card.
           <button class="button" onclick={() => app.attempt(() => ask("ai/install", { what: "card" }))}>Use it, {megabytes(s.models.card.bytes)}</button>
         </p>
       {/if}
       {#each app.jobs.filter((j) => j.kind === "card") as job (job.id)}<Working {job} />{/each}
       {#if better && !app.running("pen") && (!s.models.card || s.models.card.installed)}
         <p class="more">
-          This computer can run the {better.fits} one, which writes better captions.
+          The {better.fits} one writes better captions.
           <button class="button" onclick={() => app.attempt(() => ask("ai/install", { what: "pen", size: better.fits }))}>Download it, {megabytes(better.fits_bytes)}</button>
         </p>
       {/if}
@@ -120,7 +120,7 @@
       <label class="line">
         <span>
           Write captions in
-          {#if s.language === "Hebrew"}<small class="quiet">Written in English, then translated on this computer</small>{/if}
+          {#if s.language === "Hebrew"}<small class="quiet">Translated on this computer</small>{/if}
         </span>
         <select class="field" value={s.language} onchange={(e) => change({ language: e.currentTarget.value })}>
           {#each new Set(["English", "Hebrew", "French", "German", "Spanish", s.language]) as language (language)}<option>{language}</option>{/each}
@@ -128,7 +128,7 @@
       </label>
     </section>
 
-    <section>
+    <section class="sites">
       <div class="sec-head">
         <h2>Sites</h2>
         {#if siteSaved}<span class="have" role="status"><Icon name="check" size={16} />Saved</span>{/if}
@@ -155,14 +155,38 @@
 
 <style>
   main {
-    max-width: 60rem;
+    display: grid;
+    gap: 1rem;
     padding: 1.25rem var(--gap) 5rem;
   }
   h1 {
     font-size: 2rem;
   }
   section {
-    margin-top: 2.5rem;
+    padding: 1.4rem 1.5rem 1.6rem;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+  @media (min-width: 72rem) {
+    main {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto auto 1fr;
+      column-gap: 1.25rem;
+    }
+    h1,
+    .end {
+      grid-column: 1 / -1;
+    }
+    .models {
+      grid-area: 2 / 1 / span 2;
+    }
+    .photos,
+    .photos ~ .sites {
+      grid-column: 2;
+    }
+    .sites {
+      align-self: start;
+    }
   }
   .sec-head {
     display: flex;
@@ -229,8 +253,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--line);
+    padding: 0.5rem 0;
+    border: 0;
   }
   .quit {
     display: flex;

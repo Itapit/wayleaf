@@ -78,7 +78,7 @@
     <p class="quiet" role="status">Looking for trips in your photos.</p>
   {:else if all.length}
     <h2 class="big" tabindex="-1">{all.length === 1 ? "Is this a trip?" : "Are these trips?"}</h2>
-    <p class="quiet about">Wayleaf found {all.length === 1 ? "it" : "them"} in your photos. Make the ones you like, and say which aren't trips.</p>
+    <p class="quiet about">Found in your photos.</p>
   {:else if app.trips?.length && app.found?.length}
     <h2 class="big" tabindex="-1">No more trips to look at</h2>
   {/if}

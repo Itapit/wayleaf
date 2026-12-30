@@ -7,6 +7,7 @@
 
 pub mod edit;
 pub mod files;
+pub mod folder;
 mod store;
 
 pub use store::{relink, Changed, Store};
@@ -259,6 +260,10 @@ pub struct Trip {
     pub intro: String,
     pub start: NaiveDate,
     pub end: NaiveDate,
+    /// The photo folder its photos are in. None in trips made before this was
+    /// noted, until that folder is open.
+    #[serde(default)]
+    pub folder: Option<folder::PhotoFolder>,
     /// The found trip it was made from.
     #[serde(default)]
     pub journey: Option<String>,

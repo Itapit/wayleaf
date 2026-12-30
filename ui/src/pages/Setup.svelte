@@ -65,8 +65,7 @@
   <img src="/leaf.svg" alt="" width="56" height="56" />
   <h1>Where are your photos?</h1>
   <p class="quiet">
-    Choose the folder that holds all of them, such as the one with a folder for each year. Wayleaf never changes or moves your
-    original photos, and never sends them away.
+    Choose the folder that holds them all. Your photos are never changed, moved or sent away.
   </p>
   {#if app.state?.missing}
     <p class="missing">Last time it was {app.state.missing}. Plug that drive in and start Wayleaf again, or choose another folder.</p>

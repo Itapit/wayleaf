@@ -349,6 +349,12 @@ export interface Card {
   built: Built | null;
 }
 
+/** A photo folder that isn't open, and has trips. */
+export interface Elsewhere {
+  path: string;
+  trips: number;
+}
+
 export type Shape = "story" | "strip" | "wall" | "atlas";
 
 export type ModelSize = "small" | "medium" | "large";

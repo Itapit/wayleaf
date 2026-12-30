@@ -103,19 +103,18 @@
   {#if faces && !faces.looked && !people.length && work?.kind !== "faces"}
     <div class="start">
       <p>
-        Wayleaf can look for faces in your photos and group them into people. Then you give them names, and see everyone's
-        photos in one place.
+        Find the people in your photos and give them names.
       </p>
       <p class="quiet">
-        It all happens on this computer. No photo and no face is sent anywhere.
-        {#if !faces.installed}It needs a download of {megabytes(faces.bytes)}, once.{/if}
-        A large library can take hours. You can stop and carry on another time.
+        No photo and no face is sent anywhere.
+        {#if !faces.installed}Downloads {megabytes(faces.bytes)} once.{/if}
+        Many photos can take hours, and you can stop at any time.
       </p>
       <button class="button main" disabled={!!work} onclick={() => find(false)}><Icon name="people" size={18} />Find faces</button>
     </div>
   {:else if faces && !work && faces.better}
     <div class="more">
-      <p>Wayleaf has learned to find faces better. Names and answers stay when you look again.</p>
+      <p>Wayleaf finds faces better now. Your names stay.</p>
       <button class="button" onclick={() => find(true)}>Look for faces again</button>
     </div>
   {:else if faces && !work && faces.left}
