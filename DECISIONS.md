@@ -259,6 +259,9 @@ search on 27 December 2026; not a trademark search).
 - **Nothing made up, as far as a model can.** The pick rules out lines that claim what a photo can't show, such as pain, taste
   or talk. The diary is told this while writing too, or it makes up a whole day. A joke may say what nobody would take for a
   fact. A small thing that isn't so can still get through, and every line can be changed or taken away.
+- **Jokes stay kind.** Left alone, the small model joked about drowning and about someone's looks. So both the writing and the
+  pick are told: about what people do, never about looks, clothes or danger. A line close to another on the same trip, or to
+  one of the examples, is thrown out, since a model that likes its joke tells it every day.
 - **The caption model writes captions only, not the days.** What the person wrote about a day isn't given to it, because it
   would bring in names and places that the rules then throw out.
 - **Every answer is checked, and no caption is better than a poor one.** Out goes one that names someone who isn't in the photo,

@@ -100,7 +100,13 @@ const MANY: usize = 12;
 /// The lines that may stand under a photo. The one that is there already only
 /// when there is no other.
 fn passing(lines: &[String], rules: &Rules, said: &[(i64, String)], now: &str) -> Vec<String> {
-    let said: Vec<&str> = said.iter().map(|(_, text)| text.as_str()).collect();
+    // Small models also like to hand back the examples.
+    let examples = [Tone::Smile, Tone::Diary].map(Tone::examples);
+    let said: Vec<&str> = said
+        .iter()
+        .map(|(_, text)| text.as_str())
+        .chain(examples.into_iter().flatten().copied())
+        .collect();
     let mut good: Vec<String> = Vec::new();
     for line in lines {
         let line = tidy(line);
@@ -551,6 +557,27 @@ mod tests {
         assert_eq!(tidy("White walls — blue doors"), "White walls, blue doors");
         assert_eq!(tidy(&"very ".repeat(60)), "");
         assert_eq!(tidy("שביל בין העצים."), "שביל בין העצים");
+    }
+
+    #[test]
+    fn the_examples_and_what_was_said_never_come_back() {
+        let rules = Rules {
+            language: "English",
+            faces: &Faces::default(),
+            names: &BTreeSet::new(),
+            places: &BTreeSet::new(),
+        };
+        let lines = [
+            "There we were, shoes in hand and in no hurry to put them on.",
+            "We rowed home under an orange sky.",
+            "We had the whole beach to ourselves.",
+        ]
+        .map(String::from);
+        let said = [(1, "We rowed home under a red and orange sky".to_string())];
+        let only = ["We had the whole beach to ourselves"];
+        assert_eq!(passing(&lines, &rules, &said, ""), only);
+        // What stands there now is only kept when there is nothing else.
+        assert_eq!(passing(&lines[2..], &rules, &said, only[0]), only);
     }
 
     #[test]

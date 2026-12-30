@@ -37,12 +37,12 @@ impl Tone {
     }
 
     /// A small model follows these far better than any description.
-    fn examples(self) -> &'static [&'static str] {
+    pub fn examples(self) -> &'static [&'static str] {
         match self {
             Self::Smile => &[
                 "Ben, moments before finding out that the water was cold.",
                 "The sandwich never stood a chance against Ruth.",
-                "Everyone looks at the view, and Ben looks at the fries.",
+                "Ruth and Ben, taking the map very seriously.",
                 "Ruth, guarding the last cookie with her life.",
             ],
             Self::Diary => &[
@@ -98,7 +98,8 @@ pub fn lines(tone: Tone, language: &str, photos: &[Noted], said: &[&str]) -> Str
     ask += match tone {
         Tone::Smile => {
             "Call people by the names given for that photo, at least one in every line, and never \"the man\" or \"the \
-             girl\". Use no other names."
+             girl\". Use no other names. Only kind jokes, about what they are doing: nothing about danger, looks or \
+             clothes, and no joke that needs explaining, such as one with \"because\"."
         }
         // Without a name to tease, it soon makes up a whole day.
         Tone::Diary => {
@@ -154,8 +155,9 @@ pub fn pick(note: &str, lines: &[String]) -> String {
         "A photo in a family's travel album shows this: {note}\n\n\
          Which of these lines should stand under it?\n{all}\n\
          First rule out every line that claims something the photo can't show: pain, heat, taste, talk, thoughts, a \
-         reason, how long it took, or something that happened before or after. Rule out remarks about looks or hair too. A joke that nobody would take for a fact is fine. Of the rest, take \
-         the warmest and most natural one. Answer with its number alone."
+         reason, how long it took, or something that happened before or after. Rule out remarks about looks, \
+         clothes or danger too. A joke that nobody would take for a fact is fine. Of the rest, take the warmest and \
+         most natural one. Answer with its number alone."
     )
 }
 
