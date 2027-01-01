@@ -1,8 +1,8 @@
 //! The story engine: from a found trip to a told one.
 
 mod clips;
-pub mod layout;
-pub mod shape;
+pub mod plan;
+pub mod special;
 pub mod style;
 pub mod words;
 
@@ -64,7 +64,6 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
             end: today,
             journey: None,
             style: None,
-            shape: None,
             fits: Style::Classic,
             fits_because: String::new(),
             cover: None,
@@ -74,6 +73,7 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
             map: MapDetail::Exact,
             searchable: false,
             built: None,
+            twist: None,
             wrote: Default::default(),
         });
     }
@@ -108,7 +108,6 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
         end,
         journey,
         style: None,
-        shape: None,
         fits: Style::Classic,
         fits_because: String::new(),
         cover: None,
@@ -119,6 +118,7 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
                 title: String::new(),
                 text: String::new(),
                 yours: false,
+                headline: false,
                 photos: Vec::new(),
             })
             .collect(),
@@ -127,6 +127,7 @@ pub fn make(library: &Library, from: From) -> Result<Trip> {
         map: MapDetail::Exact,
         searchable: false,
         built: None,
+        twist: None,
         wrote: Default::default(),
     };
     let every: Vec<NaiveDate> = trip.days.iter().map(|d| d.date).collect();
@@ -456,7 +457,9 @@ pub fn tell(library: &Library, trip: &mut Trip, tracks: &[Gpx]) -> Result<()> {
     let style = trip.told_as();
     for (day, facts) in trip.days.iter_mut().zip(&days) {
         if !day.yours {
-            day.title = words::day_title(style, facts);
+            if !day.headline {
+                day.title = words::day_title(style, facts);
+            }
             day.text = words::day_text(style, facts);
         }
     }
@@ -544,6 +547,7 @@ pub fn change_dates(
                     title: String::new(),
                     text: String::new(),
                     yours: false,
+                    headline: false,
                     photos: Vec::new(),
                 }
             })
@@ -591,6 +595,7 @@ pub fn attach_photos(
             title: String::new(),
             text: String::new(),
             yours: false,
+            headline: false,
             photos: Vec::new(),
         });
         let pos = day
@@ -616,11 +621,4 @@ pub fn attach_photos(
         tell(library, trip, tracks)?;
     }
     Ok(added)
-}
-
-/// A day's collage.
-pub fn collage(day: &Day, style: Style) -> Vec<layout::Row> {
-    let aspects: Vec<f64> = day.photos.iter().map(TripPhoto::aspect).collect();
-    let sizes: Vec<_> = day.photos.iter().map(|p| p.size).collect();
-    layout::collage(&aspects, &sizes, style)
 }

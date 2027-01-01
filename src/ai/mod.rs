@@ -8,6 +8,7 @@ pub mod local;
 mod names;
 pub mod run;
 mod said;
+pub mod special;
 mod spell;
 mod voice;
 

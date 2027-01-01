@@ -2,7 +2,8 @@
 
 What is done and what comes next is in [TODO.md](TODO.md), and only there. This page says how to build, run and test.
 
-- A new page layout is a template and a style sheet in `src/site/look/`, a `Shape`, and a rule in `src/story/shape.rs`.
+- A new kind of page is a `Template` in `src/site/design.rs`, which says when it fits and which parts it may have, and a style
+  sheet in `src/site/pages/`. The parts are in `page.html` there, and the order of photos in `src/story/plan.rs`.
 - First time: `./scripts/get_assets.sh` and `./scripts/get_video_tool.sh` (ffmpeg, for the tests), then `npm ci && npm run build` in `ui/`. Linux needs `libheif-dev` only with `--features heic`.
 - Try it: `cargo run -- samples /tmp/samples`, then `WAYLEAF_HOME=/tmp/wayleaf cargo run` and choose `/tmp/samples/Photos`.
 - Tests: `cargo test --workspace` (runs Wayleaf and `smriti/` engine tests) and

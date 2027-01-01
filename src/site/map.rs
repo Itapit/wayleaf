@@ -304,7 +304,7 @@ fn towns(frame: &Frame, room: &mut Room, skip: &[&str]) -> Vec<Town> {
 }
 
 /// About 5 km, so a rough map can't show where someone slept.
-fn blur((lat, lon): (f64, f64)) -> (f64, f64) {
+pub fn blur((lat, lon): (f64, f64)) -> (f64, f64) {
     ((lat * 20.0).round() / 20.0, (lon * 20.0).round() / 20.0)
 }
 

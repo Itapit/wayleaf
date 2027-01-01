@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Day } from "../src/lib/api.ts";
-import { takeCaptions } from "../src/lib/merge.ts";
+import { takeCaptions, takeWords } from "../src/lib/merge.ts";
 
 type By = "you" | "local" | null;
 const days = (...photos: [number, string, By][]) => [{ photos: photos.map(([id, caption, caption_by]) => ({ id, caption, caption_by })) }] as unknown as Day[];
@@ -21,4 +21,16 @@ test("captions written meanwhile come in, and words typed meanwhile stay", () =>
     // Added by the person, and not known to the app yet.
     [5, "", null],
   ]);
+});
+
+test("headlines and the line about it come in, unless the person wrote there", () => {
+  const day = (date: string, title: string, yours = false, headline = false) => ({ date, title, yours, headline, text: "", photos: [] });
+  const base = { twist: undefined, days: [day("1", "Chania"), day("2", "Chania"), day("3", "Kissamos")] };
+  const now = { twist: "The cats had other plans", days: [day("1", "Shells in every pocket", false, true), day("2", "A slow lunch", false, true), day("3", "Kissamos")] };
+  const mine = { twist: undefined as string | undefined, days: [day("1", "Chania"), day("2", "Mum's birthday", true), day("3", "Kissamos")] };
+  takeWords(base, now, mine);
+  assert.deepEqual(mine.days.map((d) => [d.title, d.headline]), [["Shells in every pocket", true], ["Mum's birthday", false], ["Kissamos", false]]);
+  assert.equal(mine.twist, "The cats had other plans");
+  takeWords({ ...base, twist: "Old" }, { ...now, twist: "New" }, Object.assign(mine, { twist: "Ours" }));
+  assert.equal(mine.twist, "Ours");
 });

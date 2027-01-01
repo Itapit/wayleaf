@@ -229,6 +229,14 @@ search on 27 December 2026; not a trademark search).
 - **Two local models, both optional downloads.** One sees what photos show (Smriti's own visual model, about 790 MB); one
   writes sentences (Qwen, through llama.cpp). Every download is pinned to an exact file and checked. Without them, photos
   have no captions but the person's own.
+- **What was special is counted, not guessed.** The model only names up to six things in each photo. Code counts what comes back,
+  without the things that are in everyone's photos such as sky and people, and asks the model one question: is that a story,
+  or background? On 1 January 2027 the small model (Qwen3.5 4B) found the camels in 15 public photos of Jordan, called them a
+  story and the rocks background. Paris, the Dolomites and a beach gave nothing to ask about, which is right.
+- **At first it looks at about 24 photos of a trip**, spread over its days, since one can take half a minute. Only when there is a
+  joke does it look at all of them. What it saw is kept, so writing again doesn't look again.
+- **The examples in its questions are refused as answers.** Shown "Head of security" for the tone, the small model gave it to three
+  camels.
 - **The caption model fits the computer.** There are three sizes; Wayleaf looks at the memory and takes the largest that
   fits. When memory is short at that moment, a smaller one already here steps in. Settings shows which and why, and the
   person can choose. Models live on the drive, so another computer may use another size.
@@ -317,11 +325,23 @@ search on 27 December 2026; not a trademark search).
 
 - **Plain files.** HTML, one style sheet, a small script, WebP photos. A site works opened from the folder, from any host,
   and without scripts. It loads nothing from other servers: no tracking, no map or font service.
-- **Each kind of trip has its own look.** A trek is led by its own hills: the height profile cuts the cover and fills in
-  as you scroll. A beach week is one wide, quiet column. City, road trip and classic have theirs.
-- **Look and layout are chosen by rule, not picked from a list.** Four hand-made page layouts (Story, Filmstrip, Postcard
-  wall and Map) combine with the five looks. A local model asked to design pages made generic ones, so layouts are made by
-  hand and picked automatically from the photos, places and tracks.
+- **A page is built on what happened, not on the kind of place** (Itamar, 1 January 2027). The five looks and four layouts
+  before that made the third beach week look like the first. Now each page tells a kind of story: the running joke (one thing
+  kept turning up), the way there (most days end somewhere new, or a walk), and the diary, which any trip can have.
+- **Who does what.** Claude made the pages and their parts ahead of time. Rules in the code measure the trip, take colours from
+  the photos, and choose the opening, the order of photos, how each day begins and the end. The local model finds what was
+  special, picks when two pages fit, and writes the words. It never touches colours or layout: asked to design pages, a
+  local model made generic ones.
+- **The same trip gives the same page.** Choices that could go either way follow the trip's own id, not chance. How the page
+  looks is kept in `special.json` beside the trip, so a new caption doesn't change it, and the next trips take other letters and
+  another opening than the last three.
+- **Colours come from the photos**: the page's from the cover, and each day's from its first photo that isn't the colour of the
+  day before. They get lighter or darker with the hour. A test tries every hue, and words always have a contrast of 5.5 or more.
+- **Words go on a photo only when its top is calm** and clearly light or dark. Otherwise they stand beside it.
+- **The line on the way there is drawn from real places**, east to the right, or north when the way went mostly north or south.
+  With a rough map it uses the rounded places, and without a map there is no such page.
+- **A photo is on a page once.** The joke takes its portraits out of their days, but never the last photo of a day.
+- **The line about the joke can be changed in the editor**, and emptied. What the person wrote is never written over.
 - **Maps are drawn from bundled borders** with town names, not from a map service, which would learn where every trip went.
   They show coast, borders, towns and the way, not streets.
 - **English app, English or Hebrew sites.** Wayleaf's own interface stays in English (with automatic text direction for

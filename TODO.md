@@ -159,9 +159,16 @@ back. `question` in `src/ai/captions.rs` asks for "one short, plain sentence" an
 
 ### [ ] 37. Sites made for each trip
 
-**Don't build this yet. Itamar wants to brainstorm it together first**, once the tasks before it are done. The idea so far: a
-set of good designs, each for a kind of trip, and the local model picks the one that fits. The person never sees templates. This
-takes in tasks 9 and 10.
+Itamar and Claude planned this on 1 January 2027. About eight pages, each built on something that happened in the trip and not on
+the kind of place. Claude makes the pages and their parts ahead of time. Rules in the code take the colours from the photos and
+choose the parts. The local model only finds what was special, picks among the pages that fit, and writes the words. The person
+never sees templates. The reasons are in DECISIONS.md, "The sites".
+
+- [x] The running joke: one thing kept turning up.
+- [x] The way there: from place to place, along one line.
+- [x] The diary: any trip, each day its own story.
+- [ ] Itamar tries the three on real trips. The next ones start after that, and on Itamar's go.
+- [ ] Proposed for the rest: one long day, the big moment, the people, back again, the quiet one.
 
 ## Part 0: What Itamar's first testing brought up
 
@@ -384,16 +391,16 @@ After 7. Use recognized people to make better trip stories.
 
 ## Part 4: Sites that feel made for one trip
 
-### [ ] 9. Colours from the cover
+### [x] 9. Colours from the cover
 
-Part of task 37 now, so it waits for the brainstorm with Itamar.
+Done as part of task 37: from the cover, and from each day's own photos.
 
 Derive a site's accent colour from its cover photo automatically, maintaining at least 4.5:1 text contrast. Test with very
 light, very dark, grey and saturated covers.
 
-### [ ] 10. Two new page layouts: magazine and diary
+### [x] 10. Two new page layouts: magazine and diary
 
-Part of task 37 now, so it waits for the brainstorm with Itamar.
+Done as part of task 37, as one page: the diary.
 
 Two pull requests adding **Magazine** (large openings, pull quotes from day texts, uneven columns) and **Diary** (quiet,
 word-led, few photos per page) to `src/site/look/`, `Shape`, `build_of`, and `src/story/shape.rs`. Check with 3 and 70

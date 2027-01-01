@@ -9,16 +9,19 @@ export type Picked =
 
 /** What a click on the site is about. `null` leaves the click to the site itself. */
 export function picked(target: Element): Picked | null {
-  // Ways around the page: pins on the map, stages of a walk, moving a strip of photos, playing a video.
-  if (target.closest("a.pin, .spine, .moves, .mark, dialog")) return null;
+  // Ways around the page: pins on the map, stages of a walk, playing a video.
+  if (target.closest("a.pin, .spine, .mark, dialog")) return null;
   if (target.closest(".ticket, .map")) return { panel: "route" };
   const figure = target.closest("a.ph, figcaption")?.closest("figure");
   if (figure) {
     const id = Number(figure.querySelector<HTMLElement>("a.ph")?.dataset.photo);
     return id ? { photo: id, caption: !!target.closest("figcaption") } : null;
   }
+  // A photo of the small sheet at the end, which leads back to it.
+  if (target.closest(".sheet-of, .count")) return null;
   if (target.closest("h1")) return { word: "title" };
   if (target.closest(".sub")) return { word: "subtitle" };
+  if (target.closest(".turn h2")) return { word: "twist" };
   if (target.closest(".intro")) return { word: "intro" };
   if (target.closest(".cover, .top")) return { cover: true };
   const day = target.closest<HTMLElement>("article.day");
@@ -52,8 +55,6 @@ export function settle(next: Window, last: Window) {
     }
     next.scrollTo({ top: to, behavior: "instant" });
   }
-  for (const strip of last.document.querySelectorAll<HTMLElement>(".day .strip"))
-    next.document.getElementById(strip.closest(".day")!.id)?.querySelector(".strip")?.scrollTo({ left: strip.scrollLeft, behavior: "instant" });
 }
 
 /** The pictures on screen are there, or it has taken long enough. */

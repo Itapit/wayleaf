@@ -303,6 +303,8 @@ export interface Day {
   title: string;
   text: string;
   yours: boolean;
+  /** The title is a headline that Wayleaf wrote. */
+  headline?: boolean;
   photos: TripPhoto[];
 }
 
@@ -346,10 +348,11 @@ export interface Trip {
   title: string;
   subtitle: string;
   intro: string;
+  /** The line about what kept turning up. Missing while nobody wrote one. */
+  twist?: string;
   start: string;
   end: string;
   style: Style | null;
-  shape: Shape | null;
   fits: Style;
   fits_because: string;
   cover: number | null;
@@ -381,8 +384,6 @@ export interface Elsewhere {
   path: string;
   trips: number;
 }
-
-export type Shape = "story" | "strip" | "wall" | "atlas";
 
 export type ModelSize = "small" | "medium" | "large";
 

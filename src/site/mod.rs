@@ -3,11 +3,13 @@
 //! A trip's site is in its own folder (`Trips/<trip>/site`) and needs
 //! nothing outside it. The home site (`Trips/.home`) lists the trips.
 
+mod colour;
+pub mod design;
 pub mod films;
 pub mod map;
 pub mod pictures;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -22,8 +24,9 @@ use crate::app::App;
 use crate::engine::Library;
 use crate::jobs::{Event, Handle, Job};
 use crate::paths::write_replace;
-use crate::story::{self, shape};
-use crate::trips::{Built, MapDetail, Shape, Style, Ticket, TicketKind, Trip, TripPhoto};
+use crate::story::{self, special::Special};
+use crate::trips::{Built, MapDetail, Style, Ticket, TicketKind, Trip, TripPhoto};
+use design::{Design, Shot, Template};
 use pictures::Picture;
 
 #[derive(RustEmbed)]
@@ -34,33 +37,22 @@ struct Fonts;
 const BASE: &str = include_str!("look/base.css");
 const SCRIPT: &str = include_str!("look/site.js");
 
-/// Each kind of trip's name, its colours and letters, and its own page.
-fn look(style: Style) -> (&'static str, &'static str, &'static str) {
-    macro_rules! look {
-        ($name:literal) => {
-            (
-                $name,
-                include_str!(concat!("look/inks/", $name, ".css")),
-                include_str!(concat!("look/", $name, ".css")),
-            )
-        };
-    }
+/// What a trip's card on the home site is drawn like.
+fn kind(style: Style) -> &'static str {
     match style {
-        Style::Trek => look!("trek"),
-        Style::Beach => look!("beach"),
-        Style::City => look!("city"),
-        Style::Road => look!("road"),
-        Style::Classic => look!("classic"),
+        Style::Trek => "trek",
+        Style::Beach => "beach",
+        Style::City => "city",
+        Style::Road => "road",
+        Style::Classic => "classic",
     }
 }
 
-/// A shape's name, and its style sheet unless each style has its own.
-fn build_of(shape: Shape) -> (&'static str, Option<&'static str>) {
-    match shape {
-        Shape::Story => ("story", None),
-        Shape::Strip => ("strip", Some(include_str!("look/strip.css"))),
-        Shape::Wall => ("wall", Some(include_str!("look/wall.css"))),
-        Shape::Atlas => ("atlas", Some(include_str!("look/atlas.css"))),
+fn sheet_of(template: Template) -> &'static str {
+    match template {
+        Template::Joke => include_str!("pages/joke.css"),
+        Template::Way => include_str!("pages/way.css"),
+        Template::Diary => include_str!("pages/diary.css"),
     }
 }
 
@@ -125,6 +117,14 @@ impl Folder {
             ("Bellefair", "bellefair-{}-400-normal", "400"),
             ("Assistant", "assistant-{}-wght-normal", "200 800"),
             ("Rubik", "rubik-{}-wght-normal", "300 900"),
+            ("Suez One", "suez-one-{}-400-normal", "400"),
+            ("Secular One", "secular-one-{}-400-normal", "400"),
+            (
+                "Frank Ruhl Libre",
+                "frank-ruhl-libre-{}-wght-normal",
+                "300 900",
+            ),
+            ("Fredoka", "fredoka-{}-wght-normal", "300 700"),
         ] {
             if !look.contains(family) {
                 continue;
@@ -135,7 +135,7 @@ impl Folder {
                     .with_context(|| format!("{name} is missing"))?;
                 self.put(&format!("assets/{name}.woff2"), &font.data)?;
                 css.push_str(&format!(
-                    "@font-face{{font-family:{family};font-weight:{weight};font-display:swap;\
+                    "@font-face{{font-family:\"{family}\";font-weight:{weight};font-display:swap;\
                      src:url({name}.woff2) format(\"woff2\");unicode-range:{range}}}\n"
                 ));
             }
@@ -241,30 +241,10 @@ struct Shown<'a> {
     aspect: f64,
     caption: &'a str,
     alt: String,
-    size: crate::trips::Size,
-    /// The share of the page's width it takes, for choosing a file.
-    share: u32,
-}
-
-#[derive(Serialize)]
-struct RowOut<'a> {
-    columns: Vec<ColumnOut<'a>>,
-    stacked: bool,
-}
-
-#[derive(Serialize)]
-struct ColumnOut<'a> {
-    aspect: f64,
-    photos: Vec<Shown<'a>>,
 }
 
 /// One photo with what the page needs to show it.
-fn shown<'a>(
-    p: &'a TripPhoto,
-    (picture, film): (&'a Picture, bool),
-    he: bool,
-    share: u32,
-) -> Shown<'a> {
+fn shown<'a>(p: &'a TripPhoto, (picture, film): (&'a Picture, bool), he: bool) -> Shown<'a> {
     Shown {
         id: p.photo.id,
         picture,
@@ -272,8 +252,6 @@ fn shown<'a>(
         aspect: picture.w as f64 / picture.h.max(1) as f64,
         caption: &p.caption,
         alt: alt(p, he),
-        size: p.size,
-        share,
     }
 }
 
@@ -363,17 +341,139 @@ fn templates() -> Environment<'static> {
     env.set_auto_escape_callback(|_| AutoEscape::Html);
     for (name, text) in [
         ("trip", include_str!("look/trip.html")),
-        ("story", include_str!("look/story.html")),
-        ("strip", include_str!("look/strip.html")),
-        ("wall", include_str!("look/wall.html")),
-        ("atlas", include_str!("look/atlas.html")),
+        ("page", include_str!("pages/page.html")),
         ("home", include_str!("look/home.html")),
         ("map", include_str!("look/map.html")),
     ] {
         env.add_template(name, text)
             .expect("the templates are right");
     }
+    env.add_filter("fit", fit);
     env
+}
+
+/// What a style sheet needs to know to fit large words on a line: how long
+/// the longest is, and how much smaller many of them have to be.
+fn fit(words: &str) -> String {
+    let longest = words
+        .split_whitespace()
+        .map(|w| w.chars().count())
+        .max()
+        .unwrap_or(1);
+    let small = match words.chars().count() {
+        0..=14 => 1.0,
+        15..=24 => 0.82,
+        25..=40 => 0.64,
+        41..=64 => 0.5,
+        _ => 0.4,
+    };
+    format!("--w:{};--s:{small}", longest.max(3))
+}
+
+/// The photos as their small copies look, to choose colours and order by.
+fn look_at(dir: &Path, pictures: &HashMap<i64, &Picture>) -> HashMap<i64, Shot> {
+    use rayon::prelude::*;
+    pictures
+        .par_iter()
+        .filter_map(|(id, p)| {
+            let file = dir.join("img").join(format!("{}-s.webp", p.name));
+            let image = image::open(&file)
+                .map_err(|e| tracing::warn!("{}: {e}", file.display()))
+                .ok()?;
+            let shot = Shot {
+                aspect: f64::from(p.w) / f64::from(p.h.max(1)),
+                look: colour::look(&image.to_rgb8()),
+            };
+            Some((*id, shot))
+        })
+        .collect()
+}
+
+/// Where a day was: "Petra and Aqaba".
+fn place_of(day: &crate::trips::Day, he: bool) -> String {
+    let mut towns: Vec<&str> = Vec::new();
+    for city in day.photos.iter().filter_map(|p| p.photo.city.as_deref()) {
+        if !towns.contains(&city) {
+            towns.push(city);
+        }
+    }
+    match towns.as_slice() {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [first, .., last] if he => format!("{first}, {last}"),
+        [first, .., last] => format!("{first} and {last}"),
+    }
+}
+
+/// The line that turns the page to what kept turning up.
+fn twist(trip: &Trip, special: &Special, he: bool) -> String {
+    if let Some(twist) = &trip.twist {
+        return twist.clone();
+    }
+    match &special.joke {
+        // The model's word may be in other letters than the page.
+        Some(joke) if he == is_hebrew(&joke.many) => {
+            if he {
+                format!("ואז הגיעו {}", joke.many)
+            } else {
+                format!("Then came the {}", joke.many)
+            }
+        }
+        _ => String::new(),
+    }
+}
+
+/// A plan as the page reads it, with photos in the place of their numbers.
+fn with_photos(plan: &impl Serialize, by_id: &HashMap<i64, Shown>) -> Value {
+    use serde_json::Value as Json;
+    fn fill(it: &mut Json, name: &str, photos: &HashMap<i64, Shown>) {
+        match it {
+            Json::Number(n) if ["photo", "lead", "last", "photos", "wall"].contains(&name) => {
+                let photo = n.as_i64().and_then(|id| photos.get(&id));
+                *it = serde_json::to_value(photo).unwrap_or_default();
+            }
+            Json::Array(all) => all.iter_mut().for_each(|one| fill(one, name, photos)),
+            Json::Object(all) => all.iter_mut().for_each(|(k, v)| fill(v, k, photos)),
+            _ => {}
+        }
+    }
+    let mut it = serde_json::to_value(plan).unwrap_or_default();
+    fill(&mut it, "", by_id);
+    value(it)
+}
+
+/// The trip in one sentence, for its end.
+fn count(trip: &Trip, special: &Special, design: &Design, photos: usize, he: bool) -> String {
+    if let (Some(turn), Some(joke)) = (&design.turn, &special.joke) {
+        let mut many = joke.many.chars();
+        let many: String = many
+            .next()
+            .map(|c| c.to_uppercase().chain(many).collect())
+            .unwrap_or_default();
+        return if he {
+            format!("{many} ב־{} מתוך {photos} תמונות", turn.times)
+        } else {
+            format!("{many} in {} of {photos} photos", turn.times)
+        };
+    }
+    let days = trip.days.len();
+    let km: f64 = design.days.iter().filter_map(|d| d.km).sum();
+    let days = match (days, he) {
+        (1, true) => "יום אחד".to_string(),
+        (2, true) => "יומיים".to_string(),
+        (n, true) => format!("{n} ימים"),
+        (1, false) => "One day".to_string(),
+        (n, false) => format!("{n} days"),
+    };
+    match (design.template == Template::Way && km >= 10.0, he) {
+        (true, true) => format!("{days} ו־{km:.0} ק״מ בדרך"),
+        (true, false) => format!("{days} and {km:.0} km along the way"),
+        (false, _) if photos == 0 => days,
+        (false, true) if photos == 1 => format!("{days} ותמונה אחת"),
+        (false, true) => format!("{days} ו־{photos} תמונות"),
+        (false, false) if photos == 1 => format!("{days} and one photo"),
+        (false, false) => format!("{days} and {photos} photos"),
+    }
 }
 
 pub fn folder(trips: &Path, id: &str) -> PathBuf {
@@ -392,8 +492,6 @@ pub fn build(
     let home = trips.join(&trip.id);
     let mut folder = Folder::new(folder(trips, &trip.id))?;
     let style = trip.told_as();
-    let (name, ink, own) = look(style);
-    let shape = shape::chosen(trip);
 
     // The photos get what the page and fonts leave.
     let pictures = pictures::make_all(
@@ -423,61 +521,41 @@ pub fn build(
     let all: Vec<_> = trip.photos().map(|p| p.photo.clone()).collect();
     let tracks = story::day_tracks(trip, &gpx, &all);
     let numbered = matches!(style, Style::Trek | Style::Road);
-    let map = (shape != Shape::Atlas)
-        .then(|| {
-            map::of(
-                trip,
-                &tracks,
-                numbered,
-                if style == Style::Road { 2.0 } else { 1.6 },
-            )
-        })
-        .flatten();
-    // Beside the page rather than across it, so taller than wide.
-    let tall = (shape == Shape::Atlas)
-        .then(|| map::of(trip, &tracks, numbered, 0.66))
-        .flatten();
+    let wide = if style == Style::Road { 2.0 } else { 1.6 };
+    let map = map::of(trip, &tracks, numbered, wide);
     // The shape of the hills would give a hidden place away.
     let profile = (style == Style::Trek && trip.map == MapDetail::Exact)
         .then(|| map::profile(trip, &tracks))
         .flatten();
 
-    let tickets: Vec<&Ticket> = trip.tickets.iter().filter(|t| t.shown).collect();
     let he = is_hebrew(&trip.title);
+    let there: HashMap<i64, &Picture> = trip
+        .photos()
+        .filter_map(|p| Some((p.photo.id, on_site(&p.photo.id)?.0)))
+        .collect();
+    let mut special = Special::load(&home);
+    let design = design::of(
+        trip,
+        &special,
+        &look_at(&folder.dir, &there),
+        &tracks,
+        profile.is_some(),
+        he,
+        &design::recent(trips, &trip.id),
+    );
+    if special.used.as_ref() != Some(&design.used()) {
+        special.used = Some(design.used());
+        special.save(&home)?;
+    }
+    let by_id: HashMap<i64, Shown> = trip
+        .photos()
+        .filter_map(|p| Some((p.photo.id, shown(p, on_site(&p.photo.id)?, he))))
+        .collect();
+
+    let tickets: Vec<&Ticket> = trip.tickets.iter().filter(|t| t.shown).collect();
     let on = |t: &Ticket, d: NaiveDate| t.starts.is_some_and(|s| s.date() == d);
     let mut days = Vec::new();
     for (i, day) in trip.days.iter().enumerate() {
-        let mut there = day.clone();
-        there.photos.retain(|p| on_site(&p.photo.id).is_some());
-        for p in there.photos.iter_mut().filter(|p| p.is_video()) {
-            // Not every file says what shape it has.
-            if let Some((picture, _)) = on_site(&p.photo.id) {
-                (p.photo.w, p.photo.h) = (picture.w, picture.h);
-            }
-        }
-        let there: &crate::trips::Day = &there;
-        let rows: Vec<RowOut> = story::collage(there, style)
-            .into_iter()
-            .map(|row| RowOut {
-                stacked: row.columns.iter().any(|c| c.photos.len() > 1),
-                columns: row
-                    .columns
-                    .iter()
-                    .map(|c| ColumnOut {
-                        aspect: (c.aspect * 1000.0).round() / 1000.0,
-                        photos: c
-                            .photos
-                            .iter()
-                            .filter_map(|&n| {
-                                let p = &there.photos[n];
-                                let share = (c.aspect / row.aspect * 100.0).ceil() as u32;
-                                shown(p, on_site(&p.photo.id)?, he, share).into()
-                            })
-                            .collect(),
-                    })
-                    .collect(),
-            })
-            .collect();
         let effort = tracks
             .iter()
             .find(|t| t.date == day.date && !t.parts.is_empty())
@@ -490,24 +568,23 @@ pub fn build(
             });
         // Nothing to show for this day. The others keep their numbers.
         let told = day.yours && !(day.title.trim().is_empty() && day.text.trim().is_empty());
-        if there.photos.is_empty()
+        if !day.photos.iter().any(|p| by_id.contains_key(&p.photo.id))
             && !told
             && effort.is_none()
             && !tickets.iter().any(|t| on(t, day.date))
         {
             continue;
         }
+        let place = place_of(day, he);
         days.push(context! {
             number => i + 1,
             date => date(day.date, he),
             title => day.title.as_str(),
+            place => if place == day.title || !day.headline { "" } else { place.as_str() },
             text => value(paragraphs(&day.text)),
             effort,
             tickets => tickets.iter().filter(|t| on(t, day.date)).map(|t| value(stub(t, he))).collect::<Vec<_>>(),
-            rows => value(&rows),
-            photos => value(there.photos.iter().filter_map(|p| Some(shown(p, on_site(&p.photo.id)?, he, 100))).collect::<Vec<_>>()),
-            long => day.text.chars().count() > 180 || tickets.iter().any(|t| on(t, day.date)),
-            place => value(tall.as_ref().and_then(|m| m.places[i])),
+            plan => with_photos(&design.days[i], &by_id),
         });
     }
     let apart: Vec<Stub> = tickets
@@ -530,12 +607,18 @@ pub fn build(
 
     folder.put("icon.svg", include_bytes!("look/icon.svg"))?;
     let env = templates();
-    let (build, sheet) = build_of(shape);
-    let css = folder.put_look(&format!("{ink}{}", sheet.unwrap_or(own)))?;
+    let css = folder.put_look(&format!(
+        "{}{}{}",
+        design.css,
+        include_str!("pages/page.css"),
+        sheet_of(design.template)
+    ))?;
     let js = folder.put_named("site", "js", SCRIPT.as_bytes())?;
     let page = env.get_template("trip")?.render(context! {
-        look => name,
-        shape => build,
+        design => with_photos(&design, &by_id),
+        twist => twist(trip, &special, he),
+        count => count(trip, &special, &design, pictures.by_id.len(), he),
+        all => trip.photos().filter_map(|p| by_id.get(&p.photo.id)).map(value).collect::<Vec<_>>(),
         numbered,
         title => trip.title.as_str(),
         subtitle => trip.subtitle.as_str(),
@@ -550,7 +633,7 @@ pub fn build(
         days => &days,
         tickets => value(&apart),
         effort => &whole,
-        map => value(if shape == Shape::Atlas { &tall } else { &map }),
+        map => value(&map),
         profile => value(&profile),
     })?;
     // Last, so the page never names a file that isn't there yet.
@@ -645,7 +728,7 @@ pub fn build_home(trips_dir: &Path, trips: &[Trip], title: &str) -> Result<Built
             title: trip.title.clone(),
             subtitle: trip.subtitle.clone(),
             dates: dates(trip.start, trip.end, is_hebrew(&trip.title)),
-            look: look(trip.told_as()).0,
+            look: kind(trip.told_as()),
             href,
             colour: cover
                 .as_ref()
