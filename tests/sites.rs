@@ -459,10 +459,12 @@ async fn the_line_about_it_is_the_persons() {
         assert!(html.contains("class=\"joke\""));
     }
     // Once the cats are gone, so is the joke.
+    let things = Special::load(&app.paths.trips.join(&trip.id)).things;
     app.trips
         .change(&trip.id, None, |t| {
             for day in &mut t.days {
-                day.photos.truncate(1);
+                day.photos
+                    .retain(|p| things.get(&p.photo.hash).is_some_and(|t| t[0] != "cat"));
             }
             Ok(())
         })

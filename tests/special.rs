@@ -36,14 +36,12 @@ async fn model(story: bool) -> (Local, Arc<Mutex<Vec<String>>>) {
             let mut asked = kept.lock().unwrap();
             asked.push(words.to_string());
             let times = |what: &str| asked.iter().filter(|a| a.contains(what)).count();
-            let text = if words.starts_with("Name up to 6 things") {
-                if times("Name up to 6 things") % 4 == 0 {
-                    "umbrella, sand".into()
+            let text = if words.starts_with("Answer in two lines") {
+                if times("Answer in two lines") % 4 == 0 {
+                    "An umbrella stands in the sand.\numbrella, sand".into()
                 } else {
-                    "Small cats, sand, sky".into()
+                    "A cat looks at the sea.\nSmall cats, sand, sky".into()
                 }
-            } else if words.starts_with("In one short sentence") {
-                "The cat looks at the sea.".to_string()
             } else if words.contains("story or background") {
                 if story { "Story." } else { "background" }.into()
             } else if words.contains("Whose story") {
@@ -61,8 +59,8 @@ async fn model(story: bool) -> (Local, Arc<Mutex<Vec<String>>>) {
                 (0..n)
                     .map(|i| format!("{0}a. {1}\n{0}b. Number {0} here\n", i + 1, titles[i % 4]))
                     .collect()
-            } else if words.contains("headline of that day") {
-                let n = times("headline of that day");
+            } else if words.contains("headline for that day") {
+                let n = times("headline for that day");
                 format!("Four ice creams before noon\n{}", HEADLINES[n % 5])
             } else if words.contains("Translate") || words.contains("translat") {
                 let last = words.trim().lines().last().unwrap();
@@ -193,7 +191,7 @@ async fn a_joke_is_found_and_told() {
     assert_eq!(after.twist.as_deref(), Some(""));
     // What is in the photos is known already.
     let looks = asked.lock().unwrap();
-    assert!(!looks.iter().any(|a| a.starts_with("Name up to 6")));
+    assert!(!looks.iter().any(|a| a.starts_with("Answer in two lines")));
 }
 
 #[tokio::test(flavor = "multi_thread")]

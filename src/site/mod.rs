@@ -442,8 +442,16 @@ fn with_photos(plan: &impl Serialize, by_id: &HashMap<i64, Shown>) -> Value {
     value(it)
 }
 
-/// The trip in one sentence, for its end.
-fn count(trip: &Trip, special: &Special, design: &Design, photos: usize, he: bool) -> String {
+/// The trip in one sentence, for its end. `walked` is how far, when every day
+/// was recorded.
+fn count(
+    trip: &Trip,
+    special: &Special,
+    design: &Design,
+    walked: Option<f64>,
+    photos: usize,
+    he: bool,
+) -> String {
     if let (Some(turn), Some(joke)) = (&design.turn, &special.joke) {
         let mut many = joke.many.chars();
         let many: String = many
@@ -457,7 +465,8 @@ fn count(trip: &Trip, special: &Special, design: &Design, photos: usize, he: boo
         };
     }
     let days = trip.days.len();
-    let km: f64 = design.days.iter().filter_map(|d| d.km).sum();
+    let straight = || design.days.iter().filter_map(|d| d.km).sum();
+    let km: f64 = walked.unwrap_or_else(straight);
     let days = match (days, he) {
         (1, true) => "יום אחד".to_string(),
         (2, true) => "יומיים".to_string(),
@@ -596,14 +605,16 @@ pub fn build(
         .iter()
         .filter(|t| !t.parts.is_empty())
         .map(|t| t.effort)
-        .reduce(crate::gpx::Effort::plus)
-        .map(|e| {
-            context! {
-                km => km(e.km),
-                up => (e.up_m / 10.0).round() as i64 * 10,
-                walked => tracks.iter().filter(|t| !t.parts.is_empty()).count(),
-            }
-        });
+        .reduce(crate::gpx::Effort::plus);
+    let all_walked = tracks.iter().all(|t| !t.parts.is_empty());
+    let on_foot = whole.as_ref().filter(|_| all_walked).map(|e| e.km);
+    let whole = whole.map(|e| {
+        context! {
+            km => km(e.km),
+            up => (e.up_m / 10.0).round() as i64 * 10,
+            walked => tracks.iter().filter(|t| !t.parts.is_empty()).count(),
+        }
+    });
 
     folder.put("icon.svg", include_bytes!("look/icon.svg"))?;
     let env = templates();
@@ -617,7 +628,7 @@ pub fn build(
     let page = env.get_template("trip")?.render(context! {
         design => with_photos(&design, &by_id),
         twist => twist(trip, &special, he),
-        count => count(trip, &special, &design, pictures.by_id.len(), he),
+        count => count(trip, &special, &design, on_foot, pictures.by_id.len(), he),
         all => trip.photos().filter_map(|p| by_id.get(&p.photo.id)).map(value).collect::<Vec<_>>(),
         numbered,
         title => trip.title.as_str(),

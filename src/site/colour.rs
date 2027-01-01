@@ -117,15 +117,20 @@ pub fn look(image: &image::RgbImage) -> Look {
     let mean = top.iter().sum::<f64>() / top.len() as f64;
     // Steps between neighbours, so that an even change from dark to light is
     // still calm.
-    let rough = top
+    let rows: Vec<f64> = top
         .chunks(SIDE as usize)
-        .flat_map(|row| row.windows(2).map(|w| (w[0] - w[1]).abs()))
-        .sum::<f64>()
-        / top.len() as f64;
+        .map(|row| {
+            let steps = row.windows(2).map(|w| (w[0] - w[1]).abs());
+            steps.sum::<f64>() / row.len() as f64
+        })
+        .collect();
+    let rough = rows.iter().sum::<f64>() / rows.len() as f64;
+    // Roofs that reach into the sky are in the way of the last line.
+    let roughest = rows.iter().copied().fold(0.0, f64::max);
     Look {
         main,
         light,
-        calm: rough < 0.022,
+        calm: rough < 0.022 && roughest < 0.032,
         top: mean,
     }
 }

@@ -319,6 +319,11 @@ fn line(trip: &Trip, tracks: &[DayTrack], he: bool) -> Option<Line> {
         10.0 + share * 80.0
     };
     let at = days.iter().flatten().map(|&(id, at)| (id, x(at))).collect();
+    // A recorded walk says how long it was. A straight line beside it would
+    // only contradict that.
+    if walked > 0 {
+        km.fill(None);
+    }
     Some(Line { at, km })
 }
 

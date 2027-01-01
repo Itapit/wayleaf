@@ -22,12 +22,12 @@ use crate::story;
 use crate::story::special::{self, Joke, Special};
 use crate::trips::{By, Day, Trip, TripPhoto};
 
-const THINGS: &str = "Name up to 6 things that can clearly be seen in this photo, the most noticeable first. For each, \
-    the simplest everyday word, singular, one or two words: \"dog\", not \"golden retriever\". Animals, food, vehicles, \
-    objects, buildings and nature. Answer with the words alone, separated by commas.";
-
-const DOING: &str = "In one short sentence: what is the THING in this photo doing, and what does it look like? Only \
-    what you can clearly see.";
+const THINGS: &str = "Answer in two lines.\n\
+    First line: one short, plain sentence that says what is happening in this photo, or what an animal or person in it \
+    is doing and how they look. Only what you can clearly see.\n\
+    Second line: up to 6 things that can clearly be seen, the most noticeable first. For each, the simplest everyday \
+    word, singular, one or two words: \"dog\", not \"golden retriever\". Animals, food, vehicles, objects, buildings and \
+    nature. The words alone, separated by commas.";
 
 /// Shown to the model for their tone. It likes to hand them back, and then
 /// they don't count.
@@ -36,11 +36,16 @@ const TWISTS: [&str; 3] = [
     "Nobody had invited the seagulls",
     "We came for the museums, the cats disagreed",
 ];
-const TITLES: [&str; 4] = [
-    "Head of security",
-    "Saw the fries first",
-    "Not a morning person",
-    "Here for the view",
+const TITLES: [(&str, &str); 3] = [
+    (
+        "A seagull stares at a plate of fries",
+        "Saw the fries first",
+    ),
+    ("A seagull stands on a sign by the gate", "Head of security"),
+    (
+        "A seagull with messy feathers in the wind",
+        "Not a morning person",
+    ),
 ];
 const HEADLINES: [&str; 3] = [
     "Four ice creams before noon",
@@ -187,10 +192,12 @@ impl Finder {
             job.step("Looking for what made this trip special", i as u64, total);
             match picture(&library, p) {
                 Ok(jpeg) => {
-                    let said = pen.ask(THINGS, &jpeg, 80, 0.0).await?;
-                    special
-                        .things
-                        .insert(p.photo.hash.clone(), special::read_things(&said));
+                    let said = pen.look(THINGS, &jpeg, 140).await?;
+                    let (sentence, things) = special::read_look(&said);
+                    special.things.insert(p.photo.hash.clone(), things);
+                    if !sentence.is_empty() {
+                        special.seen.insert(p.photo.hash.clone(), sentence);
+                    }
                     self.keep(special)?;
                 }
                 Err(e) => tracing::warn!("photo {} wasn't looked at: {e:#}", p.photo.id),
@@ -277,30 +284,19 @@ impl Finder {
             }
         }
 
-        let library = self.app.need_library()?;
-        let bare: Vec<&TripPhoto> = again
+        let noted: Vec<(&TripPhoto, &str)> = again
             .portraits
             .iter()
             .filter_map(|id| trip.photo(*id))
             .filter(|p| !p.missing && self.may_title(p))
+            .filter_map(|p| Some((p, special.seen.get(&p.photo.hash)?.as_str())))
             .take(MOST_TITLES)
             .collect();
-        let mut noted = Vec::new();
-        for (i, p) in bare.iter().enumerate() {
-            job.check()?;
-            job.step("Writing the headings", i as u64, bare.len() as u64);
-            if let Ok(jpeg) = picture(&library, p) {
-                let ask = DOING.replace("THING", &joke.thing);
-                let note = pen.ask(&ask, &jpeg, 120, 0.0).await?;
-                if !note.trim().is_empty() {
-                    noted.push((*p, note.trim().to_string()));
-                }
-            }
-        }
         if noted.is_empty() {
             return Ok(());
         }
-        let notes: Vec<&str> = noted.iter().map(|(_, n)| n.as_str()).collect();
+        job.check()?;
+        let notes: Vec<&str> = noted.iter().map(|(_, n)| *n).collect();
         let answer = pen
             .list(
                 titles(&joke.many, &notes, language),
@@ -309,15 +305,19 @@ impl Finder {
             )
             .await?;
         let mut given: Vec<String> = Vec::new();
+        let mut titled = Vec::new();
         for ((p, _), lines) in noted.iter().zip(voice::read(&answer, notes.len())) {
             let new = lines
                 .iter()
-                .flat_map(|l| self::lines(l, 1..=5, &TITLES))
+                .flat_map(|l| self::lines(l, 1..=5, &TITLES.map(|(_, t)| t)))
                 .find(|l| !given.iter().any(|g| special::close(g, l)) && !is_name(l, &joke.thing));
             if let Some(title) = new {
                 given.push(title.clone());
-                self.say(special, &format!("photo {}", p.photo.hash), title)?;
+                titled.push((format!("photo {}", p.photo.hash), title));
             }
+        }
+        for (what, title) in titled {
+            self.say(special, &what, title)?;
         }
         Ok(())
     }
@@ -350,9 +350,8 @@ impl Finder {
             let seen: Vec<String> = day
                 .photos
                 .iter()
-                .filter_map(|p| special.things.get(&p.photo.hash))
-                .filter(|t| !t.is_empty())
-                .map(|t| t.join(", "))
+                .filter_map(|p| special.seen.get(&p.photo.hash))
+                .cloned()
                 .collect();
             // One photo doesn't say what the day was.
             if seen.len() < 2 {
@@ -549,14 +548,19 @@ fn titles(many: &str, notes: &[&str], language: &str) -> String {
         .enumerate()
         .map(|(i, n)| format!("Portrait {}. {n}\n", i + 1))
         .collect();
+    let shown: String = TITLES
+        .iter()
+        .map(|(seen, title)| format!("{seen}: {title}\n"))
+        .collect();
     format!(
-        "A family met these {many} on a trip. Each gets a short funny title under its portrait in the photo album, as \
-         if it had a job, a role or a mood there.\n\n{all}\n\
-         For each portrait write 3 titles of 1 to 4 words, in {language}. Each must fit what that one is doing or looks \
-         like, and no two portraits may have the same idea. Kind, dry humour. Don't just describe it.\n\
-         Titles from an album about seagulls, only to show the tone: {}.\n\
-         Answer with the titles alone, like this:\n1a. ...\n1b. ...\n1c. ...",
-        TITLES.join(". ")
+        "A family met these {many} on a trip. Their photo album has a portrait of each, with a short funny title under \
+         it, as if it were a person with a job, an opinion or a mood.\n\n{all}\n\
+         For each portrait write 3 titles of 2 to 5 words, in {language}. Begin from what that one is doing or how it \
+         looks, and say what it seems to be thinking, wanting or in charge of. Simple words that anyone would say \
+         aloud. Kind, dry humour. No two portraits may have the same idea, and a title may not just describe the \
+         photo.\n\
+         From an album about seagulls, only to show how it works:\n{shown}\
+         Answer with the titles alone, like this:\n1a. ...\n1b. ...\n1c. ..."
     )
 }
 
@@ -564,9 +568,9 @@ fn headline(place: Option<&str>, seen: &[String], said: &[String], language: &st
     let at = place.map(|p| format!(", in {p}")).unwrap_or_default();
     let mut ask = format!(
         "One day of a family trip{at}. Its photos, in order:\n- {}\n\n\
-         Write the headline of that day for the family's own travel magazine, in {language}. 3 to 7 words, about one \
-         thing that happened or that they saw that day. Concrete and a little playful, in plain words. Only what the \
-         photos show. No colon.\n\
+         Write a headline for that day, in {language}, as the family would say it when they tell friends about the day. \
+         3 to 7 words, a whole thought, about the one thing from these photos that is most worth telling. Plain words, \
+         a little playful. Nothing that the photos don't show. No colon.\n\
          Headlines of other trips, only to show the tone: {}.\n",
         seen.join("\n- "),
         HEADLINES.join(". ")

@@ -29,6 +29,9 @@ pub struct Special {
     /// What is in each photo, the most noticeable first, by its content.
     #[serde(default)]
     pub things: BTreeMap<String, Vec<String>>,
+    /// The same photos, each in one plain sentence.
+    #[serde(default)]
+    pub seen: BTreeMap<String, String>,
     /// What the model was asked about last, so that it isn't asked again
     /// until the trip has changed.
     #[serde(default)]
@@ -237,7 +240,7 @@ pub fn close(a: &str, b: &str) -> bool {
     let words = |t: &str| -> HashSet<String> {
         t.split(|c: char| !c.is_alphanumeric())
             .filter(|w| !w.is_empty() && !["the", "a", "an", "of", "on", "in"].contains(w))
-            .map(|w| plain(w))
+            .map(plain)
             .collect()
     };
     let (a, b) = (words(a), words(b));
@@ -345,6 +348,21 @@ pub fn joke<'a>(trip: &Trip, special: &'a Special) -> Option<(&'a Joke, Again)> 
     Some((joke, found))
 }
 
+/// What the model answers about a photo: a sentence, and the things in it on
+/// a line of their own. A single line is only the things.
+pub fn read_look(answer: &str) -> (String, Vec<String>) {
+    let lines: Vec<&str> = answer
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    match lines.as_slice() {
+        [sentence, things, ..] => (sentence.to_string(), read_things(things)),
+        [things] => (String::new(), read_things(things)),
+        [] => Default::default(),
+    }
+}
+
 /// Names of things, as the model answers them.
 pub fn read_things(answer: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -365,6 +383,7 @@ pub fn forget_others(trip: &Trip, special: &mut Special) {
     special
         .things
         .retain(|hash, _| here.contains(hash.as_str()));
+    special.seen.retain(|hash, _| here.contains(hash.as_str()));
 }
 
 #[cfg(test)]
