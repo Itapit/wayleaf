@@ -65,7 +65,31 @@ search on 27 December 2026; not a trademark search).
 - **The short clip of a live photo isn't shown**: a `.mov` or `.mp4` of up to five seconds, or of unknown length, with the name
   of a photo beside it. Otherwise most iPhone photos would be there twice. The file stays where it is.
 - **Read in parts and never copied.** The browser is told not to keep a second copy on the computer.
-- **A cover is a photo, and a trip takes only photos** until task 30. Choosing both for a trip says that the videos stay out.
+- **A cover is a photo.** Only a trip without any photo opens with the first picture of a video.
+
+## Videos on the sites
+
+- **ffmpeg makes the small copies, not the browser.** A browser needs its page open, takes as long as the video plays, can't
+  read many iPhone and old camera videos, and doesn't always write a kind that every phone plays. ffmpeg works in the
+  background with the rest of the line, reads nearly everything, and turns a phone's HDR into ordinary colours.
+- **It is an optional download**, offered once beside a trip that has videos: 39 MB on Windows, pinned by its checksum. It
+  comes from the `imageio-ffmpeg` package on PyPI, where a published file never changes. The daily builds that most people
+  use are deleted after some weeks. It is under the GPL, so it is never in the zip: a program of its own, started by Wayleaf.
+- **A copy is an H.264 MP4**, at most 1280 pixels and 30 pictures a second, made anew without place, date, camera or name. The
+  site shows its first picture until it plays. ffmpeg may open only that one file, since a video can name others.
+- **Photos get their room first.** Videos share what is left of the limit, step down to 960 and 640 pixels together, and then
+  the last ones are left out. The side says why a video isn't on the site: no room, can't be read, or no ffmpeg yet.
+- **A few are picked**: one a day beside photos, two on a day without, at most six a trip. Up to twelve when there is nothing
+  else. Hearts come first, then those of 4 to 45 seconds from a moment with many photos. Nothing looks at what is in them.
+  A video has to be from the trip: by the place written in it, or by the photo nearest in time. Trips made before this get
+  none by themselves, since the person may have finished them.
+- **At most a minute plays, and 12 seconds of a longer one** until someone chooses the part beside the site. Only the times
+  are kept in the trip.
+- **They play without sound, one at a time, while on the screen.** Not with slow lines, data saving, little memory, two cores
+  or less, or less movement asked for, and no more after one that stutters or doesn't start within four seconds. Each has a
+  button, and a tap on the video opens it large with sound. iPhones don't tell a page about their line or memory, so there
+  only the last rule helps.
+- **Captions for videos are the person's own.** The caption model sees photos only.
 
 ## Favourites and albums
 
@@ -164,7 +188,6 @@ search on 27 December 2026; not a trademark search).
 - **"Cut" is both things.** Taking a photo or whole days out of the trip, and cropping. A crop is only a note in the
   trip; the photo is never touched.
 - **Deleting a trip puts its folder in `Trips/.deleted`**, so it can come back.
-- **Videos stay out of the sites for now.** One phone clip is bigger than a whole site should be.
 
 ## Trips that make themselves
 

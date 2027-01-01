@@ -137,6 +137,28 @@ async function first(page: Page, ask: Ask) {
   await wait("the video's picture", 60, async () => (await ask(`photos/${sea.id}/about`)).video.drawn);
   say("played a video from the drive and drew its picture");
 
+  // What makes videos small for sites: a download, run from the drive.
+  await ask("ai/install", { what: "film" });
+  await done(ask, "film", 300);
+  assert.ok((await ask("settings")).models.film.installed);
+  const old = await findPhoto("131500.avi");
+  const films = await ask("trips", { title: "Only films", photo_ids: [sea.id, old.id] });
+  const { built } = await wait("the site with videos", 120, async () => ((t) => t.built && t)(await ask(`trips/${films.id}`)));
+  assert.deepEqual([built.photos, built.videos, built.without ?? []], [0, 2, []]);
+  const wide = await page.evaluate(async (id) => {
+    const at = `/site/${id}/site/`;
+    const html = new DOMParser().parseFromString(await (await fetch(`${at}index.html`)).text(), "text/html");
+    return Promise.all([...html.querySelectorAll("a.clip")].map((a) => new Promise((r) => {
+      const v = document.createElement("video");
+      v.onloadeddata = () => r(v.videoWidth);
+      v.onerror = () => r(v.error?.message);
+      v.src = at + a.getAttribute("href");
+    })));
+  }, films.id);
+  assert.ok(wide.length === 2 && wide.every((w) => Number(w) > 0), `the site's videos: ${wide}`);
+  say(`made two videos small and played them (${wide.join(", ")} wide)`);
+  await page.evaluate((id) => fetch(`/api/trips/${id}`, { method: "DELETE" }), films.id);
+
   const smallHeic = await findPhoto("phone.heic");
   const seen = await page.evaluate(async (id) => {
     const r = await fetch(`/api/photos/${id}/full`);

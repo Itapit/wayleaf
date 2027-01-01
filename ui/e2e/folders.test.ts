@@ -48,6 +48,11 @@ test("a trip is shown with its own folder, and the other one is a click away", a
   await page.getByRole("button", { name: /^Make this trip/ }).first().click();
   await page.getByLabel("Title", { exact: true }).waitFor();
   const trip = page.url();
+  // A picture of a video that is being drawn now would belong to the folder before.
+  await page.waitForFunction(() => {
+    const clips = [...document.querySelectorAll(".photo .clip")];
+    return clips.length > 0 && clips.every((c) => c.querySelector("img, .none"));
+  });
 
   await open(holiday);
   await settled(page);
