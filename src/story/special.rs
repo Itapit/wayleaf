@@ -235,16 +235,39 @@ fn one(word: &str) -> String {
     }
 }
 
+/// The words of a short line that say something.
+fn words(line: &str) -> HashSet<String> {
+    const SMALL: [&str; 17] = [
+        "the", "a", "an", "of", "on", "in", "and", "at", "to", "with", "is", "are", "for", "its",
+        "their", "out", "by",
+    ];
+    line.split(|c: char| !c.is_alphanumeric())
+        .map(str::to_lowercase)
+        .filter(|w| !w.is_empty() && !SMALL.contains(&w.as_str()))
+        .map(|w| plain(&w))
+        .collect()
+}
+
 /// Whether two short lines share most of their words.
 pub fn close(a: &str, b: &str) -> bool {
-    let words = |t: &str| -> HashSet<String> {
-        t.split(|c: char| !c.is_alphanumeric())
-            .filter(|w| !w.is_empty() && !["the", "a", "an", "of", "on", "in"].contains(w))
-            .map(plain)
-            .collect()
-    };
     let (a, b) = (words(a), words(b));
     a == b || a.intersection(&b).count() * 3 >= a.union(&b).count() * 2
+}
+
+/// Whether two titles play on the same word.
+pub fn same_idea(a: &str, b: &str) -> bool {
+    let long = |t: &str| -> HashSet<String> {
+        let all = words(t).into_iter();
+        all.filter(|w| w.chars().count() > 3).collect()
+    };
+    !long(a).is_disjoint(&long(b))
+}
+
+/// Whether a headline only says again what one photo shows. The model likes
+/// to hand back the sentence it was given.
+pub fn repeats(line: &str, sentence: &str) -> bool {
+    let (line, sentence) = (words(line), words(sentence));
+    line.len() >= 3 && line.intersection(&sentence).count() * 4 >= line.len() * 3
 }
 
 /// More than one of it, in English.
@@ -389,6 +412,16 @@ pub fn forget_others(trip: &Trip, special: &mut Special) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_description_is_no_headline() {
+        let seen = "A man stands inside a cave looking out at a large stone building.";
+        assert!(repeats("A man standing inside a cave looking out", seen));
+        assert!(!repeats("The Treasury was worth the walk", seen));
+        assert!(!repeats("Nobody left the cave", seen));
+        assert!(same_idea("Boss of the sand", "Unbothered boss"));
+        assert!(!same_idea("Needs a nap", "Boss of the sand"));
+    }
 
     #[test]
     fn words_come_down_to_one() {

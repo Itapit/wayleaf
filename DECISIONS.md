@@ -210,8 +210,8 @@ search on 27 December 2026; not a trademark search).
 
 ## The story engine
 
-- **The story chooses its own design.** Wayleaf picks both the look and the page layout from tracks, places, dates and what
-  the photos show, without asking the person to pick templates, styles or shapes. Older trips that already saved one keep it.
+- **The story chooses its own design.** Wayleaf picks the page from tracks, places, dates and what the photos show, without
+  asking the person to pick templates, styles or shapes. A shape that an older trip saved is not used any more.
 - **Words are facts.** Titles, day titles and day texts written without a model only say where, when and how far.
   Anything the person writes is never replaced.
 - **About 1 to 12 photos a day, 72 in all**, picked by Smriti's own scoring (sharp, no look-alikes, no screenshots).
@@ -235,6 +235,8 @@ search on 27 December 2026; not a trademark search).
   story and the rocks background. Paris, the Dolomites and a beach gave nothing to ask about, which is right.
 - **At first it looks at about 24 photos of a trip**, spread over its days, since one can take half a minute. Only when there is a
   joke does it look at all of them. What it saw is kept, so writing again doesn't look again.
+- **One look gives a sentence and the things in it.** Looking is the slow part. The titles and headlines are then written from
+  the sentences, and a headline that only says one of them again is left out: the place and date stand there instead.
 - **The examples in its questions are refused as answers.** Shown "Head of security" for the tone, the small model gave it to three
   camels.
 - **The caption model fits the computer.** There are three sizes; Wayleaf looks at the memory and takes the largest that
@@ -340,7 +342,7 @@ search on 27 December 2026; not a trademark search).
 - **Words go on a photo only when its top is calm** and clearly light or dark. Otherwise they stand beside it.
 - **The line on the way there is drawn from real places**, east to the right, or north when the way went mostly north or south.
   With a rough map it uses the rounded places, and without a map there is no such page.
-- **A photo is on a page once.** The joke takes its portraits out of their days, but never the last photo of a day.
+- **A photo is on a page once.** The joke takes its portraits out of their days, but leaves each day at least one photo.
 - **The line about the joke can be changed in the editor**, and emptied. What the person wrote is never written over.
 - **Maps are drawn from bundled borders** with town names, not from a map service, which would learn where every trip went.
   They show coast, borders, towns and the way, not streets.

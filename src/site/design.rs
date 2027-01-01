@@ -535,10 +535,13 @@ fn turn(
         let shape = (s.aspect / 0.8).ln().abs();
         shape + if s.look.light < 0.25 { 1.0 } else { 0.0 }
     };
-    let first = portraits
-        .iter()
-        .copied()
-        .min_by(|a, b| worth(a).total_cmp(&worth(b)))?;
+    // Not a day's only photo, unless they all are.
+    let alone = |id: &i64| left(apart, *id) < 2;
+    let first = portraits.iter().copied().min_by(|a, b| {
+        let by = |id| (alone(id), worth(id));
+        let ((a, x), (b, y)) = (by(a), by(b));
+        a.cmp(&b).then(x.total_cmp(&y))
+    })?;
     portraits.retain(|id| *id != first);
     apart.insert(first);
     let mut wall = Vec::new();

@@ -310,7 +310,12 @@ impl Finder {
             let new = lines
                 .iter()
                 .flat_map(|l| self::lines(l, 1..=5, &TITLES.map(|(_, t)| t)))
-                .find(|l| !given.iter().any(|g| special::close(g, l)) && !is_name(l, &joke.thing));
+                .find(|l| {
+                    !given
+                        .iter()
+                        .any(|g| special::close(g, l) || special::same_idea(g, l))
+                        && !is_name(l, &joke.thing)
+                });
             if let Some(title) = new {
                 given.push(title.clone());
                 titled.push((format!("photo {}", p.photo.hash), title));
@@ -374,6 +379,7 @@ impl Finder {
                 good = lines(&answer, 2..=8, &HEADLINES)
                     .into_iter()
                     .filter(|l| rules.broken(l, &before).is_none())
+                    .filter(|l| !seen.iter().any(|s| special::repeats(l, s)))
                     .collect();
                 if !good.is_empty() {
                     break;
@@ -570,7 +576,7 @@ fn headline(place: Option<&str>, seen: &[String], said: &[String], language: &st
         "One day of a family trip{at}. Its photos, in order:\n- {}\n\n\
          Write a headline for that day, in {language}, as the family would say it when they tell friends about the day. \
          3 to 7 words, a whole thought, about the one thing from these photos that is most worth telling. Plain words, \
-         a little playful. Nothing that the photos don't show. No colon.\n\
+         a little playful. Nothing that the photos don't show, but don't just describe one of them. No colon.\n\
          Headlines of other trips, only to show the tone: {}.\n",
         seen.join("\n- "),
         HEADLINES.join(". ")
