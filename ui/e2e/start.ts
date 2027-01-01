@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { chromium, type Browser, type Page } from "playwright-core";
 
 const program = process.env.WAYLEAF ?? resolve("../target/debug/wayleaf");
@@ -145,6 +146,29 @@ export function installFilm(home: string) {
   const film = join(home, "WayleafData", "ai", "film");
   mkdirSync(film, { recursive: true });
   symlinkSync(resolve("../target/video-tool/ffmpeg"), join(film, "ffmpeg"));
+}
+
+/** People with this many photos each, without a face model. */
+export function madeUpPeople(folder: string, groups: number[]) {
+  const db = new DatabaseSync(join(folder, ".photovault", "photovault.db"));
+  // Not videos: they have no faces, and the order is the one the disk lists files in.
+  const photos = db.prepare("SELECT id FROM photos WHERE media_type = 'photo' ORDER BY id").all() as { id: number }[];
+  let at = 0;
+  groups.forEach((many, who) => {
+    const { lastInsertRowid: person } = db.prepare("INSERT INTO face_clusters (face_count, photo_count) VALUES (?, ?)").run(many, many);
+    for (let i = 0; i < many; i++) {
+      // Each person looks one way, so grouping again keeps them apart.
+      const looks = new Float32Array(512);
+      looks[who] = 1;
+      looks[100 + at] = 0.3;
+      db.prepare(
+        `INSERT INTO faces (photo_id, bbox_x, bbox_y, bbox_width, bbox_height, confidence, embedding, cluster_id, sharpness, quality)
+         VALUES (?, 0.3, 0.2, 0.2, 0.3, 0.9, ?, ?, 400, 25)`,
+      ).run(photos[at++].id, new Uint8Array(looks.buffer), person);
+    }
+  });
+  db.exec("UPDATE photos SET faces_processed = TRUE");
+  db.close();
 }
 
 /** `fresh` is a folder that no Wayleaf has read yet. */

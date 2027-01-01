@@ -79,6 +79,11 @@ pub async fn run(options: Options) -> Result<()> {
     tokio::task::spawn_blocking(move || reopened.reopen()).await?;
     app.maybe_backfill_places();
     app.follow_line();
+    if app.settings().share {
+        if let Err(e) = app.open_door().await {
+            tracing::warn!("{e:#}");
+        }
+    }
     if options.browser {
         open_browser(&address(&running));
     }

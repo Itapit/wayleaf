@@ -21,7 +21,11 @@ pub fn routes() -> Router<App> {
 }
 
 /// The original, only read, and only the part that is asked for.
-async fn file(State(app): State<App>, Path(id): Path<i64>, headers: HeaderMap) -> Answer<Response> {
+pub(super) async fn file(
+    State(app): State<App>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> Answer<Response> {
     let library = app.need_library()?;
     let Ok(path) = blocking(move || library.video_file(id)).await else {
         return Err(ApiError::missing("That video"));
@@ -92,7 +96,10 @@ async fn keep(
 }
 
 /// Which of these are videos, and whether they have a picture yet.
-async fn known(State(app): State<App>, Json(ids): Json<Vec<i64>>) -> Answer<Json<Vec<Clip>>> {
+pub(super) async fn known(
+    State(app): State<App>,
+    Json(ids): Json<Vec<i64>>,
+) -> Answer<Json<Vec<Clip>>> {
     let library = app.need_library()?;
     Ok(Json(blocking(move || library.clips(&ids)).await?))
 }

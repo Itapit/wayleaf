@@ -46,7 +46,7 @@ async fn write<T: Send + 'static>(
     Ok(Json(done))
 }
 
-async fn favourites(State(app): State<App>) -> Answer<Json<Vec<i64>>> {
+pub(super) async fn favourites(State(app): State<App>) -> Answer<Json<Vec<i64>>> {
     let library = app.need_library()?;
     Ok(Json(blocking(move || library.favourites()).await?))
 }
@@ -66,7 +66,7 @@ async fn favour(
     write(&app, of, move |l| l.set_favourites(&some.photos, some.yes)).await
 }
 
-async fn all(State(app): State<App>) -> Answer<Json<Value>> {
+pub(super) async fn all(State(app): State<App>) -> Answer<Json<Value>> {
     let library = app.need_library()?;
     Ok(Json(
         blocking(move || {
@@ -79,7 +79,7 @@ async fn all(State(app): State<App>) -> Answer<Json<Value>> {
     ))
 }
 
-async fn one(State(app): State<App>, Path(id): Path<i64>) -> Answer<Json<Album>> {
+pub(super) async fn one(State(app): State<App>, Path(id): Path<i64>) -> Answer<Json<Album>> {
     let library = app.need_library()?;
     blocking(move || library.album(id))
         .await

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ask, face, type Merged, type Person, type PersonPage } from "../lib/api";
   import { app, photo } from "../lib/app.svelte";
-  import { count, dates } from "../lib/words";
+  import { birthday, count, dates } from "../lib/words";
   import Dialog from "../parts/Dialog.svelte";
   import SamePerson from "../parts/SamePerson.svelte";
   let { id }: { id: number } = $props();
@@ -114,28 +114,35 @@
   {:else if page && p}
     <div class="who">
       {#if p.face}<img class="face" src={face(p.face)} alt="" />{/if}
-      <div class="about">
-        <label class="name">
-          <span class="label">Name</span>
-          <input class="field" dir="auto" maxlength="60" autocomplete="off" placeholder="Add a name" value={p.name ?? ""}
-            onblur={(e) => rename(e.currentTarget)} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
-        </label>
-        <fieldset>
-          <legend class="label">Birthday</legend>
-          <select class="field" aria-label="Day" bind:value={day} onchange={born}>
-            <option value="">Day</option>
-            {#each { length: days }, d}<option value={String(d + 1)}>{d + 1}</option>{/each}
-          </select>
-          <select class="field" aria-label="Month" bind:value={month} onchange={born}>
-            <option value="">Month</option>
-            {#each MONTHS as m, i (m)}<option value={String(i + 1).padStart(2, "0")}>{m}</option>{/each}
-          </select>
-        </fieldset>
-        <div class="marks">
-          <label><input type="checkbox" checked={p.you} onchange={(e) => change({ you: e.currentTarget.checked })} />This is me</label>
-          <label><input type="checkbox" checked={p.aside} onchange={(e) => change({ aside: e.currentTarget.checked })} />Not someone I keep up with</label>
+      {#if app.view}
+        <div class="about">
+          <h1><bdi>{called}</bdi></h1>
+          {#if p.birthday}<p class="quiet">Birthday on {birthday(p.birthday)}</p>{/if}
         </div>
-      </div>
+      {:else}
+        <div class="about">
+          <label class="name">
+            <span class="label">Name</span>
+            <input class="field" dir="auto" maxlength="60" autocomplete="off" placeholder="Add a name" value={p.name ?? ""}
+              onblur={(e) => rename(e.currentTarget)} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+          </label>
+          <fieldset>
+            <legend class="label">Birthday</legend>
+            <select class="field" aria-label="Day" bind:value={day} onchange={born}>
+              <option value="">Day</option>
+              {#each { length: days }, d}<option value={String(d + 1)}>{d + 1}</option>{/each}
+            </select>
+            <select class="field" aria-label="Month" bind:value={month} onchange={born}>
+              <option value="">Month</option>
+              {#each MONTHS as m, i (m)}<option value={String(i + 1).padStart(2, "0")}>{m}</option>{/each}
+            </select>
+          </fieldset>
+          <div class="marks">
+            <label><input type="checkbox" checked={p.you} onchange={(e) => change({ you: e.currentTarget.checked })} />This is me</label>
+            <label><input type="checkbox" checked={p.aside} onchange={(e) => change({ aside: e.currentTarget.checked })} />Not someone I keep up with</label>
+          </div>
+        </div>
+      {/if}
     </div>
 
     <h2>{count(page.total, "photo")}</h2>
@@ -151,14 +158,14 @@
 </main>
 
 {#if open}
-  <Dialog title={open.taken ? dates(open.taken, open.taken) : "Photo"} wide close={() => (open = null)}>
+  {#snippet notTheirs()}
+    <button class="button" onclick={notThem}><span>This isn't {#if p?.name}<bdi>{p.name}</bdi>{:else if p?.you}me{:else}them{/if}</span></button>
+  {/snippet}
+  <Dialog foot={app.view ? undefined : notTheirs} title={open.taken ? dates(open.taken, open.taken) : "Photo"} wide close={() => (open = null)}>
     <div class="big" style:aspect-ratio="{open.w} / {open.h}" style:--shape={open.w / open.h}>
       <img src={photo(open.id, "m")} alt="" />
       <span class="ring" style={ring}></span>
     </div>
-    {#snippet foot()}
-      <button class="button" onclick={notThem}><span>This isn't {#if p?.name}<bdi>{p.name}</bdi>{:else if p?.you}me{:else}them{/if}</span></button>
-    {/snippet}
   </Dialog>
 {/if}
 

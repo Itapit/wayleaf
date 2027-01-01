@@ -133,6 +133,27 @@ search on 27 December 2026; not a trademark search).
 - **The app answers only its own page.** It listens on 127.0.0.1, and each start makes a new key that only the page it
   opened has, so another website can't ask it for photos.
 
+## Other devices at home
+
+Itamar decided on 1 January 2027 that phones and other computers on the home network may look at everything, and change
+nothing. The computer that runs Wayleaf is the server, and every other device is treated the same. It is off until someone
+turns it on in Settings.
+
+- **Another server, on port 9296.** What a request may do depends on the port it came to, so nothing it says about itself can
+  open more. The app's own page stays on 127.0.0.1. The computer's own address opens the looking one on that computer too.
+- **A list of what may be asked** (`src/api/view.rs`), not of what may not. Something new is closed to other devices until it
+  is put there. The pages hide the buttons as well, but that is only for looks.
+- **A code of six digits, once for each device.** It lasts 10 minutes, is for one device, and is over after 10 wrong tries.
+  A code and not only a QR code, because a computer can't scan one. The device then keeps a key of its own; here only its
+  hash is kept (`WayleafData/devices.json`). Removing a device, or the switch, also cuts what it is being sent.
+- **Photos are copies, videos are the files.** The original of a photo says where it was taken, so other devices get one drawn
+  anew at full size. Copying each video first would be slow. Folder names, drafts of trips and bookings aren't sent at all:
+  a trip is shown as its finished site.
+- **Not encrypted**, as browsers trust no certificate for an address at home. Someone already on the Wi-Fi with the right
+  tools could listen in. Settings says it is for home, and only addresses of home networks are answered.
+- **Wayleaf stays open while it is on**, as a phone may come at any time.
+- **A video's picture that the main computer hasn't drawn yet** is drawn on the other device, for itself only.
+
 ## When a photo was taken
 
 - **A file's time is no date.** Smriti falls back to it, but it is often the day a photo was copied. Such photos are under "No

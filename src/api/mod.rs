@@ -2,12 +2,14 @@
 
 mod ai;
 mod albums;
+mod devices;
 mod gallery;
 mod library;
 mod people;
 pub mod sites;
 mod trips;
 mod videos;
+pub mod view;
 
 pub use trips::only_of_this_folder;
 
@@ -26,6 +28,7 @@ pub fn router() -> Router<App> {
         .merge(trips::routes())
         .merge(ai::routes())
         .merge(people::routes())
+        .merge(devices::routes())
         .merge(sites::routes())
         .fallback(|| async { ApiError(StatusCode::NOT_FOUND, "Not found".into()) })
 }

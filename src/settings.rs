@@ -33,6 +33,8 @@ pub struct Settings {
     pub offer_captions: bool,
     /// The same for what puts videos on sites.
     pub offer_videos: bool,
+    /// Other devices on the home network may look.
+    pub share: bool,
 }
 
 impl Default for Settings {
@@ -47,6 +49,7 @@ impl Default for Settings {
             caption_model: None,
             offer_captions: true,
             offer_videos: true,
+            share: false,
         }
     }
 }

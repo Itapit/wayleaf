@@ -35,10 +35,17 @@ unplugging, choose Settings, Close Wayleaf.
 | You have photos in Israel | A download of Israel's place list from GeoNames, nothing sent about your photos | GeoNames |
 | You install a model in Settings, or find faces the first time | A download, nothing sent | GitHub, Hugging Face |
 | You let Wayleaf put videos on sites | A download of ffmpeg, nothing sent | PyPI |
+| You turn on other devices in Settings | What they look at: copies of photos, and videos as they are. Over the home network, not the internet | Devices that typed your code |
 
-Nothing else, and never an original. Captions are written on your computer.
+Nothing else, and never an original photo. Captions are written on your computer.
 
 Finished sites ask search engines to stay away unless you choose otherwise.
+
+## On your phone, at home
+
+In Settings, turn on "On your other devices", open the address it shows on a phone or another computer on the same Wi-Fi, and
+type the code. They can look at everything and change nothing. Wayleaf has to be open on the main computer. If the page
+doesn't load, Windows is probably blocking it: allow Wayleaf on private networks in Windows Security, Firewall.
 
 ## Settings worth knowing
 

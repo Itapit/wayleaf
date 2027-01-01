@@ -58,6 +58,7 @@ async fn state(State(app): State<App>) -> Answer<Json<Value>> {
         None => None,
     };
     Ok(Json(json!({
+        "view": false,
         "version": crate::version::name(),
         "portable": smriti::portable::is_portable(),
         "native_picker": crate::picker::supported(),

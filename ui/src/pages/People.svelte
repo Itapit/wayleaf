@@ -30,6 +30,7 @@
     if (!res) return;
     faces = res.faces;
     people = res.people;
+    if (app.view) return;
     // Afterwards, because comparing everyone takes a moment.
     question = (await app.attempt(() => ask<Question | null>("people/question"))) ?? null;
   }
@@ -84,7 +85,7 @@
     </a>
     {#if p.name || p.you || p.aside}
       <strong><bdi>{called(p)}</bdi></strong>
-    {:else}
+    {:else if !app.view}
       <form onsubmit={(e) => { e.preventDefault(); void name(p, e.currentTarget.elements.namedItem("name") as HTMLInputElement); }}>
         <input class="field" name="name" dir="auto" maxlength="60" autocomplete="off" placeholder="Add a name" aria-label="Name of this person"
           onblur={(e) => void name(p, e.currentTarget)} />
@@ -100,7 +101,9 @@
   <h1>People</h1>
   {#if work}<div class="progress"><Working job={work} /></div>{/if}
 
-  {#if faces && !faces.looked && !people.length && work?.kind !== "faces"}
+  {#if app.view}
+    {#if faces && !people.length}<p class="quiet nobody">Nobody here yet.</p>{/if}
+  {:else if faces && !faces.looked && !people.length && work?.kind !== "faces"}
     <div class="start">
       <p>
         Find the people in your photos and give them names.
@@ -176,12 +179,12 @@
 
   {#if unnamed.length}
     <section>
-      <h2>Who are they?</h2>
+      <h2>{app.view ? "Without a name" : "Who are they?"}</h2>
       <ul class="grid">{#each unnamed as p (p.id)}{@render card(p)}{/each}</ul>
     </section>
   {/if}
 
-  {#if faces?.looked && !people.length && !work}
+  {#if faces?.looked && !people.length && !work && !app.view}
     <p class="quiet nobody">No faces found yet.</p>
   {/if}
 

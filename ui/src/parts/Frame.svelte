@@ -25,7 +25,7 @@
 <div class={["frame", { narrow }]}>
   <nav aria-label="Wayleaf">
     <span class="brand"><img src="/leaf.svg" alt="" width="30" height="30" /><span>Wayleaf</span></span>
-    {#each places as { name, href, icon, of } (name)}
+    {#each places.filter((p) => !app.view || p.name !== "Settings") as { name, href, icon, of } (name)}
       <a {href} title={narrow ? name : undefined} aria-current={of.test(app.path) ? "page" : undefined} onclickcapture={() => again(href)} class={{ roomy: name === "Favourites", holds: name === "Albums" && app.path === "/favourites" }} {@attach link}>
         <span class="icon"><Icon name={icon} /></span><span class="name">{name}</span>
       </a>

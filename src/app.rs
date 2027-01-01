@@ -8,6 +8,7 @@ use std::time::Instant;
 use anyhow::{anyhow, Result};
 
 use crate::again::{self, Kept};
+use crate::devices::Devices;
 use crate::engine::Library;
 use crate::jobs::{Event, Job, Jobs};
 use crate::making::Making;
@@ -29,6 +30,8 @@ pub struct Inner {
     pub jobs: Jobs,
     /// Trips whose sites and captions are being made.
     pub making: Making,
+    /// Other devices that may look.
+    pub devices: Devices,
     /// Pages open now, and when the last one closed.
     pub pages: AtomicUsize,
     pub last_page: Mutex<Instant>,
@@ -62,6 +65,7 @@ impl App {
         Ok(Self(Arc::new(Inner {
             trips: Store::new(&paths.trips),
             making: Making::new(&paths),
+            devices: Devices::load(&paths),
             paths,
             key,
             settings: Mutex::new(settings),
@@ -507,7 +511,9 @@ impl App {
         let quiet = self.pages.load(Ordering::Relaxed) == 0
             && self.seen_a_page.load(Ordering::Relaxed) == 1
             && !self.jobs.busy()
-            && !self.making.working();
+            && !self.making.working()
+            // Another device may come at any time.
+            && self.devices.port().is_none();
         quiet.then(|| {
             self.last_page
                 .lock()

@@ -4,7 +4,8 @@
 //! still send requests there, so each start makes a new key; the address the
 //! app opens carries it, it becomes a cookie no other site can send, and
 //! everything without it is refused. The `Host` check stops a site whose
-//! name was pointed at 127.0.0.1.
+//! name was pointed at 127.0.0.1. Other devices get a server of their own, to
+//! look at only: see `viewing.rs`.
 
 use std::net::SocketAddr;
 
@@ -49,14 +50,22 @@ fn local(host: &str) -> bool {
     matches!(name, "127.0.0.1" | "localhost")
 }
 
-fn has_key(headers: &HeaderMap, key: &str) -> bool {
+/// What the browser sent back of the cookie with this name.
+pub fn cookie<'a>(headers: &'a HeaderMap, called: &str) -> Option<&'a str> {
+    cookies(headers).find_map(|(name, value)| (name == called).then_some(value))
+}
+
+fn cookies(headers: &HeaderMap) -> impl Iterator<Item = (&str, &str)> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
-        .any(|(name, value)| name == COOKIE && value == key)
+}
+
+fn has_key(headers: &HeaderMap, key: &str) -> bool {
+    cookies(headers).any(|(name, value)| name == COOKIE && value == key)
 }
 
 async fn guard(State(app): State<App>, request: Request, next: Next) -> Response {
@@ -88,7 +97,12 @@ async fn guard(State(app): State<App>, request: Request, next: Next) -> Response
         };
     }
     let mut response = next.run(request).await;
-    let headers = response.headers_mut();
+    protect(response.headers_mut());
+    response
+}
+
+/// What browsers may do with an answer.
+pub fn protect(headers: &mut HeaderMap) {
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
     headers.insert(header::REFERRER_POLICY, "same-origin".parse().unwrap());
     headers.insert(
@@ -99,7 +113,6 @@ async fn guard(State(app): State<App>, request: Request, next: Next) -> Response
             .parse()
             .unwrap(),
     );
-    response
 }
 
 #[derive(Deserialize)]
@@ -115,7 +128,7 @@ async fn open(State(app): State<App>, Query(given): Query<Key>) -> Response {
     ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
 }
 
-async fn page(request: Request) -> Response {
+pub async fn page(request: Request) -> Response {
     let path = request.uri().path().trim_start_matches('/');
     let (file, name) = match Ui::get(path) {
         Some(file) if !path.is_empty() => (file, path),

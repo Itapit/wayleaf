@@ -22,6 +22,7 @@
   let elsewhere = $state<Elsewhere[]>([]);
   $effect(() => {
     void app.trips;
+    if (app.view) return;
     ask<Elsewhere[]>("trips/elsewhere").then((now) => (elsewhere = now), () => {});
   });
   let opening = $state(false);
@@ -68,12 +69,14 @@
   {#if made.length}
     <div class="head own">
       <h1 class="big">Your trips</h1>
-      <div class="head-actions">
-        <button class="button main" onclick={() => (creating = { mode: "name", title: "", start: "", end: "" })}>
-          <Icon name="plus" size={18} />New trip
-        </button>
-        <a class="button" href="/trips/site" {@attach link}><Icon name="globe" size={18} />Site with all trips</a>
-      </div>
+      {#if !app.view}
+        <div class="head-actions">
+          <button class="button main" onclick={() => (creating = { mode: "name", title: "", start: "", end: "" })}>
+            <Icon name="plus" size={18} />New trip
+          </button>
+          <a class="button" href="/trips/site" {@attach link}><Icon name="globe" size={18} />Site with all trips</a>
+        </div>
+      {/if}
     </div>
     <ul class="made">
       {#each made as trip (trip.id)}
@@ -87,7 +90,7 @@
                 <span class="blank-icon"><Icon name="photo" size={22} /></span>
               {/if}
               <strong><bdi>{trip.title}</bdi></strong>
-              <span class={{ quiet: !trip.cover }}>{trip.photos || trip.videos ? dates(trip.start, trip.end) : "No photos yet. Open to add photos."}</span>
+              <span class={{ quiet: !trip.cover }}>{trip.photos || trip.videos ? dates(trip.start, trip.end) : app.view ? "No photos yet." : "No photos yet. Open to add photos."}</span>
             </span>
           </a>
         </li>
@@ -98,14 +101,16 @@
   {#if app.trips && !made.length}
     <div class="head own">
       <h1 class="big">Your trips</h1>
-      <button class="button main" onclick={() => (creating = { mode: "name", title: "", start: "", end: "" })}>
-        <Icon name="plus" size={18} />New trip
-      </button>
+      {#if !app.view}
+        <button class="button main" onclick={() => (creating = { mode: "name", title: "", start: "", end: "" })}>
+          <Icon name="plus" size={18} />New trip
+        </button>
+      {/if}
     </div>
-    <p class="quiet">None yet. {app.found?.length ? "Start with one below, or make your own." : "Make your own with New trip."}</p>
+    <p class="quiet">None yet. {app.view ? "Trips are made on the main computer." : app.found?.length ? "Start with one below, or make your own." : "Make your own with New trip."}</p>
   {/if}
-  <FoundTrips {making} make={(journey) => make({ journey })} />
-  {#if app.found && !app.found.length && !scan}
+  {#if !app.view}<FoundTrips {making} make={(journey) => make({ journey })} />{/if}
+  {#if app.found && !app.found.length && !scan && !app.view}
     <p class="quiet empty">
       No trips found in these photos yet.
     </p>

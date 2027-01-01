@@ -259,8 +259,8 @@
     <h1 class="name"><bdi>{set === "favourites" ? "Favourites" : gone ? "Album" : (album?.name ?? "")}</bdi></h1>
     {#if ids.length}<span class="count quiet">{said(ids)}</span>{/if}
     <span class="space"></span>
-    {#if ids.length}<button class="round" aria-label="Choose photos" title="Choose photos" onclick={() => (choosing = true)}><Icon name="check" /></button>{/if}
-    {#if album && !gone}<button class="round" aria-label="Edit album" title="Edit album" onclick={() => (editing = true)}><Icon name="pencil" /></button>{/if}
+    {#if ids.length && !app.view}<button class="round" aria-label="Choose photos" title="Choose photos" onclick={() => (choosing = true)}><Icon name="check" /></button>{/if}
+    {#if album && !gone && !app.view}<button class="round" aria-label="Edit album" title="Edit album" onclick={() => (editing = true)}><Icon name="pencil" /></button>{/if}
   {:else}
     <h1>{#if by === "years" || !now}Photos{:else}<span class="hidden">Photos,</span> {dateName(now, small)}{/if}</h1>
     <span class="space"></span>
@@ -270,12 +270,16 @@
           <button aria-pressed={by === each} onclick={() => (chosenBy = each)}>{each[0]!.toUpperCase() + each.slice(1)}</button>
         {/each}
       </div>
-      <a class="count quiet" href="/photos" title={app.state?.library?.root} {@attach link}>{amount(app.state?.library?.photos ?? 0, app.state?.library?.videos ?? 0)}</a>
-      {#if by !== "years"}
+      {#if app.view}
+        <span class="count quiet">{amount(app.state?.library?.photos ?? 0, app.state?.library?.videos ?? 0)}</span>
+      {:else}
+        <a class="count quiet" href="/photos" title={app.state?.library?.root} {@attach link}>{amount(app.state?.library?.photos ?? 0, app.state?.library?.videos ?? 0)}</a>
+      {/if}
+      {#if by !== "years" && !app.view}
         <button class="round" aria-label="Choose photos" title="Choose photos" onclick={() => (choosing = true)}><Icon name="check" /></button>
       {/if}
     {/if}
-    <button class="round" aria-label="Look for new photos" title="Look for new photos" disabled={!!work} onclick={() => app.attempt(() => ask("library/scan", {}))}><Icon name="refresh" /></button>
+    {#if !app.view}<button class="round" aria-label="Look for new photos" title="Look for new photos" disabled={!!work} onclick={() => app.attempt(() => ask("library/scan", {}))}><Icon name="refresh" /></button>{/if}
   {/if}
 </header>
 
@@ -288,20 +292,20 @@
     </div>
   {:else if days && !ids.length && set !== null}
     <div class="none">
-      <p>{set === "favourites" ? "No favourites yet. Open a photo and press its heart." : "No photos in it yet. Choose some, then press Add to album."}</p>
+      <p>{set === "favourites" ? (app.view ? "No favourites yet." : "No favourites yet. Open a photo and press its heart.") : app.view ? "No photos in it yet." : "No photos in it yet. Choose some, then press Add to album."}</p>
       <a class="button" href="/" {@attach link}><Icon name="photo" size={18} />Go to your photos</a>
     </div>
   {:else if days && !ids.length && !work}
     <div class="none">
       <p>No photos in this folder yet.</p>
-      <a class="button" href="/folder" {@attach link}><Icon name="folder" size={18} />Choose another folder</a>
+      {#if !app.view}<a class="button" href="/folder" {@attach link}><Icon name="folder" size={18} />Choose another folder</a>{/if}
     </div>
   {:else if ids.length && by === "years"}
     <Months months={byMonth} {ids} open={goTo} />
   {:else if ids.length}
     {#key by}
       <PhotoGrid bind:this={grid} bind:now view={view + by} groups={by === "days" ? byDay : byMonth} {ids} {shapes}
-        row={by === "days" ? (small ? 118 : 205) : small ? 74 : 112} {chosen} {choosing} marked={set !== "favourites"} bar={bar || 64} {named} {open} {choose} />
+        row={by === "days" ? (small ? 118 : 205) : small ? 74 : 112} {chosen} {choosing} looking={app.view} marked={set !== "favourites"} bar={bar || 64} {named} {open} {choose} />
     {/key}
   {/if}
 </main>

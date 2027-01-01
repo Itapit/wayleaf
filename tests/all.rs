@@ -6,6 +6,7 @@ mod again;
 mod ai;
 mod albums;
 mod dates;
+mod devices;
 mod engine;
 mod films;
 mod folders;
