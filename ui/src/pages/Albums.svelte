@@ -46,7 +46,7 @@
 <main>
   <div class="head">
     <h1>Albums</h1>
-    <button class="button main" onclick={() => (making = { name: "", busy: false })}><Icon name="plus" size={18} />New album</button>
+    {#if !app.view}<button class="button main" onclick={() => (making = { name: "", busy: false })}><Icon name="plus" size={18} />New album</button>{/if}
   </div>
   {#if all}
     <ul>

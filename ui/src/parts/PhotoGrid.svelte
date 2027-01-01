@@ -23,6 +23,7 @@
     row,
     chosen,
     choosing,
+    looking = false,
     marked = true,
     bar = 64,
     named,
@@ -39,6 +40,8 @@
     row: number;
     chosen: ReadonlySet<number>;
     choosing: boolean;
+    /** Only to look: nothing can be chosen. */
+    looking?: boolean;
     /** A heart on the favourites. */
     marked?: boolean;
     /** Measured height of the sticky header above the grid. */
@@ -153,7 +156,7 @@
   });
 
   function press(e: MouseEvent, at: number) {
-    if (choosing || e.shiftKey || e.ctrlKey || e.metaKey) pick(at, e.shiftKey);
+    if (!looking && (choosing || e.shiftKey || e.ctrlKey || e.metaKey)) pick(at, e.shiftKey);
     else open(at);
   }
 
@@ -188,7 +191,7 @@
     {#each r.heads as { group, left, width } (group.key)}
       <div class="head" style:top="{r.top}px" style:left="{left}px" style:max-width="{width}px">
         <h2>{group.label}</h2>
-        {#if group.to - group.from > 1 || choosing}
+        {#if !looking && (group.to - group.from > 1 || choosing)}
           <button class={["tick", { on: choosing && whole(group) }]} role="checkbox" aria-checked={choosing && whole(group)} aria-label="Choose all from {group.label}"
             onclick={() => choose(group.from, group.to, !whole(group))}><Icon name="check" size={14} /></button>
         {/if}
@@ -197,13 +200,15 @@
     {#each r.tiles as t (t.at)}
       <div class={["tile", { on: has(t.at) }]} style:top="{r.top + r.photos}px" style:left="{t.left}px" style:width="{t.width}px" style:height="{r.height}px">
         <button class="photo" data-at={t.at} aria-label={named(t.at)} aria-pressed={choosing ? has(t.at) : undefined} onclick={(e) => press(e, t.at)}
-          oncontextmenu={(e) => { if ((e as unknown as PointerEvent).pointerType === "touch") { e.preventDefault(); if (!has(t.at)) pick(t.at, false); } }}>
+          oncontextmenu={(e) => { if (!looking && (e as unknown as PointerEvent).pointerType === "touch") { e.preventDefault(); if (!has(t.at)) pick(t.at, false); } }}>
           {#if clips.has(ids[t.at]!)}<Clip id={ids[t.at]!} wait={rushing} />{:else if !rushing}<img src={photo(ids[t.at]!)} alt="" draggable="false" decoding="async" />{/if}
           {#if marked && hearts.has(ids[t.at]!)}<span class="heart"><Icon name="heart" size={18} filled /></span>{/if}
         </button>
-        <button class={["tick", { on: has(t.at) }]} tabindex="-1" role="checkbox" aria-checked={has(t.at)} aria-label="Choose {named(t.at)}" onclick={(e) => pick(t.at, e.shiftKey)}>
-          <Icon name="check" size={14} />
-        </button>
+        {#if !looking}
+          <button class={["tick", { on: has(t.at) }]} tabindex="-1" role="checkbox" aria-checked={has(t.at)} aria-label="Choose {named(t.at)}" onclick={(e) => pick(t.at, e.shiftKey)}>
+            <Icon name="check" size={14} />
+          </button>
+        {/if}
       </div>
     {/each}
   {/each}

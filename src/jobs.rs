@@ -51,6 +51,8 @@ pub enum Event {
     People,
     /// Favourites or albums changed.
     Albums,
+    /// Another device was added.
+    Devices,
     /// What trips are being made, and which wait.
     Making {
         making: crate::making::Status,

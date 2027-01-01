@@ -68,7 +68,7 @@ async fn find(State(app): State<App>, Json(find): Json<Find>) -> Answer<Json<Job
     Ok(Json(app.find_faces(find.again)?))
 }
 
-async fn everyone(State(app): State<App>) -> Answer<Json<Value>> {
+pub(super) async fn everyone(State(app): State<App>) -> Answer<Json<Value>> {
     let library = app.need_library()?;
     Ok(Json(
         blocking(move || {
@@ -96,13 +96,13 @@ async fn answer(State(app): State<App>, Json(reply): Json<Reply>) -> Answer<Json
 }
 
 #[derive(Deserialize)]
-struct Part {
+pub(super) struct Part {
     #[serde(default)]
     offset: usize,
     limit: Option<usize>,
 }
 
-async fn page(
+pub(super) async fn page(
     State(app): State<App>,
     Path(id): Path<i64>,
     Query(part): Query<Part>,
@@ -191,7 +191,7 @@ async fn undo(State(app): State<App>, Json(token): Json<Token>) -> Answer<Json<V
     Ok(Json(json!({})))
 }
 
-async fn picture(State(app): State<App>, Path(id): Path<i64>) -> Answer<Response> {
+pub(super) async fn picture(State(app): State<App>, Path(id): Path<i64>) -> Answer<Response> {
     let library = app.need_library()?;
     let bytes = blocking(move || people::picture(&library, id)).await?;
     Ok((

@@ -52,7 +52,8 @@ Smriti's engine moved into this repository (task 39, PR 47), asset packs and mod
 and 49), scanning, tests and GitHub Actions were sped up (task 38, PR 50), and iPhone HEIC decoding, recovery and safe failure
 details were fixed (task 31). A folder of years without any places no longer offers its evenings as trips, together with tasks
 35 and 26. JPEG photos that are named HEIC, as an iPhone can hand them to a computer, open too, and the details of a photo that
-doesn't open say what is inside the file.
+doesn't open say what is inside the file. Phones and other computers at home can look at the photos, without changing anything
+(asked for on 1 January 2027; reasons in DECISIONS.md, "Other devices at home").
 
 ## Now: what beta 2 brought up
 
@@ -473,6 +474,5 @@ Suggestions, not agreed plans. Don't start one without asking.
 - App interface in Hebrew. Itamar confirmed on 27 December 2026 that Wayleaf's own app stays English only, while generated
   sites support English and Hebrew.
 - Another stack, or a phone app. Itamar decided on 27 December 2026 to keep Rust with a web page.
-- Opening Wayleaf from a phone over the home network. Same decision.
 - A signed Windows app: the certificate costs money every year.
 - Letting a model design pages. It was tried, and the page looked generic.

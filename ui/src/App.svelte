@@ -11,7 +11,9 @@
   import Person from "./pages/Person.svelte";
   import Photos from "./pages/Photos.svelte";
   import Settings from "./pages/Settings.svelte";
+  import Pair from "./pages/Pair.svelte";
   import Setup from "./pages/Setup.svelte";
+  import TripSite from "./pages/TripSite.svelte";
 
   app.start();
   const notice = $derived(app.notice);
@@ -20,21 +22,27 @@
   const person = $derived(app.path.match(/^\/people\/(\d+)$/)?.[1]);
   const allTrips = $derived(/^\/(trips\/site|preview)$/.test(app.path));
   const album = $derived(app.path.match(/^\/albums\/(\d+)$/)?.[1]);
-  const choosing = $derived(app.path === "/folder" || (app.state !== null && !app.state.library));
+  const choosing = $derived((app.path === "/folder" && !app.view) || (app.state !== null && !app.state.library));
 </script>
 
-{#if app.gone}
-  <p class="gone" role="alert">Wayleaf was closed. Start it again from its icon, then this page carries on.</p>
+{#if app.gone && !app.locked}
+  <p class="gone" role="alert">
+    {#if app.view}Can't reach the main computer. Is it on, with Wayleaf open?{:else}Wayleaf was closed. Start it again from its icon, then this page carries on.{/if}
+  </p>
 {/if}
 
-{#if app.state}
-  {#if choosing}
+{#if app.locked}
+  <Pair />
+{:else if app.state}
+  {#if app.view && !app.state.library}
+    <p class="empty">No photos are open on the main computer.</p>
+  {:else if choosing}
     <Setup />
   {:else}
     <Frame narrow={!!trip || allTrips}>
       {#if app.path === "/trips"}
         <Home />
-      {:else if allTrips}
+      {:else if allTrips && !app.view}
         <AllTrips />
       {:else if app.path === "/favourites"}
         <Gallery only="favourites" />
@@ -46,10 +54,12 @@
         <People />
       {:else if person}
         {#key person}<Person id={Number(person)} />{/key}
-      {:else if app.path === "/photos"}
+      {:else if app.path === "/photos" && !app.view}
         <Photos />
-      {:else if app.path === "/settings"}
+      {:else if app.path === "/settings" && !app.view}
         <Settings />
+      {:else if trip && app.view}
+        {#key trip}<TripSite id={trip} />{/key}
       {:else if trip}
         {#key trip}<Editor id={trip} />{/key}
       {:else}
@@ -78,6 +88,10 @@
     padding: 0.7rem var(--gap);
     background: var(--warn-soft);
     color: var(--warn);
+  }
+  .empty {
+    padding: 30dvh 1.5rem 0;
+    text-align: center;
   }
   .notice {
     position: fixed;

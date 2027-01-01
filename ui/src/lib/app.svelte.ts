@@ -1,5 +1,5 @@
 // What every page shares: the app's state, running work, and where we are.
-import { ask, type Card, type Found, type Job, type Making, type State } from "./api";
+import { ask, Refused, type Card, type Found, type Job, type Making, type State } from "./api";
 
 class Shared {
   state = $state<State | null>(null);
@@ -10,8 +10,15 @@ class Shared {
   making = $state.raw<Making>({ now: null, waiting: [], stopped: [] });
   /** The app was closed, or its drive unplugged. */
   gone = $state(false);
+  /** Another device that has to type the code first. */
+  locked = $state(false);
   path = $state(location.pathname);
   notice = $state<{ text: string; bad: boolean; action?: { label: string; run: () => void } } | null>(null);
+
+  /** Another device only looks: nothing that changes something is shown. */
+  get view() {
+    return this.state?.view ?? false;
+  }
 
   #watchers = new Set<(event: any) => void>();
   #ended = new Set<number>();
@@ -29,7 +36,11 @@ class Shared {
       }
       this.gone = false;
     };
-    events.onerror = () => (this.gone = true);
+    events.onerror = () => {
+      this.gone = true;
+      // It may only have been taken off the list.
+      if (this.view) void this.refresh();
+    };
     events.onmessage = (message) => {
       const event = JSON.parse(message.data);
       if (event.type === "job") this.#job(event.job);
@@ -88,14 +99,16 @@ class Shared {
       }
       await this.lists();
     } catch (e) {
-      this.say((e as Error).message, true);
+      if (e instanceof Refused && e.status === 401) this.locked = true;
+      // The line at the top says it already.
+      else if (!(this.view && this.gone)) this.say((e as Error).message, true);
     }
   }
 
   #asked = 0;
   async lists() {
     const mine = ++this.#asked;
-    const [trips, found] = await Promise.all([ask<Card[]>("trips"), ask<Found[]>("found")]);
+    const [trips, found] = await Promise.all([ask<Card[]>("trips"), this.view ? [] : ask<Found[]>("found")]);
     // An answer from before can come after a newer one.
     if (mine === this.#asked) [this.trips, this.found] = [trips, found];
   }

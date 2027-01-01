@@ -11,12 +11,17 @@ export const clips = new SvelteMap<number, Clip>();
 /** Those this browser can't open. Another one may, so nothing remembers it. */
 export const closed = new SvelteSet<number>();
 
+/** Pictures drawn on another device. It keeps them to itself: it only looks. */
+export const drawnHere = new SvelteMap<number, string>();
+
 let of = "";
 export function known(library: string) {
   if (library === of) return;
   of = library;
   clips.clear();
   closed.clear();
+  for (const url of drawnHere.values()) URL.revokeObjectURL(url);
+  drawnHere.clear();
   waiting.length = 0;
 }
 
@@ -109,6 +114,7 @@ async function draw(id: number) {
     canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
     const picture = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
     if (!picture || library !== of) return;
+    if (app.view) return void drawnHere.set(id, URL.createObjectURL(picture));
     const about = new URLSearchParams({ of: library, ms: String(Math.round(length * 1000)), w: String(w), h: String(h) });
     const kept = await fetch(`/api/videos/${id}/picture?${about}`, { method: "POST", headers: { "content-type": "image/jpeg" }, body: picture });
     if (!kept.ok || library !== of) throw new Error("not kept");
@@ -126,7 +132,7 @@ let drawing = 0;
 
 /** Draw this one when its turn comes: one at a time, and those seen last first. */
 export function wantPicture(id: number) {
-  if (!clips.get(id)?.drawn && !closed.has(id) && drawing !== id && !waiting.includes(id)) waiting.push(id);
+  if (!clips.get(id)?.drawn && !drawnHere.has(id) && !closed.has(id) && drawing !== id && !waiting.includes(id)) waiting.push(id);
   void next();
   // It went off the screen.
   return () => {

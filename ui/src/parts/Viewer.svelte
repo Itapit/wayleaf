@@ -131,7 +131,7 @@
     else if (e.key === "ArrowLeft") step(-1);
     else if (e.key === " " && isVideo && !(e.target as HTMLElement).closest("button, a, video")) player?.toggle();
     else if (e.key === "i") details = !details;
-    else if (e.key === "f") void setHearts([id], !loved);
+    else if (e.key === "f" && !app.view) void setHearts([id], !loved);
     else return;
     e.preventDefault();
   }
@@ -157,8 +157,10 @@
       <div class="bar">
         <button class="round" aria-label="Close" title="Close" onclick={close}><Icon name="left" /></button>
         <span class="space"></span>
-        <button class={["round", { loved }]} aria-label="Favourite" title={loved ? "Not a favourite" : "Favourite"} aria-pressed={loved} onclick={() => setHearts([id], !loved)}><Icon name="heart" filled={loved} /></button>
-        <button class="round" aria-label="Add to album" title="Add to album" onclick={() => add(id)}><Icon name="album" /></button>
+        {#if !app.view}
+          <button class={["round", { loved }]} aria-label="Favourite" title={loved ? "Not a favourite" : "Favourite"} aria-pressed={loved} onclick={() => setHearts([id], !loved)}><Icon name="heart" filled={loved} /></button>
+          <button class="round" aria-label="Add to album" title="Add to album" onclick={() => add(id)}><Icon name="album" /></button>
+        {/if}
         <button class="round" aria-label="Details" title="Details" aria-pressed={details} onclick={() => (details = !details)}><Icon name="info" /></button>
       </div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -223,7 +225,7 @@
                 <li>
                   <a href="/people/{who.id}" {@attach link}>
                     {#if who.face}<img src={face(who.face)} alt="" />{/if}
-                    <span>{#if who.name}<bdi>{who.name}</bdi>{:else if who.you}You{:else}Add a name{/if}</span>
+                    <span>{#if who.name}<bdi>{who.name}</bdi>{:else if who.you}You{:else if app.view}No name{:else}Add a name{/if}</span>
                   </a>
                 </li>
               {/each}

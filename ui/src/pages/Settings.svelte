@@ -2,6 +2,7 @@
   import { ask, type Settings, type ModelSize } from "../lib/api";
   import { app, link } from "../lib/app.svelte";
   import { amount, count, megabytes } from "../lib/words";
+  import Devices from "../parts/Devices.svelte";
   import Icon from "../parts/Icon.svelte";
   import Working from "../parts/Working.svelte";
 
@@ -144,6 +145,8 @@
       </label>
     </section>
 
+    <Devices />
+
     <section class="end">
       <div class="quit">
         <button class="button" onclick={() => app.attempt(() => ask("quit", {}))}>Close Wayleaf</button>
@@ -171,7 +174,7 @@
   @media (min-width: 72rem) {
     main {
       grid-template-columns: 1fr 1fr;
-      grid-template-rows: auto auto 1fr;
+      grid-template-rows: auto auto auto 1fr;
       column-gap: 1.25rem;
     }
     h1,
@@ -179,7 +182,8 @@
       grid-column: 1 / -1;
     }
     .models {
-      grid-area: 2 / 1 / span 2;
+      grid-area: 2 / 1 / span 3;
+      align-self: start;
     }
     .photos,
     .photos ~ .sites {

@@ -22,13 +22,13 @@ pub fn routes() -> Router<App> {
 
 /// All of them, unless it says which.
 #[derive(Deserialize)]
-struct Only {
+pub(super) struct Only {
     #[serde(default)]
     favourites: bool,
     album: Option<i64>,
 }
 
-async fn gallery(
+pub(super) async fn gallery(
     State(app): State<App>,
     Query(only): Query<Only>,
 ) -> Answer<Json<Vec<GalleryDay>>> {
@@ -50,7 +50,7 @@ async fn about(State(app): State<App>, Path(id): Path<i64>) -> Answer<Json<About
     ))
 }
 
-async fn why(
+pub(super) async fn why(
     State(app): State<App>,
     Path(id): Path<i64>,
 ) -> Answer<Json<crate::unreadable::PhotoWhy>> {

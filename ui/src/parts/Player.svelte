@@ -24,9 +24,9 @@
     trouble = { text: "This browser can't play this video.", there: true };
     try {
       const answer = await fetch(videoFile(id), { headers: { range: "bytes=0-0" } });
-      if (!answer.ok) trouble = { text: "That video isn't there. Is the drive plugged in?", there: false };
+      if (!answer.ok) trouble = { text: app.view ? "That video isn't there." : "That video isn't there. Is the drive plugged in?", there: false };
     } catch {
-      trouble = { text: "Wayleaf isn't running any more. Start it again from its icon.", there: false };
+      trouble = { text: app.view ? "Can't reach the main computer." : "Wayleaf isn't running any more. Start it again from its icon.", there: false };
     }
   }
 
@@ -51,7 +51,7 @@
 {#if trouble}
   <div class="trouble">
     <p>{trouble.text}</p>
-    {#if trouble.there}<button class="button" disabled={opening} onclick={open}><Icon name="out" size={18} />Open in your video player</button>{/if}
+    {#if trouble.there && !app.view}<button class="button" disabled={opening} onclick={open}><Icon name="out" size={18} />Open in your video player</button>{/if}
   </div>
 {:else}
   <!-- svelte-ignore a11y_media_has_caption -->

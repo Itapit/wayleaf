@@ -74,7 +74,20 @@ export interface Again {
   kept: { at: string | null; replaced: boolean } | null;
 }
 
+/** Other devices at home that may look. */
+export interface Sharing {
+  on: boolean;
+  port: number | null;
+  /** What to open on them, the likeliest first. */
+  addresses: string[];
+  devices: { id: number; name: string; added: string }[];
+  /** To type on a new one. */
+  code: string | null;
+}
+
 export interface State {
+  /** This is another device: it only looks. */
+  view: boolean;
   version: string;
   portable: boolean;
   native_picker: boolean;

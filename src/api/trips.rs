@@ -56,7 +56,7 @@ pub fn routes() -> Router<App> {
 
 /// A trip in the list.
 #[derive(Serialize)]
-struct Card {
+pub(super) struct Card {
     id: String,
     title: String,
     subtitle: String,
@@ -100,7 +100,7 @@ impl Card {
     }
 }
 
-async fn all(State(app): State<App>) -> Answer<Json<Vec<Card>>> {
+pub(super) async fn all(State(app): State<App>) -> Answer<Json<Vec<Card>>> {
     Ok(Json(
         blocking(move || Ok(app.own_trips().into_iter().map(Card::of).collect())).await?,
     ))
