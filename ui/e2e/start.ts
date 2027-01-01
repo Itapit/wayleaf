@@ -1,7 +1,7 @@
 // Starts a real Wayleaf on drawn samples, and a real browser at it.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
@@ -139,6 +139,13 @@ export function installModel(home: string, seconds: number) {
   answersTake(home, seconds);
 }
 export const answersTake = (home: string, seconds: number) => writeFileSync(join(home, "WayleafData", "ai", "assistant", "pause"), String(seconds));
+
+/** What makes the small copies of videos, as `./scripts/get_video_tool.sh` got it. */
+export function installFilm(home: string) {
+  const film = join(home, "WayleafData", "ai", "film");
+  mkdirSync(film, { recursive: true });
+  symlinkSync(resolve("../target/video-tool/ffmpeg"), join(film, "ffmpeg"));
+}
 
 /** `fresh` is a folder that no Wayleaf has read yet. */
 export async function start({ fresh = false, env = {} }: { fresh?: boolean; env?: Record<string, string> } = {}): Promise<Running> {

@@ -216,7 +216,11 @@ async fn start_fresh_reads_everything_anew_and_can_be_undone() {
         after["cover"] != before["cover"] && new.iter().any(|n| ids.contains(n)),
         "the numbers must overlap for this to say anything"
     );
-    assert!(photos_of(&after).iter().all(|p| p["country"] == "Israel"));
+    assert!(photos_of(&after)
+        .iter()
+        // No video of the samples says where it was made.
+        .filter(|p| p["video"].is_null())
+        .all(|p| p["country"] == "Israel"));
     assert_eq!(
         ask(&app, "GET", "/api/found", None)
             .await

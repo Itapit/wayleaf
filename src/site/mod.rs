@@ -3,6 +3,7 @@
 //! A trip's site is in its own folder (`Trips/<trip>/site`) and needs
 //! nothing outside it. The home site (`Trips/.home`) lists the trips.
 
+pub mod films;
 pub mod map;
 pub mod pictures;
 
@@ -235,6 +236,8 @@ struct Shown<'a> {
     id: i64,
     #[serde(flatten)]
     picture: &'a Picture,
+    /// Its picture is of a video, `clips/<name>.mp4`.
+    film: bool,
     aspect: f64,
     caption: &'a str,
     alt: String,
@@ -256,10 +259,16 @@ struct ColumnOut<'a> {
 }
 
 /// One photo with what the page needs to show it.
-fn shown<'a>(p: &'a TripPhoto, picture: &'a Picture, he: bool, share: u32) -> Shown<'a> {
+fn shown<'a>(
+    p: &'a TripPhoto,
+    (picture, film): (&'a Picture, bool),
+    he: bool,
+    share: u32,
+) -> Shown<'a> {
     Shown {
         id: p.photo.id,
         picture,
+        film,
         aspect: picture.w as f64 / picture.h.max(1) as f64,
         caption: &p.caption,
         alt: alt(p, he),
@@ -280,6 +289,7 @@ fn alt(p: &TripPhoto, he: bool) -> String {
         ),
         (Some(city), None) => city.clone(),
         (None, Some(at)) => format!("{}, {}", day_month(at.date(), he), at.format("%H:%M")),
+        (None, None) if p.is_video() => if he { "סרטון" } else { "Video" }.into(),
         (None, None) => if he { "תמונה" } else { "Photo" }.into(),
     }
 }
@@ -376,6 +386,7 @@ pub fn build(
     trips: &Path,
     trip: &Trip,
     budget: u64,
+    film: Option<&Path>,
     job: &Handle,
 ) -> Result<Built> {
     let home = trips.join(&trip.id);
@@ -393,6 +404,20 @@ pub fn build(
         budget.saturating_sub(900_000),
         job,
     )?;
+    // And the videos get what the photos leave.
+    let films = films::make_all(
+        library,
+        film,
+        trip,
+        &folder.dir,
+        &home.join("clips.json"),
+        budget.saturating_sub(900_000 + pictures.bytes()),
+        job,
+    )?;
+    let on_site = |id: &i64| {
+        let film = || films.by_id.get(id).map(|f| (&f.picture, true));
+        pictures.by_id.get(id).map(|p| (p, false)).or_else(film)
+    };
     job.step("Drawing the map", 0, 0);
     let gpx = story::read_tracks(&home, trip);
     let all: Vec<_> = trip.photos().map(|p| p.photo.clone()).collect();
@@ -423,9 +448,13 @@ pub fn build(
     let mut days = Vec::new();
     for (i, day) in trip.days.iter().enumerate() {
         let mut there = day.clone();
-        there
-            .photos
-            .retain(|p| pictures.by_id.contains_key(&p.photo.id));
+        there.photos.retain(|p| on_site(&p.photo.id).is_some());
+        for p in there.photos.iter_mut().filter(|p| p.is_video()) {
+            // Not every file says what shape it has.
+            if let Some((picture, _)) = on_site(&p.photo.id) {
+                (p.photo.w, p.photo.h) = (picture.w, picture.h);
+            }
+        }
         let there: &crate::trips::Day = &there;
         let rows: Vec<RowOut> = story::collage(there, style)
             .into_iter()
@@ -439,10 +468,10 @@ pub fn build(
                         photos: c
                             .photos
                             .iter()
-                            .map(|&n| {
+                            .filter_map(|&n| {
                                 let p = &there.photos[n];
                                 let share = (c.aspect / row.aspect * 100.0).ceil() as u32;
-                                shown(p, &pictures.by_id[&p.photo.id], he, share)
+                                shown(p, on_site(&p.photo.id)?, he, share).into()
                             })
                             .collect(),
                     })
@@ -476,7 +505,7 @@ pub fn build(
             effort,
             tickets => tickets.iter().filter(|t| on(t, day.date)).map(|t| value(stub(t, he))).collect::<Vec<_>>(),
             rows => value(&rows),
-            photos => value(there.photos.iter().map(|p| shown(p, &pictures.by_id[&p.photo.id], he, 100)).collect::<Vec<_>>()),
+            photos => value(there.photos.iter().filter_map(|p| Some(shown(p, on_site(&p.photo.id)?, he, 100))).collect::<Vec<_>>()),
             long => day.text.chars().count() > 180 || tickets.iter().any(|t| on(t, day.date)),
             place => value(tall.as_ref().and_then(|m| m.places[i])),
         });
@@ -513,7 +542,7 @@ pub fn build(
         he,
         dates => dates(trip.start, trip.end, he),
         intro => value(paragraphs(&trip.intro)),
-        cover => value(&pictures.cover),
+        cover => value(pictures.cover.as_ref().or(films.cover.as_ref())),
         cover_alt => trip.cover_photo().map(|p| alt(p, he)),
         searchable => trip.searchable,
         css,
@@ -535,6 +564,8 @@ pub fn build(
         rev: trip.rev,
         bytes: size(&folder.dir),
         photos: pictures.by_id.len(),
+        videos: films.by_id.len(),
+        without: films.without,
     })
 }
 
@@ -588,8 +619,12 @@ pub fn build_home(trips_dir: &Path, trips: &[Trip], title: &str) -> Result<Built
         photos += built.photos;
         // The cover, shrunk once more from the trip's own site.
         let cover = trip.cover_photo().and_then(|p| {
-            let name: String = Sha256::digest(format!("{}{:?}{}", p.photo.hash, p.crop, trip.id))
-                [..6]
+            let mut what = format!("{}{:?}{}", p.photo.hash, p.crop, trip.id);
+            if let Some(cut) = p.cut() {
+                // Another part has another first picture.
+                what += &format!("{cut:?}");
+            }
+            let name: String = Sha256::digest(what)[..6]
                 .iter()
                 .map(|b| format!("{b:02x}"))
                 .collect();
@@ -662,6 +697,8 @@ pub fn build_home(trips_dir: &Path, trips: &[Trip], title: &str) -> Result<Built
         rev: 0,
         bytes: size(&folder.dir),
         photos: count,
+        videos: 0,
+        without: Vec::new(),
     })
 }
 
@@ -685,6 +722,14 @@ pub fn build_and_note(app: &App, id: &str, job: &Handle) -> Result<Trip> {
     let library = app.need_library()?;
     let trip = app.trips.load(id)?;
     let budget = u64::from(app.settings().site_budget_mb) * 1_000_000;
-    let built = build(&library, &app.paths.trips, &trip, budget, job)?;
+    let film = crate::film::program(&app.paths);
+    let built = build(
+        &library,
+        &app.paths.trips,
+        &trip,
+        budget,
+        film.as_deref(),
+        job,
+    )?;
     app.trips.note(id, |t| t.built = Some(built))
 }

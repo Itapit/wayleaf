@@ -116,7 +116,7 @@ async fn a_trek_becomes_a_site() {
         .unwrap();
     let trip = build(&app, &trip.id).await;
     let built = trip.built.clone().unwrap();
-    assert_eq!((built.rev, built.photos), (trip.rev, trip.photos().count()));
+    assert_eq!((built.rev, built.photos), (trip.rev, trip.stills().count()));
     assert!(built.bytes < 20_000_000);
 
     let dir = site::folder(&app.paths.trips, &trip.id);
@@ -226,7 +226,7 @@ async fn a_small_limit_is_kept() {
     let made = trip(&app, "2026-07-11", "2026-07-17").await;
     let (library, trips) = (app.library().unwrap(), app.paths.trips.clone());
     let built = tokio::task::spawn_blocking(move || {
-        site::build(&library, &trips, &made, 2_300_000, &Handle::quiet()).unwrap()
+        site::build(&library, &trips, &made, 2_300_000, None, &Handle::quiet()).unwrap()
     })
     .await
     .unwrap();
@@ -398,7 +398,7 @@ async fn every_shape_shows_the_whole_trip() {
         // Each photo once, whatever the shape.
         assert_eq!(
             html.matches("class=\"ph\"").count(),
-            built.photos().count(),
+            built.stills().count(),
             "{shape:?}"
         );
         assert_eq!(html.matches("<article").count(), 4);
@@ -587,7 +587,7 @@ async fn big_photos_are_sharp_when_there_is_room() {
     assert!(whole > 3_000_000, "{whole}");
     let (library, trips) = (app.library().unwrap(), app.paths.trips.clone());
     let built = tokio::task::spawn_blocking(move || {
-        site::build(&library, &trips, &made, 1_500_000, &Handle::quiet()).unwrap()
+        site::build(&library, &trips, &made, 1_500_000, None, &Handle::quiet()).unwrap()
     })
     .await
     .unwrap();

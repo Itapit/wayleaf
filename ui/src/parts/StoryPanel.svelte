@@ -1,10 +1,11 @@
 <script lang="ts">
   // The trip's words and photos, day by day.
   import type { Editing } from "../lib/editing.svelte";
-  import { count, dates, megabytes, weekday } from "../lib/words";
+  import { amount, dates, megabytes, weekday } from "../lib/words";
   import Captions from "./Captions.svelte";
   import DayPhotos from "./DayPhotos.svelte";
   import Icon from "./Icon.svelte";
+  import SiteVideos from "./SiteVideos.svelte";
 
   interface Props {
     editing: Editing;
@@ -19,7 +20,9 @@
   }
   let { editing, importing, bytes, select, choose, add, redate }: Props = $props();
   const trip = $derived(editing.trip);
-  const photos = $derived(trip.days.reduce((n, d) => n + d.photos.length, 0));
+  const all = $derived(trip.days.flatMap((d) => d.photos));
+  const videos = $derived(all.filter((p) => p.video !== undefined).length);
+  const photos = $derived(all.length - videos);
 
   /** A text box as tall as what's in it. */
   const grow = (text: string) => (node: HTMLTextAreaElement) => {
@@ -49,10 +52,11 @@
       <button class="button" disabled={importing} onclick={add}><Icon name="plus" size={18} />Add photos</button>
     {/if}
   </div>
-  <p class="quiet">{photos ? count(photos, "photo") : "No photos yet"}{photos && bytes ? `, ${megabytes(bytes)}` : ""}</p>
+  <p class="quiet">{all.length ? amount(photos, videos) : "No photos yet"}{all.length && bytes ? `, ${megabytes(bytes)}` : ""}</p>
 </div>
 
 {#if photos}<div class="captions"><Captions {editing} /></div>{/if}
+{#if videos}<SiteVideos {videos} />{/if}
 
 <div>
   {#each trip.days as day, i (day.date)}

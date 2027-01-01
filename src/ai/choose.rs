@@ -87,7 +87,7 @@ impl Known {
 /// were chosen in a run that was stopped. With `anew`, captions of Wayleaf's
 /// own don't count, because they are written again.
 pub fn choose(trip: &Trip, known: &Known, first: &HashSet<i64>, anew: bool) -> HashSet<i64> {
-    let ends = [trip.photos().next(), trip.photos().last()].map(|p| p.map(|p| p.photo.id));
+    let ends = [trip.stills().next(), trip.stills().last()].map(|p| p.map(|p| p.photo.id));
     trip.days
         .iter()
         .flat_map(|day| from_day(day, known, first, anew, &ends))
@@ -111,7 +111,13 @@ fn from_day(
             .photos
             .iter()
             .enumerate()
-            .filter(|(_, p)| !p.missing && !bare(p) && !written(p) && !chosen.contains(&p.photo.id))
+            .filter(|(_, p)| {
+                !p.missing
+                    && !p.is_video()
+                    && !bare(p)
+                    && !written(p)
+                    && !chosen.contains(&p.photo.id)
+            })
             .filter(|(_, p)| !told.iter().any(|t| known.alike(t, p)))
             .map(|(i, p)| {
                 let mut worth = known.worth(p, ends.contains(&Some(p.photo.id)));

@@ -207,11 +207,8 @@
     app.say(`Took ${said(photos)} out of the album.`, false, { label: "Undo", run: () => fillAlbum(id, photos, true) });
   }
 
-  /** Only photos go on a trip, for now. */
-  const forTrip = $derived([...chosen].filter((id) => !clips.has(id)).length);
-  const video = $derived(chosen.size > forTrip);
   let making = $state<{ title: string; day: string; busy: boolean } | null>(null);
-  const undated = $derived(making ? (days ?? []).find((d) => !d.day)?.ids.filter((id) => chosen.has(id) && !clips.has(id)).length ?? 0 : 0);
+  const undated = $derived(making ? (days ?? []).find((d) => !d.day)?.ids.filter((id) => chosen.has(id)) ?? [] : []);
   async function make(e: Event) {
     e.preventDefault();
     if (!making || making.busy || !making.title.trim()) return;
@@ -220,8 +217,8 @@
       ask<Trip>("trips", {
         title: making!.title.trim(),
         // As they lie here, without any that went away meanwhile.
-        photo_ids: picked().filter((id) => !clips.has(id)),
-        undated_day: (undated && making!.day) || null,
+        photo_ids: picked(),
+        undated_day: (undated.length && making!.day) || null,
       }),
     );
     making.busy = false;
@@ -252,10 +249,10 @@
       {@render act("heart", loved ? "Not favourites" : "Favourite", heart)}
       {@render act("album", "Add to album", () => (adding = picked()))}
       {#if album}
-        {@render act("photo", "Use as cover", cover, chosen.size !== 1 || video)}
+        {@render act("photo", "Use as cover", cover, chosen.size !== 1 || clips.has(picked()[0]!))}
         {@render act("minus", "Take out", takeOut)}
       {/if}
-      {@render act("route", "Make a trip", () => (making = { title: "", day: "", busy: false }), !forTrip)}
+      {@render act("route", "Make a trip", () => (making = { title: "", day: "", busy: false }), !chosen.size)}
     </div>
   {:else if set !== null}
     <a class="round" href="/albums" aria-label="All albums" title="All albums" {@attach link}><Icon name="left" /></a>
@@ -321,13 +318,13 @@
         <!-- svelte-ignore a11y_autofocus -->
         <input class="field" dir="auto" maxlength="120" autofocus placeholder="Summer in the Galilee" bind:value={making.title} />
       </label>
-      {#if undated}
+      {#if undated.length}
         <label>
-          <span class="label">Day for the {count(undated, "photo")} without a date</span>
+          <span class="label">Day for the {said(undated)} without a date</span>
           <input class="field" type="date" required bind:value={making.day} />
         </label>
       {/if}
-      <p class="quiet">With {count(forTrip, "photo")}. The photos stay where they are.{video ? " Videos can't go on a trip yet." : ""}</p>
+      <p class="quiet">With {said(picked())}. Your files stay where they are.</p>
     </form>
     {#snippet foot()}
       <button class="button" onclick={() => (making = null)}>Cancel</button>

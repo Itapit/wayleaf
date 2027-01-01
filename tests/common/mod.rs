@@ -238,3 +238,13 @@ pub async fn ask(
     assert!(status.is_success(), "{method} {uri}: {status} {value}");
     value
 }
+
+/// Put what makes videos small where the app looks for it.
+#[cfg(unix)]
+pub fn install_film(app: &App) {
+    let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/video-tool/ffmpeg");
+    assert!(tool.is_file(), "run ./scripts/get_video_tool.sh first");
+    let to = app.paths.ai().join("film");
+    std::fs::create_dir_all(&to).unwrap();
+    std::os::unix::fs::symlink(tool, to.join("ffmpeg")).unwrap();
+}

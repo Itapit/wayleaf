@@ -9,8 +9,8 @@ export type Picked =
 
 /** What a click on the site is about. `null` leaves the click to the site itself. */
 export function picked(target: Element): Picked | null {
-  // Ways around the page: pins on the map, stages of a walk, moving a strip of photos.
-  if (target.closest("a.pin, .spine, .moves, dialog")) return null;
+  // Ways around the page: pins on the map, stages of a walk, moving a strip of photos, playing a video.
+  if (target.closest("a.pin, .spine, .moves, .mark, dialog")) return null;
   if (target.closest(".ticket, .map")) return { panel: "route" };
   const figure = target.closest("a.ph, figcaption")?.closest("figure");
   if (figure) {
@@ -32,6 +32,8 @@ export const EDITING = `
 .wl-edit :is(h1,h2,.sub,.date,.text,.intro p,.ticket,figcaption):hover{outline:2px solid #1f7a4d;outline-offset:5px;border-radius:3px}
 .wl-edit a.ph:hover{outline:3px solid #1f7a4d;outline-offset:-3px}
 .wl-edit a.ph.wl-on{outline:5px solid #1f7a4d;outline-offset:-5px}
+.wl-edit a.clip:is(:hover,.wl-on)::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px #1f7a4d}
+.wl-edit a.clip.wl-on::after{box-shadow:inset 0 0 0 5px #1f7a4d}
 `;
 
 /** Put a newly made site where the one before it was scrolled to. */

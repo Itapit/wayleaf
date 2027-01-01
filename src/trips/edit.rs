@@ -6,7 +6,7 @@ use anyhow::{bail, Result};
 use chrono::NaiveDate;
 use serde::Deserialize;
 
-use super::{By, Crop, Day, MapDetail, Size, Ticket, Trip, TripPhoto};
+use super::{By, Crop, Cut, Day, MapDetail, Size, Ticket, Trip, TripPhoto};
 use crate::engine::Library;
 
 /// A trip as edited. Facts about photos aren't taken from the page; they
@@ -45,6 +45,8 @@ pub struct EditPhoto {
     pub crop: Option<Crop>,
     #[serde(default)]
     pub size: Size,
+    #[serde(default)]
+    pub clip: Option<Cut>,
 }
 
 fn cut(text: &str, most: usize) -> String {
@@ -70,7 +72,7 @@ impl Edit {
             .filter(|id| !had.contains_key(id))
             .collect();
         let added: HashMap<i64, TripPhoto> = library
-            .photos(&new)?
+            .photos_and_videos(&new)?
             .into_iter()
             .map(|p| (p.id, TripPhoto::new(p)))
             .collect();
@@ -95,7 +97,13 @@ impl Edit {
                         by => (!caption.is_empty()).then(|| by.unwrap_or(By::You)),
                     },
                     caption,
-                    crop: edit.crop.and_then(Crop::tidy),
+                    crop: edit
+                        .crop
+                        .filter(|_| photo.photo.video.is_none())
+                        .and_then(Crop::tidy),
+                    clip: (photo.photo.video)
+                        .zip(edit.clip)
+                        .and_then(|(of, cut)| cut.tidy(of)),
                     size: edit.size,
                     ..photo.clone()
                 });
@@ -140,8 +148,11 @@ impl Edit {
         trip.title = cut(self.title.trim(), 120);
         trip.subtitle = cut(&self.subtitle, 200);
         trip.intro = cut(&self.intro, 4000);
-        trip.cover = self.cover.filter(|id| used.contains(id));
         trip.days = days;
+        // A cover is a photo, unless there are only videos.
+        trip.cover = self
+            .cover
+            .filter(|id| trip.stills().any(|p| p.photo.id == *id));
         trip.tickets = tickets;
         trip.map = self.map;
         trip.searchable = self.searchable;

@@ -126,7 +126,50 @@ impl Crop {
     }
 }
 
-/// A photo in a trip.
+/// The part of a video that the site plays, in milliseconds. The video itself
+/// is never cut.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cut {
+    pub from: i64,
+    pub to: i64,
+}
+
+impl Cut {
+    /// Longer is a film, and takes the room of fifty photos.
+    pub const LONGEST: i64 = 60_000;
+    const SHORTEST: i64 = 1000;
+    /// What is played of a longer video until someone says otherwise.
+    const USUAL: i64 = 12_000;
+
+    /// For a video this long, 0 when nobody knows. Not from the very start: a
+    /// long one often begins with the phone being lifted.
+    pub fn usual(of: i64) -> Self {
+        if of > 0 && of <= Self::USUAL * 5 / 4 {
+            return Self { from: 0, to: of };
+        }
+        let from = (of / 5).min((of - Self::USUAL).max(0));
+        Self {
+            from,
+            to: from + Self::USUAL,
+        }
+    }
+
+    /// Inside the video, and not too long; `None` when that says nothing.
+    pub fn tidy(self, of: i64) -> Option<Self> {
+        if self.from < 0 || self.to <= self.from {
+            return None;
+        }
+        let end = if of > 0 { of } else { i64::MAX };
+        let from = self.from.min((end - Self::SHORTEST).max(0));
+        let to = self
+            .to
+            .clamp(from.saturating_add(Self::SHORTEST), from + Self::LONGEST)
+            .min(end);
+        Some(Self { from, to })
+    }
+}
+
+/// A photo in a trip, or a video.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TripPhoto {
     #[serde(flatten)]
@@ -139,6 +182,9 @@ pub struct TripPhoto {
     pub crop: Option<Crop>,
     #[serde(default)]
     pub size: Size,
+    /// For a video, when the person chose the part to play.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<Cut>,
     /// Not in the photo folder now.
     #[serde(default)]
     pub missing: bool,
@@ -152,8 +198,23 @@ impl TripPhoto {
             caption_by: None,
             crop: None,
             size: Size::Auto,
+            clip: None,
             missing: false,
         }
+    }
+
+    pub fn is_video(&self) -> bool {
+        self.photo.video.is_some()
+    }
+
+    /// The part of it to play, when it is a video.
+    pub fn cut(&self) -> Option<Cut> {
+        let of = self.photo.video?;
+        Some(
+            self.clip
+                .and_then(|c| c.tidy(of))
+                .unwrap_or_else(|| Cut::usual(of)),
+        )
     }
 
     /// Width over height, as shown.
@@ -244,6 +305,37 @@ pub struct Built {
     pub rev: u64,
     pub bytes: u64,
     pub photos: usize,
+    #[serde(default)]
+    pub videos: usize,
+    /// Videos of the trip that aren't on the site.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub without: Vec<Without>,
+}
+
+impl Built {
+    /// Made when nothing could make its videos small.
+    pub fn lacks_tool(&self) -> bool {
+        self.without.iter().any(|w| w.why == Why::Tool)
+    }
+}
+
+/// A video that isn't on the site.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Without {
+    /// By what it is, since its number can change.
+    pub hash: String,
+    pub why: Why,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Why {
+    /// What makes the small copies isn't here yet.
+    Tool,
+    /// It can't be read.
+    Unread,
+    /// The site would grow past its limit.
+    Room,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -315,10 +407,22 @@ impl Trip {
         self.photos().find(|p| p.photo.id == id)
     }
 
-    /// The cover, or the first photo when it has none.
+    /// Only the photos.
+    pub fn stills(&self) -> impl Iterator<Item = &TripPhoto> {
+        self.photos().filter(|p| !p.is_video())
+    }
+
+    /// Only the videos.
+    pub fn clips(&self) -> impl Iterator<Item = &TripPhoto> {
+        self.photos().filter(|p| p.is_video())
+    }
+
+    /// The cover, or the first photo when it has none. A video when there is
+    /// nothing else.
     pub fn cover_photo(&self) -> Option<&TripPhoto> {
         self.cover
             .and_then(|id| self.photo(id))
+            .or_else(|| self.stills().next())
             .or_else(|| self.photos().next())
     }
 }
@@ -363,6 +467,28 @@ mod tests {
         assert_eq!(slug("São Miguel, Açores"), "sao-miguel-acores");
         assert_eq!(slug("ים אל ים"), "");
         assert_eq!(slug("../../etc"), "etc");
+    }
+
+    #[test]
+    fn a_cut_stays_inside_the_video() {
+        let cut = |from, to| Cut { from, to };
+        assert_eq!(Cut::usual(8000), cut(0, 8000));
+        assert_eq!(Cut::usual(15_000), cut(0, 15_000));
+        assert_eq!(Cut::usual(16_000), cut(3200, 15_200));
+        assert_eq!(Cut::usual(100_000), cut(20_000, 32_000));
+        assert_eq!(Cut::usual(0), cut(0, 12_000));
+        for (asked, of, got) in [
+            (cut(2000, 5000), 8000, Some(cut(2000, 5000))),
+            (cut(7900, 9000), 8000, Some(cut(7000, 8000))),
+            (cut(0, 90_000), 100_000, Some(cut(0, 60_000))),
+            (cut(0, 10), 400, Some(cut(0, 400))),
+            (cut(3000, 9000), 0, Some(cut(3000, 9000))),
+            (cut(0, 0), 8000, None),
+            (cut(-5, 10), 8000, None),
+            (cut(i64::MAX - 1, i64::MAX), 8000, Some(cut(7000, 8000))),
+        ] {
+            assert_eq!(asked.tidy(of), got, "{asked:?} of {of}");
+        }
     }
 
     #[test]

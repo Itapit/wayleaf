@@ -8,11 +8,12 @@ use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
 
 use anyhow::{ensure, Context, Result};
+use chrono::NaiveDate;
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
-use crate::engine::Library;
+use crate::engine::{photo_from, Library, Photo, PHOTO_COLUMNS};
 
 const GONE: &str = "That video isn't in the folder any more";
 /// Set once the videos were read by an engine that knows their length and
@@ -94,6 +95,43 @@ impl Library {
             )
             .optional()?
             .context(GONE)
+    }
+
+    /// Those of these that are videos.
+    pub fn clips(&self, ids: &[i64]) -> Result<Vec<Clip>> {
+        let conn = self.conn();
+        let mut found = Vec::new();
+        for some in ids.chunks(900) {
+            let marks = vec!["?"; some.len()].join(",");
+            let mut stmt = conn.prepare(&format!(
+                "SELECT id, duration_ms, COALESCE(thumbnailed, FALSE) FROM photos
+                 WHERE id IN ({marks}) AND is_trashed = FALSE AND media_type = 'video'"
+            ))?;
+            let rows = stmt.query_map(rusqlite::params_from_iter(some), |r| {
+                Ok(Clip::of(r.get(0)?, r.get(1)?, r.get(2)?))
+            })?;
+            for clip in rows {
+                found.push(clip?);
+            }
+        }
+        Ok(found)
+    }
+
+    /// Every video taken from the first day to the last, in time order.
+    pub fn videos_between(&self, first: NaiveDate, last: NaiveDate) -> Result<Vec<Photo>> {
+        let conn = self.dated();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {PHOTO_COLUMNS} FROM photos
+             WHERE is_trashed = FALSE AND media_type = 'video' AND {SHOWN}
+               AND date_taken IS NOT NULL AND date(date_taken) BETWEEN ?1 AND ?2
+             ORDER BY date_taken, id"
+        ))?;
+        let rows = stmt.query_map([first.to_string(), last.to_string()], photo_from)?;
+        let mut videos: Vec<Photo> = rows.collect::<rusqlite::Result<_>>()?;
+        drop(stmt);
+        drop(conn);
+        self.name_places(&mut videos);
+        Ok(videos)
     }
 
     /// The video itself, to be read or handed to a player.
@@ -243,13 +281,15 @@ pub async fn pieces(
 
 /// Open a file in the program this computer uses for it.
 pub fn open_outside(path: &Path) -> Result<()> {
-    // Windows programs don't all understand the long form of a path.
-    let text = path.to_string_lossy();
-    let plain = text
-        .strip_prefix(r"\\?\")
-        .filter(|rest| !rest.starts_with("UNC"));
-    open::that_detached(plain.map_or(path, Path::new))
-        .context("This computer has no program that opens it")
+    open::that_detached(plain(path)).context("This computer has no program that opens it")
+}
+
+/// A path without the long form of Windows, which not all programs understand.
+pub fn plain(path: &Path) -> &Path {
+    path.to_str()
+        .and_then(|text| text.strip_prefix(r"\\?\"))
+        .filter(|rest| !rest.starts_with("UNC"))
+        .map_or(path, Path::new)
 }
 
 #[cfg(test)]

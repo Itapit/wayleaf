@@ -78,6 +78,28 @@ pub const CARD_SERVER: Option<File> = Some(File {
 #[cfg(not(windows))]
 pub const CARD_SERVER: Option<File> = None;
 
+/// ffmpeg, which makes the small copies of videos for sites. The packages of
+/// imageio-ffmpeg (a Python library) hold nothing but the program for one
+/// system, are a third of the size of ffmpeg's own downloads, and stay where
+/// they are for good. It is under the GPL: downloaded and run on its own,
+/// never part of Wayleaf.
+#[cfg(windows)]
+pub const FILM: File = File {
+    name: "imageio_ffmpeg-0.8.2-py3-none-win_amd64.whl",
+    url: "https://files.pythonhosted.org/packages/d9/07/73b19acba7237928a8199c5526d9370b842bf51db457c4cbe835d7d2b9cd/imageio_ffmpeg-0.8.2-py3-none-win_amd64.whl",
+    sha256: "c5d528e1daa9c17c71d7a600c31e1a0983ca739a20dd014159b2b7431b0b1ea7",
+    bytes: 38_893_844,
+    what: "Downloading what makes videos small",
+};
+#[cfg(not(windows))]
+pub const FILM: File = File {
+    name: "imageio_ffmpeg-0.8.2-py3-none-manylinux_2_28_x86_64.whl",
+    url: "https://files.pythonhosted.org/packages/5d/14/3b70aad546d18016d41ab45f41046ea0ab857a9b353fdf12f3f07a7a6f15/imageio_ffmpeg-0.8.2-py3-none-manylinux_2_28_x86_64.whl",
+    sha256: "4749aa8d7c46c0c194373e97d0dba0b8cee66cd1c4fcea84a91ac37d46f79dc1",
+    bytes: 67_998_765,
+    what: "Downloading what makes videos small",
+};
+
 macro_rules! model {
     ($from:literal, $file:literal, $name:literal, $sha:literal, $bytes:literal, $what:literal) => {
         File {

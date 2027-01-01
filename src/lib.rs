@@ -8,6 +8,7 @@ pub mod api;
 pub mod app;
 pub mod dates;
 pub mod engine;
+pub mod film;
 pub mod found;
 pub mod gallery;
 pub mod geo;

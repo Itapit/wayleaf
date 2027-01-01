@@ -18,7 +18,7 @@
     return () => void stop();
   });
 
-  const photos = $derived(trip.days.flatMap((d) => d.photos));
+  const photos = $derived(trip.days.flatMap((d) => d.photos).filter((p) => p.video === undefined));
   const open = $derived(photos.some((p) => !p.missing && (!p.caption || p.caption_by !== "you")));
   const written = $derived(photos.some((p) => !p.missing && !!p.caption && p.caption_by === "local"));
   const now = $derived(app.making.now?.trip === trip.id && app.making.now.stage === "captions" && !app.making.now.photo);

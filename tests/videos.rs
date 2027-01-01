@@ -162,7 +162,7 @@ async fn the_picture_a_page_draws_is_kept() {
 }
 
 #[tokio::test]
-async fn hearts_and_albums_hold_videos_and_trips_do_not() {
+async fn hearts_albums_and_trips_hold_videos() {
     let (app, library, _dirs) = own().await;
     let (_, about) = video(&app, "100500.mp4").await;
     let id = about["photo"]["id"].as_i64().unwrap();
@@ -201,7 +201,7 @@ async fn hearts_and_albums_hold_videos_and_trips_do_not() {
         .iter()
         .map(|d| d["photos"].as_array().unwrap().len())
         .sum();
-    assert_eq!(chosen, 1);
+    assert_eq!(chosen, 2);
 }
 
 /// An iPhone saves a short clip beside each live photo.

@@ -2,7 +2,7 @@
 
 use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -67,7 +67,11 @@ async fn home_state(State(app): State<App>) -> Answer<Json<serde_json::Value>> {
 }
 
 /// Files of a site, and of nothing else in the trips' folder.
-pub async fn file(State(app): State<App>, Path(path): Path<String>) -> Response {
+pub async fn file(
+    State(app): State<App>,
+    Path(path): Path<String>,
+    headers: HeaderMap,
+) -> Response {
     let parts: Vec<&str> = path.split('/').collect();
     let plain = parts
         .iter()
@@ -80,7 +84,12 @@ pub async fn file(State(app): State<App>, Path(path): Path<String>) -> Response 
     if !plain || !of_a_site {
         return StatusCode::NOT_FOUND.into_response();
     }
-    match tokio::fs::read(app.paths.trips.join(&path)).await {
+    let at = app.paths.trips.join(&path);
+    if path.ends_with(".mp4") {
+        let film = super::videos::in_parts(&at, &headers, "no-cache").await;
+        return film.unwrap_or_else(|_| StatusCode::NOT_FOUND.into_response());
+    }
+    match tokio::fs::read(at).await {
         Ok(bytes) => (
             [
                 (header::CONTENT_TYPE, content_type(&path)),

@@ -221,6 +221,8 @@ impl Writer {
     /// replaces words that don't say who wrote them.
     fn may_write(&self, p: &TripPhoto) -> bool {
         match self.photo {
+            // The model only looks at photos.
+            _ if p.is_video() => false,
             Some(_) => p.caption.is_empty() || p.caption_by != Some(By::You),
             None => !stays(p) && !bare(p),
         }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ask, type Settings, type Size } from "../lib/api";
+  import { ask, type Built, type Settings, type Size } from "../lib/api";
   import { added, aspect, type Editing } from "../lib/editing.svelte";
   import { app } from "../lib/app.svelte";
   import { find, move } from "../lib/order";
@@ -7,8 +7,9 @@
   import Cropper from "./Cropper.svelte";
   import Framed from "./Framed.svelte";
   import Icon from "./Icon.svelte";
+  import Trim from "./Trim.svelte";
   import Working from "./Working.svelte";
-  let { editing, id, select, close }: { editing: Editing; id: number; select: (id: number | null) => void; close?: () => void } = $props();
+  let { editing, id, built, select, close }: { editing: Editing; id: number; built: Built | null; select: (id: number | null) => void; close?: () => void } = $props();
 
   const spot = $derived(find(editing.trip.days, id));
   const p = $derived(spot && editing.trip.days[spot.day]!.photos[spot.index]!);
@@ -25,6 +26,13 @@
 
   const sizes: [Size, string][] = [["auto", "Fits in"], ["wide", "Full width"], ["small", "Small"]];
   const from = { you: "", local: "Written by the model on this computer", facts: "Put together from the place and time" };
+  const film = $derived(p?.video !== undefined);
+  const why = {
+    tool: "Not on the site yet. The trip's page says what it needs.",
+    unread: "This video can't be read, so the site doesn't have it.",
+    room: "The site has no room left for it. Play a shorter part, or allow bigger sites in Settings.",
+  };
+  const left = $derived(film ? built?.without?.find((w) => w.hash === p?.hash)?.why : undefined);
   const yours = $derived(!!p?.caption && p.caption_by === "you");
 
   async function writeCaption() {
@@ -55,12 +63,13 @@
   function remove() {
     if (!spot || !p) return;
     const day = editing.trip.days[spot.day]!;
+    const what = film ? "video" : "photo";
     const next = day.photos[spot.index + 1] ?? day.photos[spot.index - 1];
     day.photos.splice(spot.index, 1);
     if (editing.trip.cover === id) editing.trip.cover = null;
     editing.changed();
     select(next?.id ?? null);
-    app.say("Taken out of the trip. The photo itself stays.", false, { label: "Undo", run: () => editing.undo() });
+    app.say(`Taken out of the trip. The ${what} itself stays.`, false, { label: "Undo", run: () => editing.undo() });
   }
 </script>
 
@@ -75,7 +84,12 @@
       {/if}
     </span>
   </div>
-  <div class="view" style:aspect-ratio={aspect(p)}><Framed {p} size="m" /></div>
+  {#if film && !p.missing}
+    {#key p.id}<Trim {p} changed={() => editing.changed()} />{/key}
+  {:else}
+    <div class="view" style:aspect-ratio={aspect(p)}><Framed {p} size="m" /></div>
+  {/if}
+  {#if left}<p class="left">{why[left]}</p>{/if}
   <p class="quiet facts">
     {p.taken ? `${weekday(p.taken)}, ${clock(p.taken)}` : "Time unknown"}{p.city ? `, ${p.city}` : ""}
   </p>
@@ -101,7 +115,7 @@
     <div class="caption-job"><Working {job} /></div>
   {:else if waiting}
     <p class="quiet by" role="status">Its caption is written next.</p>
-  {:else if !yours && !p.missing && settings?.models.pen.installed}
+  {:else if !film && !yours && !p.missing && settings?.models.pen.installed}
     <div class="caption-actions">
       <button class="button small" onclick={writeCaption}>
         <Icon name="wand" size={16} />{p.caption ? "Write again" : "Write a caption"}
@@ -119,10 +133,12 @@
   </fieldset>
 
   <div class="actions">
+    {#if !film}
     <button class="button" disabled={p.missing} onclick={() => (cropping = true)}><Icon name="crop" size={18} />Crop</button>
     <button class="button" disabled={editing.trip.cover === id} onclick={() => { editing.trip.cover = id; editing.changed(); }}>
       <Icon name="photo" size={18} />{editing.trip.cover === id ? "This is the cover" : "Make cover"}
     </button>
+    {/if}
     <button class="button" disabled={!canPrev} onclick={() => shift(-1)}><Icon name="left" size={18} />Earlier</button>
     <button class="button" disabled={!canNext} onclick={() => shift(1)}>Later<Icon name="right" size={18} /></button>
     <button class="button bad" onclick={remove}><Icon name="close" size={18} />Take out</button>
@@ -176,6 +192,12 @@
   .facts {
     margin: 0.6rem 0 1.1rem;
     font-size: 0.9375rem;
+  }
+  .left {
+    margin-top: 0.7rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: 10px;
+    background: var(--panel);
   }
   .by {
     margin-top: 0.3rem;

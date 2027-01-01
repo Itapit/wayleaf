@@ -192,6 +192,8 @@ export interface Photo {
   w: number;
   h: number;
   favorite: boolean;
+  /** For a video: how long it is, in milliseconds, or 0 when nobody knows. */
+  video?: number;
 }
 
 export interface MonthCount {
@@ -280,11 +282,19 @@ export interface StagedFile {
   stored: string | null;
 }
 
+/** The part of a video that the site plays, in milliseconds. */
+export interface Cut {
+  from: number;
+  to: number;
+}
+
 export interface TripPhoto extends Photo {
   caption: string;
   caption_by: "you" | "local" | "facts" | null;
   crop: Crop | null;
   size: Size;
+  /** When the person chose the part themselves. */
+  clip?: Cut;
   missing: boolean;
 }
 
@@ -325,6 +335,9 @@ export interface Built {
   rev: number;
   bytes: number;
   photos: number;
+  videos: number;
+  /** Videos that aren't on the site, by what they are. */
+  without?: { hash: string; why: "tool" | "unread" | "room" }[];
 }
 
 export interface Trip {
@@ -356,6 +369,7 @@ export interface Card {
   end: string;
   style: Style;
   photos: number;
+  videos: number;
   cover: number | null;
   sketch: [number, number][];
   changed_since_built: boolean;
@@ -380,9 +394,12 @@ export interface Settings {
   caption_model: ModelSize | null;
   /** Nobody said "not now" to the caption model yet. */
   offer_captions: boolean;
+  /** The same, for what puts videos on sites. */
+  offer_videos: boolean;
   models: {
     eye: Model;
     pen: Model;
+    film: Model;
     size: ModelSize;
     fits: ModelSize;
     fits_bytes: number;

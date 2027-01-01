@@ -55,6 +55,7 @@ jobs:
       - if: steps.smriti-cache.outputs.cache-hit == 'true'
         run: find smriti -type f -exec touch -t 202001010000 {} +
       - run: ./scripts/get_assets.sh
+      - run: ./scripts/get_video_tool.sh
       # The pages are packed into the program, and tested in the other job.
       - run: mkdir -p ui/dist
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -88,6 +89,7 @@ jobs:
       - if: steps.smriti-cache.outputs.cache-hit == 'true'
         run: find smriti -type f -exec touch -t 202001010000 {} +
       - run: ./scripts/get_assets.sh
+      - run: ./scripts/get_video_tool.sh
       - run: cargo build
       - name: In a browser
         working-directory: ui

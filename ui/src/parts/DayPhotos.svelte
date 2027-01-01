@@ -32,7 +32,7 @@
       style:flex-basis="{aspect(p) * 6.5}rem"
       style:aspect-ratio={aspect(p)}
       data-index={index}
-      aria-label={`${p.caption || p.city || "Photo"} ${clock(p.taken)}. Hold Control and press an arrow to move it.`}
+      aria-label={`${p.caption || p.city || (p.video === undefined ? "Photo" : "Video")} ${clock(p.taken)}. Hold Control and press an arrow to move it.`}
       aria-pressed={selected === p.id}
       onpointerdown={(e) => drag.start(e, editing, p, day, index)}
       onclick={() => !drag.moved && select(p.id)}

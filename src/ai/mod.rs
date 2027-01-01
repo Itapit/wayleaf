@@ -16,6 +16,7 @@ use serde::Serialize;
 use smriti::services::semantic::SemanticSearchService;
 
 use self::local::{Computer, Size};
+use crate::film;
 use crate::jobs::Handle;
 use crate::paths::Paths;
 use crate::settings::Settings;
@@ -34,6 +35,8 @@ pub struct Models {
     pub eye: Model,
     /// Writes captions.
     pub pen: Model,
+    /// Makes the small copies of videos for sites. Not a model at all.
+    pub film: Model,
     /// The size of pen in use here, and the best this computer runs.
     pub size: Size,
     pub fits: Size,
@@ -65,6 +68,10 @@ pub fn models(paths: &Paths, settings: &Settings) -> Models {
         pen: Model {
             installed: local::ready(paths, size, language),
             bytes: local::to_download(paths, &computer, size, language),
+        },
+        film: Model {
+            installed: film::program(paths).is_some(),
+            bytes: film::TOOL.bytes,
         },
         size,
         fits,
