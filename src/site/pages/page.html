@@ -1,0 +1,62 @@
+{% macro ground(f) %}--ground:{{ f.ground }};--ink:{{ f.ink }}{% endmacro %}
+{% macro road(line) %}{% if line %}<svg class="line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M{{ line[0]|round(1) }} 0C{{ line[0]|round(1) }} 50 {{ line[1]|round(1) }} 50 {{ line[1]|round(1) }} 100"/></svg>{% endif %}{% endmacro %}
+{% macro part(b) %}
+<div class="band part {{ b.kind }}{% if b.flip %} flip{% endif %}{% if b.flat %} flat{% endif %}{% if b.night %} tone night{% endif %}{% if b.line %} {{ "left" if b.right else "right" }}{% endif %}"{% if b.night %} style="{{ ground(b.night) }}"{% endif %}>{{ road(b.line) }}
+<div class="set">{% for p in b.photos %}{{ picture(p, {"full": "100vw", "lean": "(max-width:45rem) 92vw, 50rem", "pair": "(max-width:45rem) 92vw, 40rem", "step": "(max-width:45rem) 50vw, 38rem", "stack": "(max-width:45rem) 92vw, 48rem", "row": "(max-width:45rem) 92vw, 30rem"}[b.kind]) }}{% endfor %}</div></div>
+{% endmacro %}
+{% macro words(day) %}
+<p class="date" dir="auto">{% if numbered %}{{ "יום" if he else "Day" }} {{ day.number }}, {% endif %}{{ day.date }}</p>
+{% if day.title %}<h2 dir="auto" style="{{ day.title|fit }}">{{ day.title }}</h2>{% endif %}
+{% if day.place %}<p class="place" dir="auto">{{ day.place }}</p>{% endif %}
+{% endmacro %}
+{% macro name() %}
+<div class="name"><h1 dir="auto" style="{{ title|fit }}">{{ title }}</h1>{% if subtitle %}<p class="sub" dir="auto">{{ subtitle }}</p>{% endif %}</div>
+{% endmacro %}
+<header class="top tone {{ design.opening }}{% if design.dark_words %} dark{% endif %}" style="{{ ground(design.field) }}{% if cover %};--a:{{ (cover.w / cover.h)|round(3) }}{% endif %}">
+  {% if cover and design.opening != "map" %}
+  <div class="cover" style="background:{{ cover.colour }}">{{ cover_image("(max-width:45rem) 100vw, 60vw" if design.opening == "split" else "100vw") }}
+    {% if design.opening == "hills" and profile %}<svg class="edge" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="{{ profile.area }}"/></svg>{% endif %}</div>
+  {% endif %}
+  {{ name() }}
+  {% if map and design.opening == "map" %}{% with target = "day", numbers = numbered and map.routes %}{% include "map" %}{% endwith %}{% endif %}
+</header>
+{% if design.opening == "hills" and profile %}
+<nav class="spine" aria-label="{{ "שלבים" if he else "Stages" }}"><div class="hill">
+  <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="{{ profile.area }}"/><path class="way" d="{{ profile.line }}"/></svg>
+  <svg class="done" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="{{ profile.area }}"/><path class="way" d="{{ profile.line }}"/></svg>
+  {% for s in profile.stages %}<a href="#day-{{ s.day }}" data-day="{{ s.day }}" data-from="{{ s.from }}" data-wide="{{ s.wide }}" style="left:{{ s.from }}%;width:{{ s.wide }}%"><span dir="auto">{{ "יום" if he else "Day" }} {{ s.day }}</span></a>{% endfor %}
+</div></nav>
+{% endif %}
+<main>
+{% if intro or effort or tickets %}<div class="band"><section class="intro">{{ opening() }}</section></div>{% endif %}
+{% if design.turn %}
+<section class="band turn tone" style="{{ ground(design.turn.field) }}">
+  <div class="set"><h2 dir="auto" style="{{ twist|fit }}">{{ twist }}</h2>{{ picture(design.turn.photo, "(max-width:45rem) 92vw, 36rem") }}</div>
+</section>
+{% if design.turn.wall %}<section class="band wall n{{ design.turn.wall|length }}"><div class="set">{% for p in design.turn.wall %}{{ picture(p, "(max-width:45rem) 50vw, 25rem") }}{% endfor %}</div></section>{% endif %}
+{% endif %}
+{% if map and design.opening != "map" %}<div class="band chart">{% with target = "day", numbers = numbered and map.routes %}{% include "map" %}{% endwith %}</div>{% endif %}
+{% for day in days %}{% set plan = day.plan %}
+<article class="day tone is-{{ plan.start }}" id="day-{{ day.number }}" data-day="{{ day.number }}" style="{% if not loop.first %}--from:{{ days[loop.index0 - 1].plan.paper.ground }};{% endif %}{{ ground(plan.paper) }};--field:{{ plan.field.ground }};--on:{{ plan.field.ink }}">
+  {% if plan.line %}
+  {% if not loop.first %}<div class="band road">{{ road(plan.line) }}{% if plan.km %}<p class="km {{ "left" if plan.line[0] + plan.line[1] > 100 else "right" }}" style="--x:{{ ((plan.line[0] + plan.line[1]) / 2)|round(1) }}"><span dir="auto">{{ plan.km|round|int }}&nbsp;{{ "ק״מ" if he else "km" }}</span></p>{% endif %}</div>{% endif %}
+  {% set x = plan.line[1]|round(1) %}
+  <div class="band stop">{{ road([x, x]) }}<i class="dot-here" style="--x:{{ x }}"></i>
+    <header class="{{ "left" if x > 50 else "right" }}" style="--x:{{ x }};--side:{{ x if x > 50 else 100 - x }}">{{ words(day) }}{{ facts(day) }}</header></div>
+  {% else %}
+  <header class="band start{% if plan.dark %} dark{% endif %}">
+    {% if plan.lead and plan.start != "side" %}{{ picture(plan.lead, "100vw") }}{% endif %}
+    <div class="said"><div class="head">{{ words(day) }}{% if plan.start == "side" %}{{ facts(day) }}{% endif %}</div>{% if plan.lead and plan.start == "side" %}{{ picture(plan.lead, "(max-width:45rem) 92vw, 40rem") }}{% endif %}</div>
+    {% if plan.start != "side" and (day.text or day.tickets or day.effort) %}<div class="facts">{{ facts(day) }}</div>{% endif %}
+  </header>
+  {% endif %}
+  {% for b in plan.parts %}{{ part(b) }}{% endfor %}
+</article>
+{% endfor %}
+{% if design.home %}{% set x = design.home|round(1) %}<div class="band home">{{ road([x, x]) }}<i class="dot-here" style="--x:{{ x }}"></i></div>{% endif %}
+</main>
+<section class="end tone {{ design.ending }}" style="{{ ground(design.field) }}">
+  {% if design.last %}{{ picture(design.last, "100vw") }}{% endif %}
+  {% if design.ending == "sheet" %}<div class="sheet-of" aria-hidden="true">{% for p in all %}<a href="#p-{{ p.id }}" tabindex="-1" style="--a:{{ p.aspect|round(3) }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" alt="" loading="lazy" decoding="async"></a>{% endfor %}</div>{% endif %}
+  <p class="count" dir="auto" style="{{ count|fit }}">{{ count }}</p>
+</section>

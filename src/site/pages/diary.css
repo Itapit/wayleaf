@@ -1,0 +1,5 @@
+/* The diary: every day on its own ground, with its own way to begin. */
+.diary .day+.day{margin-top:0}
+.diary .is-plain>.start{padding-block:clamp(5rem,12vw,11rem)}
+.diary .is-plain>.start:not(:last-child){padding-bottom:clamp(2rem,4vw,3.5rem)}
+.diary .is-plain h2{--k:.9}

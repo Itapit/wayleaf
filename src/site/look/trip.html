@@ -9,7 +9,7 @@
 {% endmacro %}
 {% macro film(p, sizes) %}<div class="film"><a class="ph clip" data-photo="{{ p.id }}" href="clips/{{ p.name }}.mp4" aria-label="{{ "סרטון, " if he else "Video, " }}{{ p.alt }}" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, img/{{ p.name }}.webp {{ p.w }}w" sizes="{{ sizes }}" width="{{ p.w }}" height="{{ p.h }}" alt="" loading="lazy" decoding="async"></a><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></span></div>{% endmacro %}
 {% macro picture(p, sizes) %}
-<figure{% if p.size != "auto" %} class="{{ p.size }}"{% endif %} style="--a:{{ p.aspect|round(3) }}">
+<figure id="p-{{ p.id }}" style="--a:{{ p.aspect|round(3) }}">
   {% if p.film %}{{ film(p, sizes) }}{% else %}<a class="ph" data-photo="{{ p.id }}" href="img/{{ p.name }}.webp" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, {% if p.middle_w %}img/{{ p.name }}-m.webp {{ p.middle_w }}w, {% endif %}img/{{ p.name }}.webp {{ p.w }}w" sizes="{{ sizes }}" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>{% endif %}
   {% if p.caption %}<figcaption dir="auto">{{ p.caption }}</figcaption>{% endif %}
 </figure>
@@ -26,7 +26,7 @@
 {% if tickets %}<ul class="tickets">{% for t in tickets %}{{ stub(t) }}{% endfor %}</ul>{% endif %}
 {% endmacro %}
 <!doctype html>
-<html lang="{{ "he" if he else "en" }}" class="{{ look }}{% if shape != "story" %} as-{{ shape }}{% endif %}">
+<html lang="{{ "he" if he else "en" }}"{% if he %} dir="rtl"{% endif %} class="{{ design.template }}" style="--ground:{{ design.paper.ground }};--ink:{{ design.paper.ink }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -41,7 +41,7 @@
 <script src="{{ js }}" defer></script>
 </head>
 <body>
-{% include shape %}
+{% include "page" %}
 <footer><p dir="auto">{{ title }}</p><p dir="auto">{{ dates }}</p></footer>
 </body>
 </html>

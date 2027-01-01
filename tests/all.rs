@@ -20,6 +20,7 @@ mod real_models;
 mod report;
 mod server;
 mod sites;
+mod special;
 mod trips;
 mod videos;
 

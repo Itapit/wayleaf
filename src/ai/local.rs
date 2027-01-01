@@ -308,6 +308,15 @@ pub struct Local {
     _server: Option<tokio::process::Child>,
 }
 
+/// A photo with words about it, as the model takes them.
+fn shown(words: &str, jpeg: &[u8]) -> Value {
+    let data = base64::engine::general_purpose::STANDARD.encode(jpeg);
+    json!([
+        { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{data}") } },
+        { "type": "text", "text": words },
+    ])
+}
+
 impl Local {
     /// The model that looks at photos.
     async fn pen(paths: &Paths, size: Size, card: Option<&Card>, job: &Handle) -> Result<Self> {
@@ -457,12 +466,13 @@ impl Local {
 
     /// Ask for one text, in answer to words and maybe a picture (JPEG).
     pub async fn ask(&self, words: &str, jpeg: &[u8], most: u32, warmth: f32) -> Result<String> {
-        let data = base64::engine::general_purpose::STANDARD.encode(jpeg);
-        let content = json!([
-            { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{data}") } },
-            { "type": "text", "text": words },
-        ]);
-        self.say(content, most, warmth).await
+        self.say(shown(words, jpeg), most, warmth).await
+    }
+
+    /// The same, for an answer of more than one line.
+    pub(super) async fn look(&self, words: &str, jpeg: &[u8], most: u32) -> Result<String> {
+        let (text, _) = self.answer(shown(words, jpeg), &[], most, 0.0).await?;
+        Ok(text)
     }
 
     /// The same without a picture, when `content` is only words.

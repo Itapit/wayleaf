@@ -17,6 +17,8 @@ pub struct Edit {
     pub title: String,
     pub subtitle: String,
     pub intro: String,
+    #[serde(default)]
+    pub twist: Option<String>,
     pub cover: Option<i64>,
     pub days: Vec<EditDay>,
     pub tickets: Vec<Ticket>,
@@ -77,6 +79,10 @@ impl Edit {
             .map(|p| (p.id, TripPhoto::new(p)))
             .collect();
 
+        let headlines: HashSet<NaiveDate> = (trip.days.iter())
+            .filter(|d| d.headline)
+            .map(|d| d.date)
+            .collect();
         let mut used = HashSet::new();
         let mut days = Vec::with_capacity(self.days.len());
         for day in self.days {
@@ -113,6 +119,7 @@ impl Edit {
                 title: cut(&day.title, 120),
                 text: cut(&day.text, 8000),
                 yours: day.yours,
+                headline: !day.yours && headlines.contains(&day.date),
                 photos,
             });
         }
@@ -148,6 +155,7 @@ impl Edit {
         trip.title = cut(self.title.trim(), 120);
         trip.subtitle = cut(&self.subtitle, 200);
         trip.intro = cut(&self.intro, 4000);
+        trip.twist = self.twist.map(|t| cut(t.trim(), 120));
         trip.days = days;
         // A cover is a photo, unless there are only videos.
         trip.cover = self

@@ -1,5 +1,5 @@
-// Wayleaf writes captions while the person changes other things in the same trip.
-import type { Day, TripPhoto } from "./api";
+// Wayleaf writes captions and headlines while the person changes other things in the same trip.
+import type { Day, Trip, TripPhoto } from "./api";
 
 type Days = Pick<Day, "photos">[];
 type Said = Pick<TripPhoto, "caption" | "caption_by">;
@@ -14,4 +14,17 @@ export function takeCaptions(base: Days, now: Days, mine: Days) {
     const [was, is] = [before.get(p.id), after.get(p.id)];
     if (was && is && !same(was, is) && same(was, p)) [p.caption, p.caption_by] = [is.caption, is.caption_by];
   }
+}
+
+type Told = { days: Day[] } & Pick<Trip, "twist">;
+
+/** The same for everything Wayleaf writes: captions, the days' headlines, and the line about what kept turning up. */
+export function takeWords(base: Told, now: Told, mine: Told) {
+  takeCaptions(base.days, now.days, mine.days);
+  if (now.twist !== base.twist && mine.twist === base.twist) mine.twist = now.twist;
+  mine.days.forEach((day, i) => {
+    const [was, is] = [base.days[i], now.days[i]];
+    if (!was || !is || was.date !== day.date || is.date !== day.date) return;
+    if (is.title !== was.title && day.title === was.title && !day.yours) [day.title, day.headline] = [is.title, is.headline];
+  });
 }

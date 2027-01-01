@@ -45,6 +45,12 @@
     <span class="label">Opening words</span>
     <textarea class="field" rows="2" dir="auto" maxlength="4000" placeholder="How did it begin?" data-word="intro" bind:value={trip.intro} oninput={() => editing.changed()} {@attach grow(trip.intro)}></textarea>
   </label>
+  {#if trip.twist !== undefined}
+    <label>
+      <span class="label">What kept turning up</span>
+      <textarea class="field" rows="1" dir="auto" maxlength="120" data-word="twist" bind:value={trip.twist} oninput={() => editing.changed()} onkeydown={(e) => e.key === "Enter" && e.preventDefault()} {@attach grow(trip.twist)}></textarea>
+    </label>
+  {/if}
   <div class="about">
     <button class="button" onclick={redate}>{trip.days.length ? dates(trip.start, trip.end) : "No dates yet"}</button>
     {#if trip.days.length}

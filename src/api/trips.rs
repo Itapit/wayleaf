@@ -17,7 +17,7 @@ use crate::engine::Photo;
 use crate::gpx;
 use crate::import::{self, FolderLayout, StagedFile};
 use crate::jobs::{Event, Job};
-use crate::story::{self, layout, From};
+use crate::story::{self, From};
 use crate::trips::edit::Edit;
 use crate::trips::folder::Elsewhere;
 use crate::trips::{files, Built, Style, Track, Trip};
@@ -39,7 +39,6 @@ pub fn routes() -> Router<App> {
         .route("/trips/{id}/import/{batch}/commit", post(import_commit))
         .route("/trips/{id}/import/{batch}", http_delete(import_cancel))
         .route("/trips/{id}/choose", post(choose))
-        .route("/trips/{id}/layout", get(layouts))
         .route(
             "/trips/{id}/tracks",
             post(add_track).layer(DefaultBodyLimit::max(gpx::MAX_BYTES)),
@@ -417,27 +416,6 @@ async fn choose(
         story::choose(&library, trip, &photos, &days)
     })
     .await
-}
-
-#[derive(Serialize)]
-struct Laid {
-    date: NaiveDate,
-    rows: Vec<layout::Row>,
-}
-
-/// The collages as the site will have them, for the editor.
-async fn layouts(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Vec<Laid>>> {
-    let trip = blocking(move || app.trips.load(&id)).await?;
-    let style = trip.told_as();
-    Ok(Json(
-        trip.days
-            .iter()
-            .map(|d| Laid {
-                date: d.date,
-                rows: story::collage(d, style),
-            })
-            .collect(),
-    ))
 }
 
 #[derive(Deserialize)]

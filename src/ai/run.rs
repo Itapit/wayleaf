@@ -10,6 +10,7 @@ use serde_json::json;
 use super::captions::Writer;
 use super::card;
 use super::local::{self, Computer, Local, Size};
+use super::special::Finder;
 use crate::app::App;
 use crate::jobs::{Handle, Job};
 
@@ -86,5 +87,15 @@ async fn once(writer: &Writer, job: &Handle) -> Result<usize> {
         let size = size.unwrap_or_else(|| size_here(app));
         Local::tongue(&app.paths, size, job).await
     };
-    writer.with_local(&library, pen, tongue, job).await
+    let written = writer.with_local(&library, pen, tongue, job).await?;
+    if writer.photo.is_none() {
+        let finder = Finder {
+            app: app.clone(),
+            trip: writer.trip.clone(),
+            language: writer.language.clone(),
+            again: writer.rewrite,
+        };
+        finder.with_local(pen, tongue, job).await?;
+    }
+    Ok(written)
 }

@@ -8,8 +8,9 @@ use axum::http::StatusCode;
 use wayleaf::app::App;
 use wayleaf::jobs::{Handle, JobState};
 use wayleaf::site;
+use wayleaf::story::special::{Joke, Special};
 use wayleaf::story::{self, From};
-use wayleaf::trips::{Crop, MapDetail, Shape, Style, Ticket, TicketKind, Trip};
+use wayleaf::trips::{Crop, MapDetail, Style, Ticket, TicketKind, Trip};
 
 async fn trip(app: &App, start: &str, end: &str) -> Trip {
     let library = app.library().unwrap();
@@ -123,7 +124,7 @@ async fn a_trek_becomes_a_site() {
     check_links(&dir);
     let html = page(&app, &trip.id);
     assert!(html.contains("Sea to Sea &lt;b&gt;") && !html.contains("Sea <b>"));
-    assert!(html.contains("class=\"trek\"") && html.contains("class=\"spine\""));
+    assert!(html.contains("class=\"way\"") && html.contains("class=\"spine\""));
     assert_eq!(html.matches("<article").count(), 4);
     assert_eq!(html.matches("class=\"route\"").count(), 4);
     assert!(html.contains("km on foot in 4 days"));
@@ -184,7 +185,7 @@ async fn a_beach_week_is_calm_and_a_rough_map_is_rough() {
     let made = trip(&app, "2026-07-11", "2026-07-17").await;
     let trip = build(&app, &made.id).await;
     let html = page(&app, &trip.id);
-    assert!(html.contains("class=\"beach\"") && !html.contains("class=\"spine\""));
+    assert!(html.contains("class=\"diary\"") && !html.contains("class=\"spine\""));
     assert!(html.contains("class=\"map\"") && html.contains("class=\"dot\""));
     check_links(&site::folder(&app.paths.trips, &trip.id));
 
@@ -365,65 +366,163 @@ async fn a_hebrew_trip_speaks_hebrew() {
     assert!(empty_home.contains("הטיול הראשון יופיע כאן."));
 }
 
+/// As if the model had seen a cat in every other photo, and made a story of it.
+fn cats(app: &App, trip: &Trip, many: &str) {
+    let folder = app.paths.trips.join(&trip.id);
+    let mut special = Special::load(&folder);
+    for (i, p) in trip.stills().enumerate() {
+        let seen = if i % 2 == 0 { "cat" } else { "umbrella" };
+        let things = vec![seen.to_string(), "sand".into()];
+        special.things.insert(p.photo.hash.clone(), things);
+    }
+    special.joke = Some(Joke {
+        thing: "cat".into(),
+        many: many.into(),
+    });
+    special.save(&folder).unwrap();
+}
+
+/// Each photo of the trip, as often as the page shows it.
+fn shown(html: &str) -> Vec<i64> {
+    let mut ids: Vec<i64> = html
+        .split("data-photo=\"")
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap().parse().unwrap())
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+fn all_photos(trip: &Trip) -> Vec<i64> {
+    let mut ids: Vec<i64> = trip.stills().map(|p| p.photo.id).collect();
+    ids.sort_unstable();
+    ids
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn every_shape_shows_the_whole_trip() {
+async fn every_page_shows_the_whole_trip() {
+    let (app, _home) = common::app().await;
+    let beach = trip(&app, "2026-07-11", "2026-07-14").await;
+    let walk = trip(&app, "2026-04-03", "2026-04-06").await;
+    let pages = [(&beach, "diary"), (&beach, "joke"), (&walk, "way")];
+    for (made, sign) in pages {
+        for title in ["By the sea", "שבוע בים"] {
+            let he = title != "By the sea";
+            app.trips
+                .change(&made.id, None, |t| {
+                    t.title = title.into();
+                    t.photos_mut().next().unwrap().caption = "A \"first\" <look>".into();
+                    Ok(())
+                })
+                .unwrap();
+            if sign == "joke" {
+                cats(&app, made, if he { "חתולים" } else { "cats" });
+            }
+            let built = build(&app, &made.id).await;
+            let dir = site::folder(&app.paths.trips, &made.id);
+            check_links(&dir);
+            let html = page(&app, &made.id);
+            assert!(html.contains(&format!("class=\"{sign}\"")), "{sign}");
+            // Each photo once, whatever the page.
+            assert_eq!(shown(&html), all_photos(&built), "{sign}");
+            assert_eq!(html.matches("<article").count(), 4);
+            assert!(html.contains("&lt;look&gt;") && !html.contains("<look>"));
+            assert_eq!(he, html.contains("dir=\"rtl\" class"), "{sign}");
+            if sign == "joke" {
+                let (line, end) = if he {
+                    ("ואז הגיעו חתולים", "חתולים ב־")
+                } else {
+                    ("Then came the cats", "Cats in ")
+                };
+                assert!(html.contains(line) && html.contains(end));
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_line_about_it_is_the_persons() {
     let (app, _home) = common::app().await;
     let trip = trip(&app, "2026-07-11", "2026-07-14").await;
-    let shapes = [
-        (Shape::Story, "class=\"photos\""),
-        (Shape::Strip, "class=\"strip\""),
-        (Shape::Wall, "class=\"cover card\""),
-        (Shape::Atlas, "class=\"sheet\""),
-    ];
-    for (i, (shape, sign)) in shapes.into_iter().enumerate() {
-        let hebrew = i % 2 == 1;
+    cats(&app, &trip, "cats");
+    for (twist, there) in [("Cats <own> Crete", true), ("", false)] {
         app.trips
             .change(&trip.id, None, |t| {
-                t.shape = Some(shape);
-                t.title = if hebrew {
-                    "שבוע בים"
-                } else {
-                    "By the sea"
-                }
-                .into();
-                t.photos_mut().next().unwrap().caption = "A \"first\" <look>".into();
+                t.twist = Some(twist.into());
                 Ok(())
             })
             .unwrap();
-        let built = build(&app, &trip.id).await;
-        let dir = site::folder(&app.paths.trips, &trip.id);
-        check_links(&dir);
+        build(&app, &trip.id).await;
         let html = page(&app, &trip.id);
-        assert!(html.contains(sign), "{shape:?}");
-        // Each photo once, whatever the shape.
-        assert_eq!(
-            html.matches("class=\"ph\"").count(),
-            built.stills().count(),
-            "{shape:?}"
-        );
-        assert_eq!(html.matches("<article").count(), 4);
-        assert!(html.contains("&lt;look&gt;") && !html.contains("<look>"));
-        assert_eq!(hebrew, html.contains("יולי"), "{shape:?}");
-        // No extra shape previews are built.
-        assert!(!app.paths.trips.join(&trip.id).join("shapes").exists());
-        assert!(!dir.join("shapes").exists());
+        assert!(!html.contains("Then came"));
+        assert_eq!(html.contains("Cats &lt;own&gt; Crete"), there);
+        assert!(html.contains("class=\"joke\""));
     }
+    // Once the cats are gone, so is the joke.
+    let things = Special::load(&app.paths.trips.join(&trip.id)).things;
+    app.trips
+        .change(&trip.id, None, |t| {
+            for day in &mut t.days {
+                day.photos
+                    .retain(|p| things.get(&p.photo.hash).is_some_and(|t| t[0] != "cat"));
+            }
+            Ok(())
+        })
+        .unwrap();
+    build(&app, &trip.id).await;
+    assert!(!page(&app, &trip.id).contains("class=\"joke\""));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_map_hides_the_way() {
+    let (app, _home) = common::app().await;
+    let trip = trip(&app, "2026-04-03", "2026-04-06").await;
+    build(&app, &trip.id).await;
+    assert!(page(&app, &trip.id).contains("class=\"line\""));
+    app.trips
+        .change(&trip.id, None, |t| {
+            t.map = MapDetail::Off;
+            Ok(())
+        })
+        .unwrap();
+    build(&app, &trip.id).await;
+    let html = page(&app, &trip.id);
+    assert!(html.contains("class=\"diary\"") && !html.contains("class=\"line\""));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trip_keeps_its_look_and_the_next_one_gets_another() {
+    let (app, _home) = common::app().await;
+    let used = |t: &Trip| Special::load(&app.paths.trips.join(&t.id)).used.unwrap();
+    let one = trip(&app, "2026-07-11", "2026-07-13").await;
+    build(&app, &one.id).await;
+    let first = used(&one);
+    let two = trip(&app, "2026-07-14", "2026-07-16").await;
+    build(&app, &two.id).await;
+    assert_ne!(used(&two).letters, first.letters);
+    app.trips
+        .change(&one.id, None, |t| {
+            t.photos_mut().last().unwrap().caption = "Home again".into();
+            Ok(())
+        })
+        .unwrap();
+    build(&app, &one.id).await;
+    assert_eq!(used(&one), first);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_day_with_nothing_on_it_is_left_out() {
     let (app, _home) = common::app().await;
-    let trip = trip(&app, "2026-07-11", "2026-07-14").await;
-    let days = |html: &str| -> Vec<usize> {
-        (1..=4)
-            .filter(|n| html.contains(&format!("id=\"day-{n}\"")))
-            .collect()
-    };
-    for shape in [Shape::Story, Shape::Strip, Shape::Wall, Shape::Atlas] {
+    for (from, to) in [("2026-07-11", "2026-07-14"), ("2026-04-03", "2026-04-06")] {
+        let trip = trip(&app, from, to).await;
+        let days = |html: &str| -> Vec<usize> {
+            (1..=4)
+                .filter(|n| html.contains(&format!("id=\"day-{n}\"")))
+                .collect()
+        };
         let change = |change: &dyn Fn(&mut Trip)| {
             app.trips
                 .change(&trip.id, None, |t| {
-                    t.shape = Some(shape);
                     change(t);
                     Ok(())
                 })
@@ -437,14 +536,14 @@ async fn a_day_with_nothing_on_it_is_left_out() {
         });
         build(&app, &trip.id).await;
         // What Wayleaf wrote by itself doesn't make a day.
-        assert_eq!(days(&page(&app, &trip.id)), [1, 3, 4], "{shape:?}");
+        assert_eq!(days(&page(&app, &trip.id)), [1, 3, 4], "{from}");
 
         change(&|t| {
             t.days[1].text = "It rained.".into();
             t.days[1].yours = true;
         });
         build(&app, &trip.id).await;
-        assert_eq!(days(&page(&app, &trip.id)), [1, 2, 3, 4], "{shape:?}");
+        assert_eq!(days(&page(&app, &trip.id)), [1, 2, 3, 4], "{from}");
 
         change(&|t| {
             t.days[1].text.clear();
@@ -455,7 +554,7 @@ async fn a_day_with_nothing_on_it_is_left_out() {
                 title: "Ferry".into(),
                 from: String::new(),
                 to: String::new(),
-                starts: Some("2026-07-12T10:00:00".parse().unwrap()),
+                starts: Some(format!("{}T10:00:00", t.days[1].date).parse().unwrap()),
                 ends: None,
                 detail: String::new(),
                 private: String::new(),
@@ -464,50 +563,8 @@ async fn a_day_with_nothing_on_it_is_left_out() {
             }];
         });
         build(&app, &trip.id).await;
-        assert_eq!(days(&page(&app, &trip.id)), [1, 2, 3, 4], "{shape:?}");
+        assert_eq!(days(&page(&app, &trip.id)), [1, 2, 3, 4], "{from}");
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_shape_fits_the_trip() {
-    let (app, _home) = common::app().await;
-    let made = trip(&app, "2026-07-11", "2026-07-14").await;
-    let ranked = |app: &App| -> Vec<Shape> {
-        story::shape::rank(&app.trips.load(&made.id).unwrap())
-            .into_iter()
-            .map(|f| f.shape)
-            .collect()
-    };
-    // A quiet week by the sea.
-    assert_eq!(ranked(&app)[0], Shape::Story);
-
-    // Upright photos go in a strip.
-    app.trips
-        .change(&made.id, None, |t| {
-            t.style = Some(Style::Classic);
-            for p in t.photos_mut() {
-                (p.photo.w, p.photo.h) = (3000, 4000);
-            }
-            for d in &mut t.days {
-                d.photos.truncate(5);
-            }
-            Ok(())
-        })
-        .unwrap();
-    assert_eq!(ranked(&app)[0], Shape::Strip);
-
-    // An older trip that saved a shape keeps it while valid; a map turned off can't lead.
-    app.trips
-        .change(&made.id, None, |t| {
-            t.shape = Some(Shape::Atlas);
-            assert_eq!(story::shape::chosen(t), Shape::Atlas);
-            t.map = MapDetail::Off;
-            Ok(())
-        })
-        .unwrap();
-    assert!(!ranked(&app).contains(&Shape::Atlas));
-    build(&app, &made.id).await;
-    assert!(!page(&app, &made.id).contains("class=\"sheet\""));
 }
 
 /// Phone photos of 12 megapixels, with fine detail all over.

@@ -1,9 +1,9 @@
 // A trip being edited: every change is kept by itself, and can be undone.
 import { ask, Refused, type Photo, type Trip, type TripPhoto } from "./api";
 import { app } from "./app.svelte";
-import { takeCaptions } from "./merge";
+import { takeWords } from "./merge";
 
-const FIELDS = ["title", "subtitle", "intro", "cover", "days", "tickets", "map", "searchable"] as const;
+const FIELDS = ["title", "subtitle", "intro", "twist", "cover", "days", "tickets", "map", "searchable"] as const;
 type Draft = Pick<Trip, (typeof FIELDS)[number]>;
 
 const draft = (trip: Trip) => JSON.stringify(Object.fromEntries(FIELDS.map((f) => [f, trip[f]])));
@@ -99,19 +99,19 @@ export class Editing {
       try {
         return this.#take(await ask<Trip>(`trips/${this.trip.id}`, { rev: this.trip.rev, ...JSON.parse(now) }, "PUT"), now);
       } catch (e) {
-        // Wayleaf wrote a caption meanwhile: that and the changes here go together.
+        // Wayleaf wrote something meanwhile: that and the changes here go together.
         if (!outdated(e) || tries > 5 || !this.#join(await ask<Trip>(`trips/${this.trip.id}`))) throw e;
       }
     }
   }
 
-  /** Bring in captions written meanwhile. False when something else changed too. */
+  /** Bring in words written meanwhile. False when something else changed too. */
   #join(trip: Trip): boolean {
     const base = JSON.parse(this.#saved) as Draft;
     const before = JSON.parse(this.#saved) as Draft;
-    takeCaptions(base.days, trip.days, before.days);
+    takeWords(base, trip, before);
     if (JSON.stringify(before) !== draft(trip)) return false;
-    takeCaptions(base.days, trip.days, this.trip.days);
+    takeWords(base, trip, this.trip);
     this.#written(base, trip);
     this.trip.rev = trip.rev;
     this.#saved = draft(trip);
@@ -123,7 +123,7 @@ export class Editing {
   #written(base: Draft, trip: Trip) {
     const into = (state: string) => {
       const old = JSON.parse(state) as Draft;
-      takeCaptions(base.days, trip.days, old.days);
+      takeWords(base, trip, old);
       return JSON.stringify(old);
     };
     this.#past = this.#past.map(into);

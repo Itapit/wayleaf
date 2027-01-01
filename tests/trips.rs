@@ -96,11 +96,10 @@ async fn a_beach_week_is_edited() {
     let uri = format!("/api/trips/{id}");
     assert_eq!(trip["subtitle"], "Seven days by the sea, July 2026");
 
-    // Older trips that saved a style or shape keep both across edits.
+    // Older trips that saved a style keep it across edits.
     app.trips
         .note(&id, |t| {
             t.style = Some(wayleaf::trips::Style::City);
-            t.shape = Some(wayleaf::trips::Shape::Wall);
         })
         .unwrap();
 
@@ -116,7 +115,6 @@ async fn a_beach_week_is_edited() {
     let saved = ask(&app, "PUT", &uri, Some(change.clone())).await;
     assert_eq!(saved["title"], "Crete, slowly");
     assert_eq!(saved["style"], "city");
-    assert_eq!(saved["shape"], "wall");
     assert_eq!(saved["days"][1]["photos"][0]["id"], first);
     assert_eq!(saved["days"][1]["photos"][0]["caption_by"], "you");
     assert_eq!(saved["cover"], first);
@@ -129,7 +127,6 @@ async fn a_beach_week_is_edited() {
     app.trips
         .note(&id, |t| {
             t.style = None;
-            t.shape = None;
         })
         .unwrap();
     let saved = ask(&app, "GET", &uri, None).await;
