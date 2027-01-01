@@ -10,10 +10,11 @@ use serde::Deserialize;
 
 use super::{blocking, Answer, ApiError};
 use crate::app::App;
-use crate::videos::{self, Part, Seen};
+use crate::videos::{self, Clip, Part, Seen};
 
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/videos", post(known))
         .route("/videos/{id}/file", get(file))
         .route("/videos/{id}/picture", post(keep))
         .route("/videos/{id}/open", post(open))
@@ -25,7 +26,17 @@ async fn file(State(app): State<App>, Path(id): Path<i64>, headers: HeaderMap) -
     let Ok(path) = blocking(move || library.video_file(id)).await else {
         return Err(ApiError::missing("That video"));
     };
-    let file = tokio::fs::File::open(&path).await?;
+    // It is on the drive already: no second copy on this computer.
+    Ok(in_parts(&path, &headers, "no-store").await?)
+}
+
+/// A video file, or the part of it that a player asks for.
+pub(super) async fn in_parts(
+    path: &std::path::Path,
+    headers: &HeaderMap,
+    keep: &'static str,
+) -> anyhow::Result<Response> {
+    let file = tokio::fs::File::open(path).await?;
     let length = file.metadata().await?.len();
     let asked = headers.get(header::RANGE).and_then(|r| r.to_str().ok());
     let part = videos::part(asked, length);
@@ -40,11 +51,10 @@ async fn file(State(app): State<App>, Path(id): Path<i64>, headers: HeaderMap) -
     let mut answer = (
         status,
         [
-            (header::CONTENT_TYPE, videos::kind(&path).to_string()),
+            (header::CONTENT_TYPE, videos::kind(path).to_string()),
             (header::CONTENT_LENGTH, size.to_string()),
             (header::ACCEPT_RANGES, "bytes".to_string()),
-            // It is on the drive already: no second copy on this computer.
-            (header::CACHE_CONTROL, "no-store".to_string()),
+            (header::CACHE_CONTROL, keep.to_string()),
         ],
         videos::pieces(file, from, size).await?,
     )
@@ -79,6 +89,12 @@ async fn keep(
     }
     blocking(move || library.keep_video_picture(id, &jpeg, seen)).await?;
     Ok(Json(()))
+}
+
+/// Which of these are videos, and whether they have a picture yet.
+async fn known(State(app): State<App>, Json(ids): Json<Vec<i64>>) -> Answer<Json<Vec<Clip>>> {
+    let library = app.need_library()?;
+    Ok(Json(blocking(move || library.clips(&ids)).await?))
 }
 
 async fn open(State(app): State<App>, Path(id): Path<i64>) -> Answer<Json<()>> {

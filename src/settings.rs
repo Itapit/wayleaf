@@ -31,6 +31,8 @@ pub struct Settings {
     pub caption_model: Option<Size>,
     /// Offer the caption model beside a trip, until someone said not now.
     pub offer_captions: bool,
+    /// The same for what puts videos on sites.
+    pub offer_videos: bool,
 }
 
 impl Default for Settings {
@@ -44,6 +46,7 @@ impl Default for Settings {
             language: "English".into(),
             caption_model: None,
             offer_captions: true,
+            offer_videos: true,
         }
     }
 }

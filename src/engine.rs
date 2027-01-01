@@ -28,6 +28,7 @@ use crate::answers::Answers;
 use crate::dates;
 use crate::found;
 use crate::jobs::Handle;
+use crate::videos::SHOWN;
 
 /// The trips found last, and what they were found from.
 struct FoundTrips {
@@ -154,14 +155,18 @@ pub struct Photo {
     pub h: u32,
     pub orientation: i32,
     pub favorite: bool,
+    /// For a video: how long it is, in milliseconds, or 0 when nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<i64>,
 }
 
-const PHOTO_COLUMNS: &str = "id, file_path, file_hash,
+pub(crate) const PHOTO_COLUMNS: &str = "id, file_path, file_hash,
     strftime('%Y-%m-%dT%H:%M:%S', date_taken), gps_latitude, gps_longitude, gps_altitude,
     location_city, location_country, COALESCE(width, 0), COALESCE(height, 0),
-    COALESCE(orientation, 1), COALESCE(is_favorite, 0)";
+    COALESCE(orientation, 1), COALESCE(is_favorite, 0),
+    CASE media_type WHEN 'video' THEN COALESCE(duration_ms, 0) END";
 
-fn photo_from(row: &rusqlite::Row) -> rusqlite::Result<Photo> {
+pub(crate) fn photo_from(row: &rusqlite::Row) -> rusqlite::Result<Photo> {
     let orientation: i32 = row.get(11)?;
     let (mut w, mut h): (i64, i64) = (row.get(9)?, row.get(10)?);
     if (5..=8).contains(&orientation) {
@@ -189,6 +194,7 @@ fn photo_from(row: &rusqlite::Row) -> rusqlite::Result<Photo> {
         h: h.max(0) as u32,
         orientation,
         favorite: row.get(12)?,
+        video: row.get(13)?,
     })
 }
 
@@ -496,18 +502,18 @@ impl Library {
     }
 
     /// Year/month buckets for browsing the whole library, newest first, plus
-    /// how many photos have no date.
+    /// how many photos have no date. Videos count as photos here.
     pub fn photo_months(&self) -> Result<PhotoMonths> {
         let conn = self.dated();
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT CAST(strftime('%Y', date_taken) AS INTEGER) AS y,
                     CAST(strftime('%m', date_taken) AS INTEGER) AS m,
                     COUNT(*)
              FROM photos
-             WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NOT NULL
+             WHERE is_trashed = FALSE AND {SHOWN} AND date_taken IS NOT NULL
              GROUP BY y, m
-             ORDER BY y DESC, m DESC",
-        )?;
+             ORDER BY y DESC, m DESC"
+        ))?;
         let months: Vec<MonthCount> = stmt
             .query_map([], |r| {
                 Ok(MonthCount {
@@ -518,8 +524,10 @@ impl Library {
             })?
             .collect::<rusqlite::Result<_>>()?;
         let undated: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM photos
-             WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NULL",
+            &format!(
+                "SELECT COUNT(*) FROM photos
+             WHERE is_trashed = FALSE AND {SHOWN} AND date_taken IS NULL"
+            ),
             [],
             |r| r.get(0),
         )?;
@@ -537,15 +545,17 @@ impl Library {
         let prefix = format!("{year:04}-{month:02}");
         let conn = self.dated();
         let total: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM photos
-             WHERE is_trashed = FALSE AND media_type = 'photo'
-               AND strftime('%Y-%m', date_taken) = ?1",
+            &format!(
+                "SELECT COUNT(*) FROM photos
+             WHERE is_trashed = FALSE AND {SHOWN}
+               AND strftime('%Y-%m', date_taken) = ?1"
+            ),
             [&prefix],
             |r| r.get(0),
         )?;
         let mut stmt = conn.prepare(&format!(
             "SELECT {PHOTO_COLUMNS} FROM photos
-             WHERE is_trashed = FALSE AND media_type = 'photo'
+             WHERE is_trashed = FALSE AND {SHOWN}
                AND strftime('%Y-%m', date_taken) = ?1
              ORDER BY date_taken, id
              LIMIT ?2 OFFSET ?3"
@@ -566,14 +576,16 @@ impl Library {
     pub fn undated_photos(&self, offset: usize, limit: usize) -> Result<PhotoPage> {
         let conn = self.dated();
         let total: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM photos
-             WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NULL",
+            &format!(
+                "SELECT COUNT(*) FROM photos
+             WHERE is_trashed = FALSE AND {SHOWN} AND date_taken IS NULL"
+            ),
             [],
             |r| r.get(0),
         )?;
         let mut stmt = conn.prepare(&format!(
             "SELECT {PHOTO_COLUMNS} FROM photos
-             WHERE is_trashed = FALSE AND media_type = 'photo' AND date_taken IS NULL
+             WHERE is_trashed = FALSE AND {SHOWN} AND date_taken IS NULL
              ORDER BY id DESC
              LIMIT ?1 OFFSET ?2"
         ))?;
@@ -624,13 +636,20 @@ impl Library {
     }
 
     pub fn photos(&self, ids: &[i64]) -> Result<Vec<Photo>> {
+        let mut all = self.photos_and_videos(ids)?;
+        all.retain(|p| p.video.is_none());
+        Ok(all)
+    }
+
+    /// The same, with videos as if they were photos.
+    pub fn photos_and_videos(&self, ids: &[i64]) -> Result<Vec<Photo>> {
         let conn = self.dated();
         let mut found: HashMap<i64, Photo> = HashMap::with_capacity(ids.len());
         for chunk in ids.chunks(900) {
             let marks = vec!["?"; chunk.len()].join(",");
             let mut stmt = conn.prepare(&format!(
                 "SELECT {PHOTO_COLUMNS} FROM photos
-                 WHERE id IN ({marks}) AND is_trashed = FALSE AND media_type = 'photo'"
+                 WHERE id IN ({marks}) AND is_trashed = FALSE"
             ))?;
             for photo in stmt.query_map(rusqlite::params_from_iter(chunk), photo_from)? {
                 let photo = photo?;
@@ -662,7 +681,7 @@ impl Library {
     /// The index names a photo after the nearest big city, up to 100 km
     /// away, and not at all where there is none (most of Crete). A story
     /// wants the town it was in. Israel already has the finer names.
-    fn name_places(&self, photos: &mut [Photo]) {
+    pub(crate) fn name_places(&self, photos: &mut [Photo]) {
         let Some(places) = &self.places else { return };
         let mut places = places.lock().unwrap_or_else(|e| e.into_inner());
         for photo in photos {

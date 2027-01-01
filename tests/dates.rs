@@ -69,7 +69,7 @@ async fn a_file_time_is_no_date() {
     assert_eq!(months.undated, 3);
     assert_eq!(
         months.months.iter().map(|m| m.count).sum::<i64>(),
-        count - 3
+        count - 3 + wayleaf::samples::CLIPS.len() as i64
     );
     let none = library.undated_photos(0, 10).unwrap();
     assert_eq!(none.total, 3);

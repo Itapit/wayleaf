@@ -119,17 +119,19 @@ test("a video that is gone says so", async () => {
   app.errors.splice(0, app.errors.length, ...app.errors.filter((e) => !e.includes("404")));
 });
 
-test("hearts and albums take it, and a trip leaves it out", async () => {
+test("hearts, albums and trips take it", async () => {
   const { page } = app;
   await goTo("14 July 2026");
   const sea = tile(/^Video from 14 July 2026/);
   const at = Number(await sea.getAttribute("data-at"));
   await page.getByRole("button", { name: "Choose photos" }).click();
   await sea.click();
-  assert.ok(await page.getByRole("button", { name: "Make a trip" }).isDisabled());
+  await page.getByRole("button", { name: "Make a trip" }).click();
+  await page.getByText("With 1 video. Your files stay where they are.").waitFor();
+  await page.getByRole("button", { name: "Cancel" }).click();
   await page.locator(`[data-at="${at + 1}"]`).click();
   await page.getByRole("button", { name: "Make a trip" }).click();
-  await page.getByText("With 1 photo. The photos stay where they are. Videos can't go on a trip yet.").waitFor();
+  await page.getByText("With 2 photos and videos. Your files stay where they are.").waitFor();
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Favourite" }).click();
   await page.getByText("Added 2 photos and videos to favourites.").waitFor();

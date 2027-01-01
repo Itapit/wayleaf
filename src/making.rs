@@ -247,6 +247,65 @@ impl App {
         });
     }
 
+    /// What makes videos small has come: the sites that were made without
+    /// theirs are made again.
+    pub fn films_can_be_made(&self) {
+        for trip in self.own_trips() {
+            if trip.clips().next().is_none() {
+                continue;
+            }
+            let lacks = trip.built.as_ref().is_some_and(|b| b.lacks_tool());
+            let stopped = self
+                .making
+                .line()
+                .whole(&trip.id)
+                .is_some_and(|e| e.stopped);
+            if stopped && lacks {
+                // As if the trip had changed: its own page makes the site.
+                let noted = self.trips.note(&trip.id, |t| {
+                    if let Some(built) = t.built.as_mut() {
+                        built.rev = 0;
+                    }
+                });
+                if let Err(e) = noted {
+                    tracing::warn!("trip {} keeps its site: {e:#}", trip.id);
+                }
+                continue;
+            }
+            self.change_line(|line| {
+                line.turns += 1;
+                let turn = line.turns;
+                match line.whole(&trip.id) {
+                    Some(e) if e.stopped => {}
+                    // Its site may be in the middle of being made without them,
+                    // or it waits for a caption model, maybe for good.
+                    Some(e) if e.stage == Stage::Site || e.parked => {
+                        (e.stage, e.parked, e.turn) = (Stage::Site, false, turn)
+                    }
+                    // Its site is made once more after its captions.
+                    Some(_) => {}
+                    None if lacks => line.entries.push(Entry {
+                        trip: trip.id.clone(),
+                        photo: None,
+                        again: false,
+                        stage: Stage::Finish,
+                        stopped: false,
+                        parked: false,
+                        turn,
+                    }),
+                    None => {}
+                }
+            });
+        }
+    }
+
+    /// Whether the trip's site is as good as it can be now.
+    fn site_is_made(&self, trip: &Trip) -> bool {
+        trip.built.as_ref().is_some_and(|b| {
+            b.rev == trip.rev && !(b.lacks_tool() && crate::film::program(&self.paths).is_some())
+        })
+    }
+
     /// Write one photo's caption, before what else is waiting.
     pub fn write_caption(&self, trip: &str, photo: &str) {
         let entry = Entry {
@@ -469,9 +528,7 @@ impl App {
         };
         let job = match entry.stage {
             Stage::Captions => ai::run::start(self, &entry.trip, photo, entry.again),
-            _ if trip.built.as_ref().is_some_and(|b| b.rev == trip.rev) => {
-                return Some((entry, None))
-            }
+            _ if self.site_is_made(&trip) => return Some((entry, None)),
             _ => site::start(self, &entry.trip),
         };
         line.now = Some(Now {

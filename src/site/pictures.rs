@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 use smriti::services::photo_format::Inside;
 use smriti::services::{image_io, image_utils};
 
+use super::films::{Film, MARK};
 use crate::engine::Library;
 use crate::jobs::Handle;
 use crate::trips::{Trip, TripPhoto};
@@ -212,16 +213,33 @@ fn make(library: &Library, p: &TripPhoto, dir: &Path, step: usize, cover: bool) 
     let name = name(p, step, cover);
     let (most, quality) = sized(step, cover);
     let big = open(library, p, most)?;
-    let small = shrink(&big, SMALL);
+    put_all(&big, name, quality, cover, dir)
+}
+
+/// The first picture of a video on the site, which is shown until it plays.
+pub(super) fn of_video(first: &DynamicImage, name: &str, dir: &Path) -> Result<Picture> {
+    let first = DynamicImage::ImageRgb8(first.to_rgb8());
+    put_all(&first, name.to_string(), MIDDLE.1, false, dir)
+}
+
+/// The copies of one picture, by size.
+fn put_all(
+    big: &DynamicImage,
+    name: String,
+    quality: f32,
+    cover: bool,
+    dir: &Path,
+) -> Result<Picture> {
+    let small = shrink(big, SMALL);
     let dot = small.thumbnail_exact(1, 1).to_rgb8();
     let [r, g, b] = dot.get_pixel(0, 0).0;
     let mut bytes = put(
         &dir.join(format!("{name}-s.webp")),
         &webp(&small, quality.min(74.0))?,
-    )? + put(&dir.join(format!("{name}.webp")), &webp(&big, quality)?)?;
+    )? + put(&dir.join(format!("{name}.webp")), &webp(big, quality)?)?;
     let mut middle_w = None;
     if big.width().max(big.height()) > MIDDLE.0 * 5 / 4 {
-        let middle = shrink(&big, MIDDLE.0);
+        let middle = shrink(big, MIDDLE.0);
         bytes += put(
             &dir.join(format!("{name}-m.webp")),
             &webp(&middle, MIDDLE.1)?,
@@ -250,6 +268,17 @@ pub struct Pictures {
     pub skipped: Vec<String>,
 }
 
+impl Pictures {
+    /// What the photos take.
+    pub fn bytes(&self) -> u64 {
+        self.by_id
+            .values()
+            .chain(&self.cover)
+            .map(|p| p.bytes)
+            .sum()
+    }
+}
+
 /// Make the trip's photos in `site/img`, within `budget` bytes.
 pub fn make_all(
     library: &Library,
@@ -266,7 +295,7 @@ pub fn make_all(
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
     let kept = std::sync::Mutex::new(kept);
-    let photos: Vec<&TripPhoto> = trip.photos().filter(|p| !p.missing).collect();
+    let photos: Vec<&TripPhoto> = trip.stills().filter(|p| !p.missing).collect();
     let again = |p: &TripPhoto, step: usize, cover: bool| -> Result<Picture> {
         let name = name(p, step, cover);
         let had = kept.lock().unwrap().get(&name).cloned();
@@ -350,7 +379,7 @@ pub fn make_all(
         }
         let cover = trip
             .cover_photo()
-            .filter(|p| !p.missing)
+            .filter(|p| !p.missing && !p.is_video())
             .and_then(|p| again(p, step, true).ok());
         let bytes: u64 =
             made.iter().map(|(_, p)| p.bytes).sum::<u64>() + cover.as_ref().map_or(0, |c| c.bytes);
@@ -368,6 +397,9 @@ pub fn make_all(
         for file in std::fs::read_dir(&dir)?.flatten() {
             let file_name = file.file_name().to_string_lossy().to_string();
             let stem = file_name.split(['.', '-']).next().unwrap_or("");
+            if stem.starts_with(MARK) {
+                continue;
+            }
             if !used.contains(stem) || file_name.ends_with(".part") {
                 std::fs::remove_file(file.path())?;
             }
@@ -385,11 +417,19 @@ pub fn make_all(
 
 /// A trip's cover for the home site, taken from the trip's own site.
 pub fn card(site: &Path, trip: &str, trips: &Path, dir: &Path, name: &str) -> Result<Picture> {
-    let notes = trips.join(trip).join("pictures.json");
-    let kept: Kept = serde_json::from_slice(&std::fs::read(notes)?)?;
+    let read = |notes: &str| std::fs::read(trips.join(trip).join(notes));
+    let kept: Kept = serde_json::from_slice(&read("pictures.json")?)?;
+    // A trip with only videos begins with the first picture of one.
+    let of_video = || -> Option<Picture> {
+        let films: HashMap<String, Film> =
+            serde_json::from_slice(&read("clips.json").ok()?).ok()?;
+        let cover = films.into_values().find(|f| f.picture.cover)?;
+        Some(cover.picture)
+    };
     let cover = kept
-        .values()
+        .into_values()
         .find(|p| p.cover)
+        .or_else(of_video)
         .context("The trip has no cover")?;
     let image = image::open(site.join("img").join(format!("{}.webp", cover.name)))?;
     let big = shrink(&image, 1400);

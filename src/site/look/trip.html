@@ -7,9 +7,10 @@
   {% if t.detail %}<span class="detail" dir="auto">{{ t.detail }}</span>{% endif %}
 </li>
 {% endmacro %}
+{% macro film(p, sizes) %}<div class="film"><a class="ph clip" data-photo="{{ p.id }}" href="clips/{{ p.name }}.mp4" aria-label="{{ "סרטון, " if he else "Video, " }}{{ p.alt }}" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, img/{{ p.name }}.webp {{ p.w }}w" sizes="{{ sizes }}" width="{{ p.w }}" height="{{ p.h }}" alt="" loading="lazy" decoding="async"></a><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></span></div>{% endmacro %}
 {% macro picture(p, sizes) %}
 <figure{% if p.size != "auto" %} class="{{ p.size }}"{% endif %} style="--a:{{ p.aspect|round(3) }}">
-  <a class="ph" data-photo="{{ p.id }}" href="img/{{ p.name }}.webp" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, {% if p.middle_w %}img/{{ p.name }}-m.webp {{ p.middle_w }}w, {% endif %}img/{{ p.name }}.webp {{ p.w }}w" sizes="{{ sizes }}" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
+  {% if p.film %}{{ film(p, sizes) }}{% else %}<a class="ph" data-photo="{{ p.id }}" href="img/{{ p.name }}.webp" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, {% if p.middle_w %}img/{{ p.name }}-m.webp {{ p.middle_w }}w, {% endif %}img/{{ p.name }}.webp {{ p.w }}w" sizes="{{ sizes }}" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>{% endif %}
   {% if p.caption %}<figcaption dir="auto">{{ p.caption }}</figcaption>{% endif %}
 </figure>
 {% endmacro %}

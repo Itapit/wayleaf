@@ -232,7 +232,7 @@ impl Store {
 pub fn relink(trip: &mut Trip, library: &Library) -> Result<bool> {
     let ids: Vec<i64> = trip.photos().map(|p| p.photo.id).collect();
     let now: HashMap<i64, Photo> = library
-        .photos(&ids)?
+        .photos_and_videos(&ids)?
         .into_iter()
         .map(|p| (p.id, p))
         .collect();

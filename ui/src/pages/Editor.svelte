@@ -4,6 +4,7 @@
   import { Editing } from "../lib/editing.svelte";
   import { drag } from "../lib/dragging.svelte";
   import type { Picked } from "../lib/site";
+  import { meet } from "../lib/videos.svelte";
   import { count } from "../lib/words";
   import { tick } from "svelte";
   import AddPhotos from "../parts/AddPhotos.svelte";
@@ -65,6 +66,7 @@
   });
   const trip = $derived(editing?.trip);
   const photos = $derived(trip?.days.flatMap((d) => d.photos) ?? []);
+  $effect(() => meet(photos.filter((p) => p.video !== undefined).map((p) => p.id)));
   /** Wayleaf is making the trip, and makes the site again when its captions are in. */
   const byItself = $derived(app.inLine(id));
   const importing = $derived(app.jobs.find((j) => j.kind === "import" && j.trip === id && j.state === "running"));
@@ -117,7 +119,7 @@
   }
   async function pick(what: Picked) {
     if ("cover" in what) {
-      const cover = photos.find((p) => p.id === trip?.cover) ?? photos[0];
+      const cover = photos.find((p) => p.id === trip?.cover) ?? photos.find((p) => p.video === undefined) ?? photos[0];
       if (!cover) return;
       what = { photo: cover.id, caption: false };
     }
@@ -234,7 +236,7 @@
       {/if}
       <aside class={{ open: panel }} aria-label={selected !== null ? "Photo" : "Edit the trip"} bind:this={side} data-scrolls>
         {#if selected !== null}
-          <PhotoPanel {editing} id={selected} {select} {close} />
+          <PhotoPanel {editing} {built} id={selected} {select} {close} />
         {:else}
           <div class="bar">
             <div class="tabs" role="tablist">

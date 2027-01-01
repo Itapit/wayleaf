@@ -1,7 +1,8 @@
 // Videos among the photos. The app can't take a picture out of one, but the
 // browser can: it draws one here, once, and hands it over to be kept.
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import type { Clip, GalleryDay } from "./api";
+import { untrack } from "svelte";
+import { ask, type Clip, type GalleryDay } from "./api";
 import { app } from "./app.svelte";
 import { amount, count } from "./words";
 
@@ -25,6 +26,19 @@ export function learn(days: GalleryDay[]) {
       const was = clips.get(clip.id);
       if (was?.drawn !== clip.drawn || was.seconds !== clip.seconds) clips.set(clip.id, clip);
     }
+}
+
+/** Hear about these videos where there is no gallery to tell of them. */
+export function meet(ids: number[]) {
+  const library = app.state?.library?.id;
+  if (!library) return;
+  untrack(() => {
+    known(library);
+    const unknown = ids.filter((id) => !clips.has(id));
+    if (!unknown.length) return;
+    // Without an answer they have no picture here, and nothing else is missing.
+    ask<Clip[]>("videos", unknown).then((found) => library === of && found.forEach((clip) => clips.set(clip.id, clip)), () => {});
+  });
 }
 
 const isVideo = (id: number) => clips.has(id);

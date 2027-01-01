@@ -10,7 +10,7 @@
   void load();
   $effect(() => {
     const stop = app.watch((e) => {
-      if (e.type === "job" && ["eye", "pen", "card"].includes(e.job.kind) && e.job.state !== "running") void load();
+      if (e.type === "job" && ["eye", "pen", "card", "film"].includes(e.job.kind) && e.job.state !== "running") void load();
     });
     return () => void stop();
   });
@@ -31,6 +31,7 @@
   const models = [
     { id: "eye", name: "See what photos show", why: "For better photo choices and covers." },
     { id: "pen", name: "Write captions", why: "A few a day, with the names you gave people." },
+    { id: "film", name: "Show videos on sites", why: "Small copies are made with ffmpeg. Yours stay as they are." },
   ] as const;
   const sizes: { id: ModelSize; name: string }[] = [
     { id: "small", name: "Small, fastest" },

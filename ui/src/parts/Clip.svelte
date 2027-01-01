@@ -5,11 +5,11 @@
   import { length } from "../lib/words";
   import Icon from "./Icon.svelte";
 
-  let { id, wait = false }: { id: number; /** Going by too fast to see. */ wait?: boolean } = $props();
+  let { id, wait = false, seconds = null }: { id: number; /** Going by too fast to see. */ wait?: boolean; /** When only a part of it plays. */ seconds?: number | null } = $props();
   const clip = $derived(clips.get(id));
   const drawn = $derived(!!clip?.drawn);
   $effect(() => {
-    if (!drawn && !wait) return wantPicture(id);
+    if (clip && !drawn && !wait) return wantPicture(id);
   });
   /** Its picture went missing: draw another, but don't go on forever. */
   let tried = false;
@@ -20,7 +20,7 @@
 </script>
 
 {#if drawn && !wait}<img src={photo(id)} alt="" draggable="false" decoding="async" onerror={again} />{:else if closed.has(id)}<span class="none"><Icon name="play" size={30} /></span>{/if}
-<span class="mark"><Icon name="play" size={11} filled />{#if clip?.seconds}{length(clip.seconds)}{/if}</span>
+<span class="mark"><Icon name="play" size={11} filled />{#if seconds ?? clip?.seconds}{length((seconds ?? clip?.seconds)!)}{/if}</span>
 
 <style>
   .none {

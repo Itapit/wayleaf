@@ -1,5 +1,6 @@
 //! The story engine: from a found trip to a told one.
 
+mod clips;
 pub mod layout;
 pub mod shape;
 pub mod style;
@@ -207,6 +208,7 @@ pub fn choose(
             .collect();
     }
     drop(conn);
+    clips::pick(library, trip, photos, days)?;
     if trip.cover.is_none_or(|id| trip.photo(id).is_none()) {
         trip.cover = cover(library, trip);
     }
@@ -260,7 +262,7 @@ pub fn found_cover(
 
 /// A photo to open with: a good one, and wide, since it fills the screen.
 fn cover(library: &Library, trip: &Trip) -> Option<i64> {
-    let ids: Vec<i64> = trip.photos().map(|p| p.photo.id).collect();
+    let ids: Vec<i64> = trip.stills().map(|p| p.photo.id).collect();
     let seen = library.seen(&ids);
     // A plate of food is a fine photo and a poor cover.
     let view = |id: &i64| {
@@ -270,7 +272,7 @@ fn cover(library: &Library, trip: &Trip) -> Option<i64> {
             .is_some_and(|s| s == "feast")
     };
     let wide: Vec<i64> = trip
-        .photos()
+        .stills()
         .filter(|p| p.aspect() > 1.2)
         .map(|p| p.photo.id)
         .filter(view)

@@ -263,7 +263,7 @@ Small, and can be done beside any other. The default limit goes from 20 to 100 M
   stays unused. Pages must still load the small copy first.
 - **Check:** a trip of 72 photos stays under the limit, and an old settings file gets the new default.
 
-### [ ] 30. Videos in trip sites
+### [x] 30. Videos in trip sites
 
 After 25 and 27. Itamar said yes on 28 December 2026. A trip picks a few good clips by itself, and the person can add, trim or
 remove them. They play silent in the story with sound a tap away, and never by themselves on a slow phone.
@@ -272,6 +272,8 @@ remove them. They play silent in the story with sound a tap away, and never by t
   optional, pinned ffmpeg download with what the browser can do, and look at the licence. Originals are only read.
 - A clip counts toward the site's limit, and a photo is never dropped or softened for one.
 - **Check:** a trip with only videos, one with a clip the computer can't read, and phone width.
+- **Done:** with ffmpeg, an optional download of 39 MB that the trip's page offers once. Trips made before this get no videos by
+  themselves: "Choose photos" adds them. Tried on drawn clips only, and not yet on a real iPhone's HDR videos.
 
 ## Part 1: Safe with a real library
 

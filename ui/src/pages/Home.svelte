@@ -1,7 +1,9 @@
 <script lang="ts">
   import { ask, type Elsewhere, type Trip } from "../lib/api";
   import { app, libraryJob, link, photo } from "../lib/app.svelte";
+  import { meet } from "../lib/videos.svelte";
   import { count, dates } from "../lib/words";
+  import Clip from "../parts/Clip.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import FoundTrips from "../parts/FoundTrips.svelte";
   import Icon from "../parts/Icon.svelte";
@@ -12,6 +14,9 @@
   const made = $derived(app.trips ?? []);
   // What changed in a trip while it was open.
   if (app.trips) void app.attempt(() => app.lists());
+
+  // With only videos, one of those is the cover.
+  $effect(() => meet(made.filter((t) => t.cover && !t.photos).map((t) => t.cover!)));
 
   // Trips of other photo folders come back when those are opened.
   let elsewhere = $state<Elsewhere[]>([]);
@@ -74,7 +79,7 @@
       {#each made as trip (trip.id)}
         <li>
           <a href="/trip/{trip.id}" class={{ blank: !trip.cover }} {@attach link}>
-            {#if trip.cover}<img src={photo(trip.cover, "m")} alt="" />{/if}
+            {#if trip.cover && !trip.photos}<Clip id={trip.cover} />{:else if trip.cover}<img src={photo(trip.cover, "m")} alt="" />{/if}
             <span class="words">
               {#if trip.cover}
                 <span class="sketch"><Sketch line={trip.sketch} size={56} /></span>
@@ -82,7 +87,7 @@
                 <span class="blank-icon"><Icon name="photo" size={22} /></span>
               {/if}
               <strong><bdi>{trip.title}</bdi></strong>
-              <span class={{ quiet: !trip.cover }}>{trip.photos ? dates(trip.start, trip.end) : "No photos yet. Open to add photos."}</span>
+              <span class={{ quiet: !trip.cover }}>{trip.photos || trip.videos ? dates(trip.start, trip.end) : "No photos yet. Open to add photos."}</span>
             </span>
           </a>
         </li>
@@ -195,14 +200,14 @@
   .made a.blank:hover {
     border-color: var(--leaf);
   }
-  .made img {
+  .made :global(img) {
     width: 100%;
     height: 100%;
     object-fit: cover;
     object-position: 50% 60%;
     transition: transform 0.5s;
   }
-  .made a:hover img {
+  .made a:hover :global(img) {
     transform: scale(1.025);
   }
   .words {

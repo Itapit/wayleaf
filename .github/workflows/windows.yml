@@ -11,7 +11,7 @@ on:
         default: false
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs, src/picker.rs, src/import.rs, src/again.rs, src/ai/card.rs, smriti/src/services/image_io.rs, smriti/src/services/photo_format.rs, smriti/src/services/thumbnail.rs, smriti/src/services/exif_extractor.rs, tests/data/**]
+    paths: [.github/workflows/windows.yml, scripts/package_portable.sh, scripts/licences.*, ui/e2e/portable.ts, build.rs, src/picker.rs, src/import.rs, src/again.rs, src/ai/card.rs, src/film.rs, src/site/films.rs, smriti/src/services/image_io.rs, smriti/src/services/photo_format.rs, smriti/src/services/thumbnail.rs, smriti/src/services/exif_extractor.rs, tests/data/**]
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true

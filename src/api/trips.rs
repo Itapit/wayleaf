@@ -64,6 +64,7 @@ struct Card {
     end: NaiveDate,
     style: Style,
     photos: usize,
+    videos: usize,
     cover: Option<i64>,
     sketch: Vec<[f64; 2]>,
     /// Changed since the site was built.
@@ -80,7 +81,8 @@ impl Card {
             .collect();
         line.dedup();
         Self {
-            photos: trip.photos().count(),
+            photos: trip.stills().count(),
+            videos: trip.clips().count(),
             cover: trip
                 .cover_photo()
                 .filter(|p| !p.missing)
@@ -160,7 +162,7 @@ async fn make(State(app): State<App>, Json(what): Json<Make>) -> Answer<Json<Tri
         let mut trip = story::make(&library, from)?;
         if !what.photo_ids.is_empty() {
             let items: Vec<(Photo, Option<NaiveDate>)> = library
-                .photos(&what.photo_ids)?
+                .photos_and_videos(&what.photo_ids)?
                 .into_iter()
                 .map(|p| {
                     let day = what.undated_day.filter(|_| p.taken.is_none());
@@ -258,7 +260,7 @@ async fn dates(
     .inspect(|trip| own.make_by_itself(trip))
 }
 
-/// Every photo from the trip's days, chosen or not.
+/// Every photo and video from the trip's days, chosen or not.
 async fn photos(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<Vec<Photo>>> {
     let library = app.need_library()?;
     let photos = blocking(move || {
@@ -266,7 +268,10 @@ async fn photos(State(app): State<App>, Path(id): Path<String>) -> Answer<Json<V
         if trip.days.is_empty() {
             return Ok(Vec::new());
         }
-        library.photos_between(trip.start, trip.end)
+        let mut all = library.photos_between(trip.start, trip.end)?;
+        all.extend(library.videos_between(trip.start, trip.end)?);
+        all.sort_by_key(|p| (p.taken, p.id));
+        Ok(all)
     })
     .await?;
     Ok(Json(photos))
@@ -288,7 +293,7 @@ async fn add_photos(
     let library = app.need_library()?;
     let own = app.clone();
     change(app, id, what.rev, move |app, trip| {
-        let found = library.photos(&what.photo_ids)?;
+        let found = library.photos_and_videos(&what.photo_ids)?;
         let items: Vec<(Photo, Option<NaiveDate>)> = found
             .into_iter()
             .map(|p| {

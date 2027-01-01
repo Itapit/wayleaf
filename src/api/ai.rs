@@ -12,6 +12,7 @@ use crate::ai::local::{self, Computer, Size};
 use crate::ai::run::{ready, size_here};
 use crate::ai::{self};
 use crate::app::App;
+use crate::film;
 use crate::jobs::{Event, Job};
 use crate::making::Status;
 
@@ -33,6 +34,7 @@ async fn settings(State(app): State<App>) -> Answer<Json<Value>> {
             "models": ai::models(&app.paths, &s),
             "caption_model": s.caption_model,
             "offer_captions": s.offer_captions,
+            "offer_videos": s.offer_videos,
         }))
     })
     .await?;
@@ -48,6 +50,7 @@ struct Change {
     language: Option<String>,
     caption_model: Option<Choice>,
     offer_captions: Option<bool>,
+    offer_videos: Option<bool>,
 }
 
 /// Which caption model: one size on every computer, or what fits.
@@ -78,6 +81,9 @@ async fn change(State(app): State<App>, Json(to): Json<Change>) -> Answer<Json<V
         if let Some(offer) = to.offer_captions {
             s.offer_captions = offer;
         }
+        if let Some(offer) = to.offer_videos {
+            s.offer_videos = offer;
+        }
         match to.caption_model {
             Some(Choice::Automatic) => s.caption_model = None,
             Some(Choice::Size(size)) => s.caption_model = Some(size),
@@ -94,6 +100,8 @@ enum What {
     Pen,
     /// What uses the graphics card.
     Card,
+    /// What makes the small copies of videos.
+    Film,
 }
 
 #[derive(Deserialize)]
@@ -118,6 +126,7 @@ async fn install(State(app): State<App>, Json(install): Json<Install>) -> Answer
         What::Eye => "eye",
         What::Pen => "pen",
         What::Card => "card",
+        What::Film => "film",
     };
     let own = app.clone();
     Ok(Json(app.jobs.start(kind, None, move |job| async move {
@@ -132,6 +141,10 @@ async fn install(State(app): State<App>, Json(install): Json<Install>) -> Answer
                 local::install(&own.paths, &computer, size, &settings.language, &job).await?;
             }
             What::Card => card::install(&own.paths, &job).await?,
+            What::Film => {
+                film::install(&own.paths, &job).await?;
+                tokio::task::spawn_blocking(move || own.films_can_be_made()).await?;
+            }
             What::Eye => {
                 ai::install_eye(&job).await?;
                 if let Some(library) = own.library() {
@@ -177,6 +190,9 @@ async fn captions(
         };
         if p.missing {
             return Err(anyhow::anyhow!("That photo isn't in the photo folder right now").into());
+        }
+        if p.is_video() {
+            return Err(anyhow::anyhow!("Wayleaf writes captions for photos only").into());
         }
         if !p.caption.is_empty() && p.caption_by == Some(crate::trips::By::You) {
             return Err(anyhow::anyhow!(

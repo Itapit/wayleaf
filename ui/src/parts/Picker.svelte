@@ -4,7 +4,9 @@
   import { ask, type Photo, type PhotoMonths, type PhotoPage, type Trip } from "../lib/api";
   import { added, type Editing } from "../lib/editing.svelte";
   import { app, photo } from "../lib/app.svelte";
-  import { clock, count, likelyDay, weekday } from "../lib/words";
+  import { meet } from "../lib/videos.svelte";
+  import { amount, clock, likelyDay, weekday } from "../lib/words";
+  import Clip from "./Clip.svelte";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
 
@@ -38,6 +40,8 @@
 
   const used = $derived(editing.used);
   const pickedList = $derived([...picked.values()]);
+  const videos = (all: Photo[]) => all.filter((p) => p.video !== undefined).length;
+  const counted = (all: Photo[]) => amount(all.length - videos(all), videos(all));
   const pickedUndated = $derived(pickedList.filter((p) => !p.taken).length);
 
   $effect(() => {
@@ -161,6 +165,7 @@
   }
 
   const shown = $derived(tab === "day" ? (dayPhotos ?? []) : pagePhotos);
+  $effect(() => meet(shown.filter((p) => p.video !== undefined).map((p) => p.id)));
   const canLoadMore = $derived(tab !== "day" && pagePhotos.length < pageTotal);
   function loadMore() {
     if (tab === "undated") {
@@ -200,7 +205,7 @@
   </div>
 
   {#if tab === "day" && dayPhotos}
-    <p class="quiet">{count(dayPhotos.length, "photo")} from that day.</p>
+    <p class="quiet">{counted(dayPhotos)} from that day.</p>
   {:else if tab === "undated"}
     <p class="quiet">
       {#if day !== null}
@@ -224,12 +229,12 @@
       <button
         type="button"
         aria-pressed={day !== null ? used.has(p.id) : used.has(p.id) || picked.has(p.id)}
-        aria-label="Photo{p.taken ? ` from ${badge(p)}` : ' without a date'}{p.city ? `, ${p.city}` : ''}"
+        aria-label="{p.video === undefined ? 'Photo' : 'Video'}{p.taken ? ` from ${badge(p)}` : ' without a date'}{p.city ? `, ${p.city}` : ''}"
         class={{ used: day !== null ? used.has(p.id) : used.has(p.id) || picked.has(p.id), locked: day === null && used.has(p.id) }}
         onclick={() => (day !== null ? toggleDayPhoto(p) : toggleTripPhoto(p))}
       >
-        <img src={photo(p.id)} alt="" loading="lazy" />
-        <span class="mark"><Icon name="check" size={18} /></span>
+        {#if p.video !== undefined}<Clip id={p.id} />{:else}<img src={photo(p.id)} alt="" loading="lazy" />{/if}
+        <span class="tick"><Icon name="check" size={18} /></span>
         <span class="time">{badge(p)}</span>
       </button>
     {:else}
@@ -266,7 +271,7 @@
     {:else}
       <button class="button" onclick={close}>Cancel</button>
       <button class="button main" disabled={!picked.size || saving || (pickedUndated > 0 && !undatedDay)} onclick={addSelectedToTrip}>
-        {saving ? "Adding" : picked.size ? `Add ${count(picked.size, "photo")}` : "Add to trip"}
+        {saving ? "Adding" : picked.size ? `Add ${counted(pickedList)}` : "Add to trip"}
       </button>
     {/if}
   {/snippet}
@@ -327,7 +332,7 @@
     border-radius: 6px;
     background: var(--panel);
   }
-  img {
+  .grid :global(img) {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -336,14 +341,14 @@
   .used {
     background: var(--leaf-soft) !important;
   }
-  .used img {
+  .used :global(img) {
     border-radius: 8px;
     transform: scale(0.86);
   }
   .locked {
     opacity: 0.65;
   }
-  .mark {
+  .tick {
     position: absolute;
     top: 0.4rem;
     left: 0.4rem;
@@ -356,7 +361,7 @@
     background: rgb(0 0 0 / 0.3);
     color: transparent;
   }
-  .used .mark {
+  .used .tick {
     border-color: transparent;
     background: var(--leaf);
     color: var(--on-leaf);

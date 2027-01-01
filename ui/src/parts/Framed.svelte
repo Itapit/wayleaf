@@ -1,12 +1,14 @@
 <script lang="ts">
-  // A photo as the trip shows it: with its crop, filling its box.
+  // A photo or video as the trip shows it: with its crop, filling its box.
   import type { TripPhoto } from "../lib/api";
   import { photo } from "../lib/app.svelte";
+  import { part, seconds } from "../lib/cut";
+  import Clip from "./Clip.svelte";
   let { p, size = "s", alt = "" }: { p: TripPhoto; size?: "s" | "m" | "full"; alt?: string } = $props();
   // A big photo takes a moment: the middle size stands in until it's here.
   let shown = $state<number | null>(null);
   $effect(() => {
-    if (size !== "full" || p.missing) return;
+    if (size !== "full" || p.missing || p.video !== undefined) return;
     const big = new Image();
     big.src = photo(p.id, "full");
     const id = p.id;
@@ -20,6 +22,8 @@
 
 {#if p.missing}
   <span class="missing">Not in your photo folder now</span>
+{:else if p.video !== undefined}
+  <span class="clip"><Clip id={p.id} seconds={seconds(part(p.video, p.clip))} /></span>
 {:else}
   <img
     src={photo(p.id, now)}
@@ -39,6 +43,15 @@
     max-width: none;
     object-fit: cover;
     user-select: none;
+  }
+  .clip {
+    position: absolute;
+    inset: 0;
+  }
+  .clip :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .missing {
     position: absolute;

@@ -34,6 +34,7 @@ unplugging, choose Settings, Close Wayleaf.
 | --- | --- | --- |
 | You have photos in Israel | A download of Israel's place list from GeoNames, nothing sent about your photos | GeoNames |
 | You install a model in Settings, or find faces the first time | A download, nothing sent | GitHub, Hugging Face |
+| You let Wayleaf put videos on sites | A download of ffmpeg, nothing sent | PyPI |
 
 Nothing else, and never an original. Captions are written on your computer.
 
@@ -45,6 +46,8 @@ Finished sites ask search engines to stay away unless you choose otherwise.
 - **Caption model** (3.4, 6.6 or 18.6 GB): writes a few captions a day, on your computer, with the names you gave
   people. Wayleaf picks the size that fits it. Hebrew needs a translator too (5.1 GB). A graphics card with 6 GB or more
   makes it faster, with 31 MB more to download. Read what it writes before you share a site.
+- **Videos on sites** (39 MB): makes small copies of a trip's videos with ffmpeg, a program of its own under the GPL. It
+  runs on your computer, and your videos stay as they are.
 - **Finding faces** (about 270 MB, from the People page): groups faces into people you can name. Runs on your computer.
 
 ## Work on it

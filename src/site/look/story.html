@@ -51,7 +51,8 @@
         <div class="col" style="--a:{{ c.aspect }}">
           {% for p in c.photos %}
           <figure>
-            <a class="ph" data-photo="{{ p.id }}" href="img/{{ p.name }}.webp" data-w="{{ p.w }}" data-h="{{ p.h }}" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, {% if p.middle_w %}img/{{ p.name }}-m.webp {{ p.middle_w }}w, {% endif %}img/{{ p.name }}.webp {{ p.w }}w" sizes="(max-width:45rem) {% if p.share < 45 %}50vw{% else %}{{ p.share }}vw{% endif %}, (max-width:80rem) {{ p.share }}vw, {{ (p.share * 12.8)|round|int }}px" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>
+            {% set sizes %}(max-width:45rem) {% if p.share < 45 %}50vw{% else %}{{ p.share }}vw{% endif %}, (max-width:80rem) {{ p.share }}vw, {{ (p.share * 12.8)|round|int }}px{% endset %}
+            {% if p.film %}{{ film(p, sizes) }}{% else %}<a class="ph" data-photo="{{ p.id }}" href="img/{{ p.name }}.webp" data-w="{{ p.w }}" data-h="{{ p.h }}" style="aspect-ratio:{{ p.w }}/{{ p.h }};background:{{ p.colour }}"><img src="img/{{ p.name }}-s.webp" srcset="img/{{ p.name }}-s.webp {{ p.small_w }}w, {% if p.middle_w %}img/{{ p.name }}-m.webp {{ p.middle_w }}w, {% endif %}img/{{ p.name }}.webp {{ p.w }}w" sizes="{{ sizes }}" width="{{ p.w }}" height="{{ p.h }}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>{% endif %}
             {% if p.caption %}<figcaption dir="auto">{{ p.caption }}</figcaption>{% endif %}
           </figure>
           {% endfor %}
